@@ -83,11 +83,13 @@ jobs:
           mkdir "$SITE_DIR"
           cp docs/blueprint.html "$SITE_DIR/index.html"
           cp docs/blueprint.html "$SITE_DIR/blueprint.html"
-      - name: Assert the site contains only the blueprint
+          cp docs/Leana.html "$SITE_DIR/Leana.html"
+      - name: Assert the site contains only the public diagrams
         run: |
-          diff <(printf '%s\n' blueprint.html index.html) <(find "$SITE_DIR" -mindepth 1 -printf '%P\n' | LC_ALL=C sort)
+          diff <(printf '%s\n' Leana.html blueprint.html index.html) <(find "$SITE_DIR" -mindepth 1 -printf '%P\n' | LC_ALL=C sort)
           cmp docs/blueprint.html "$SITE_DIR/index.html"
           cmp docs/blueprint.html "$SITE_DIR/blueprint.html"
+          cmp docs/Leana.html "$SITE_DIR/Leana.html"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: ${{ env.SITE_DIR }}

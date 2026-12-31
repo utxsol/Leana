@@ -14,7 +14,7 @@
   </a>
 </p>
 <p align="center">
-  <a href="https://utxsol.github.io/Leana/"><strong>Open the interactive blueprint</strong></a> to filter paths and click any component for its contract.
+  <a href="https://utxsol.github.io/Leana/"><strong>Open the interactive blueprint</strong></a> to filter paths and click any component for its contract, or explore the interactive <a href="https://utxsol.github.io/Leana/Leana.html"><strong>Leana Architecture</strong></a>.
 </p>
 
 ### Architecture views

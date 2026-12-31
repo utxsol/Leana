@@ -1,3 +1,4 @@
+import { basename } from "node:path";
 import { config } from "./config.ts";
 import { renderContractsByZone, renderContractsInOneTable } from "./contracts.ts";
 import { details, escapeMarkdown, escapeXml } from "./markdown.ts";
@@ -13,7 +14,7 @@ export function renderRegion(blueprint: Diagram, leana: Diagram, views: readonly
   return [
     config.markers.start,
     `<!-- Generated from ${blueprintSource.path} and ${leanaSource.path}. Edits here are overwritten. -->`,
-    renderBanner(blueprint.title),
+    renderBanner(blueprint.title, leana.title),
     "### Architecture views",
     ...views.map(renderView),
     "### Component contracts by trust zone",
@@ -50,8 +51,9 @@ function insertBelowTitle(readme: string, region: string): string {
   return [title.trimEnd(), region, rest].filter((part) => part !== "").join("\n\n").trimEnd() + "\n";
 }
 
-function renderBanner(title: string): string {
+function renderBanner(title: string, leanaTitle: string): string {
   const { lightSvg, darkSvg } = config.paths;
+  const leanaUrl = new URL(basename(leanaSource.path), config.pagesUrl).href;
   return `<p align="center">
   <a href="${config.pagesUrl}">
     <picture>
@@ -62,6 +64,6 @@ function renderBanner(title: string): string {
   </a>
 </p>
 <p align="center">
-  <a href="${config.pagesUrl}"><strong>Open the interactive blueprint</strong></a> to filter paths and click any component for its contract.
+  <a href="${config.pagesUrl}"><strong>Open the interactive blueprint</strong></a> to filter paths and click any component for its contract, or explore the interactive <a href="${leanaUrl}"><strong>${escapeXml(leanaTitle)}</strong></a>.
 </p>`;
 }

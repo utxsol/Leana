@@ -87,6 +87,11 @@ describe("sync of the committed diagrams", () => {
     for (const label of labels) expect(decoded).toContain(`-->|"${label}"|`);
   });
 
+  test("links to both interactive pages", () => {
+    expect(baseline.readme).toContain('<a href="https://utxsol.github.io/Leana/">');
+    expect(baseline.readme).toContain('<a href="https://utxsol.github.io/Leana/Leana.html"><strong>Leana Architecture</strong></a>');
+  });
+
   test("keeps handwritten README content", () => {
     const { start, end } = config.markers;
     const [before = "", rest = ""] = baseline.readme.split(start);
