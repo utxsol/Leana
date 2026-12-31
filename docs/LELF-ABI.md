@@ -7,6 +7,7 @@ Two canonical file layouts are valid depending on whether the compiled program c
 | 2-Segment Mode (.rodata non-empty) | 2 | Elf64_Ehdr (64 B) → Phdr[0] .rodata (56 B) → Phdr[1] .text (56 B) → .rodata bytes → .text bytes | 0xB0 (176 bytes; divisible by 8) |
 | 1-Segment Mode (.rodata empty) | 1 | Elf64_Ehdr (64 B) → Phdr[0] .text (56 B) → .text bytes | 0x78 (120 bytes; divisible by 8) |
 Explicitly Omitted ELF Artifacts: PT_DYNAMIC, .dynamic, .dynsym, .dynstr, .rel.dyn, .rela.dyn, .bss, writable .data, and section header tables (validator ignores section headers under SIMD-0189; optional debug metadata may only be appended in non-canonical debug builds).
+Canonical Program Header Policy: a Leana sBPF v3 binary has exactly the e_phnum PT_LOAD program headers laid out above and no other program header. The pinned Agave v3 loader, including its deployment path, accepts an appended PT_DYNAMIC program header whose other offsets are adjusted to match; Leana is deliberately stricter, and leana-verify MUST reject it.
 2. SIMD-0189 ELF64 File Header (Elf64_Ehdr, 64 Bytes)
 Every emitted .so file must be at least 64 bytes and populate offsets 0x00–0x3F in little-endian byte order:
 | Byte Offset | Size | Field | SIMD-0189 Validator Requirement | Leana Canonical Emitted Value |
