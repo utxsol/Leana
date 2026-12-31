@@ -17,12 +17,15 @@
     <Compile Include="ScriptedHost.fs" />
     <Compile Include="HostilePe.fs" />
     <Compile Include="PeInspector.fs" />
+    <Compile Include="Attacks.fs" />
     <Compile Include="GateAssertions.fs" />
+    <Compile Include="Programs.fs" />
     <Compile Include="ProgramValidationTests.fs" />
     <Compile Include="TacticEngineTests.fs" />
     <Compile Include="GateHardeningTests.fs" />
     <Compile Include="LoadContextTests.fs" />
     <Compile Include="RedTeamTests.fs" />
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
