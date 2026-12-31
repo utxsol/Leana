@@ -27,9 +27,10 @@ evidence for any later commit:
 
 ## Names in the bundle
 
-`docs/LTCB-AUDIT.md` section 4 names the extracted C11 sources `libleana_kernel.c/.h`. The extraction
-writes them as `kernel.c` and `kernel.h`, and the bundle holds them under `audit/c11-tcb/` by those
-names. They are not renamed for G1.
+Custard writes the extracted C11 sources as `kernel.c` and `kernel.h`. The bundle holds them as
+`audit/c11-tcb/kernel.c` and `audit/c11-tcb/kernel.h`, and `manifest.json` records each under that
+path with its size and SHA-256. They keep these names, at release too. `libleana_kernel.so` is the
+name of the shared library.
 
 ## Archiving a gate
 

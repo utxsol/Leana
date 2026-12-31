@@ -89,7 +89,7 @@ let private standIn (evidence: CommandClass) : string =
     let write (required: string) =
         let file = if required.EndsWith '/' then required + "stand-in.log" else required
         let target = $"\"$LEANA_EVIDENCE_DIR/{file}\""
-        $"mkdir -p \"$(dirname {target})\"\necho stand-in > {target}\n"
+        $"mkdir -p \"$(dirname {target})\"\necho stand-in {file} > {target}\n"
 
     "set -eu\necho running\n" + String.concat "" (List.map write evidence.RequiredOutputs)
 
@@ -169,6 +169,17 @@ let private auditPackage: string list =
       "audit/toolchain/flake.lock"
       "audit/toolchain/nix/fstar.nix" ]
 
+/// Collects G1 from a clone of this repository under the committed policy, with stand-in gates.
+let private collectThisRepository (scratch: string) : Task<Collection.Collected> =
+    task {
+        let! committed = Policy.read (Path.Combine(repositoryRoot, Policy.RelativePath)) Sample.none |> Expect.ok
+        let policy = quick committed
+        let! repository = cloneThisRepository scratch policy
+        do! recordEveryClass repository policy
+        let request = Sample.request repository "g1" "collected"
+        return! Collection.collect repository.Workspace policy Sample.identity request Sample.none |> Expect.ok
+    }
+
 /// Catches, before a gate runs, a policy that cannot bundle this tree: a source that matches
 /// nothing, two files for one path, a path too long for the format, or a tracked file that the
 /// scan for sensitive data rejects.
@@ -176,17 +187,23 @@ let private auditPackage: string list =
 let ``the committed policy bundles this repository's tracked files without clash or finding`` () =
     Files.withTemporaryDirectory (fun scratch ->
         task {
-            let! committed =
-                Policy.read (Path.Combine(repositoryRoot, Policy.RelativePath)) Sample.none |> Expect.ok
-
-            let policy = quick committed
-            let! repository = cloneThisRepository scratch policy
-            do! recordEveryClass repository policy
-            let request = Sample.request repository "g1" "collected"
-
-            let! collected =
-                Collection.collect repository.Workspace policy Sample.identity request Sample.none |> Expect.ok
-
+            let! collected = collectThisRepository scratch
             let packaged = collected.Record.Manifest.Files |> List.map _.Path |> Set.ofList
             Assert.Empty(auditPackage |> List.filter (packaged.Contains >> not))
+        })
+
+/// The extracted C11 sources keep the names Custard writes, now and at release.
+[<Fact>]
+let ``the manifest records kernel.c and kernel.h by their exact paths and digests`` () =
+    Files.withTemporaryDirectory (fun scratch ->
+        task {
+            let! collected = collectThisRepository scratch
+
+            let written (name: string) =
+                let content = Text.Encoding.UTF8.GetBytes $"stand-in c11-tcb/{name}\n"
+                Files.digestBytes $"audit/c11-tcb/{name}" content
+
+            let expected = [ written "kernel.c"; written "kernel.h" ]
+            let isExpected (file: FileDigest) = expected |> List.exists (fun other -> other.Path = file.Path)
+            Assert.Equal<FileDigest list>(expected, collected.Record.Manifest.Files |> List.filter isExpected)
         })
