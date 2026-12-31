@@ -581,9 +581,7 @@ module internal Elaborator =
             let! falseEdge = edgeTo falseBlock []
             do! closeBlock (BranchIf(condition, trueEdge, falseEdge))
             let! before = live
-            // A number in the first arm can take its width from the second.
-            let either = hintOf scope whenFalse |> expectWidths |> complete expected
-            let! types = arm scope either trueBlock joinBlock whenTrue
+            let! types = arm scope expected trueBlock joinBlock whenTrue
             let! afterTrue = live
             do! restoreLive before
             let! _ = arm scope (expectTypes types) falseBlock joinBlock whenFalse
