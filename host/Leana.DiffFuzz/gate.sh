@@ -12,14 +12,15 @@ fi
 
 readonly BASELINE=$(realpath -m "${LEANA_EVIDENCE_DIR:-artifacts/evidence}")
 readonly LOGS=$BASELINE/dual-target
-readonly GENERATED=$BASELINE/kernel
-mkdir -p "$BASELINE"
-readonly CACHE=${LEANA_FSTAR_CACHE:-$(mktemp -d "${TMPDIR:-/tmp}/leana-dual-fstar.XXXXXXXXXX")}
-[[ -d $CACHE && -w $CACHE ]]
+# The kernel self-check and Leana.KernelBridge read the extraction from here and nowhere else.
+readonly GENERATED=$ROOT/artifacts/kernel
 readonly NATIVE=$BASELINE/native
 readonly RUNNER=$ROOT/host/Leana.DiffFuzz/runner
 readonly CARGO_OUTPUT=$BASELINE/cargo-target
 readonly ENVIRONMENT=$LOGS/environment
+readonly ENGINE_RECORD=$LOGS/engine-results.log
+readonly ENGINES=(interpreter jit native-x86-64)
+readonly PAIR_PROGRAMS=(trade feed nest pairs_{1..8} region_pairs)
 readonly PROJECTS=(
     host/Leana.LLIR.Tests/Leana.LLIR.Tests.fsproj
     host/Leana.Codegen.SBPF.Tests/Leana.Codegen.SBPF.Tests.fsproj
@@ -27,11 +28,12 @@ readonly PROJECTS=(
     host/Leana.DiffFuzz.Tests/Leana.DiffFuzz.Tests.fsproj
 )
 
-for path in dual-target kernel/c kernel/fsharp native logs/kernel-proofs cargo-target; do
+for path in dual-target native logs/kernel-proofs cargo-target; do
     mkdir -p "$BASELINE/$path"
 done
 : > "$ENVIRONMENT"
 chmod 600 "$ENVIRONMENT"
+: > "$ENGINE_RECORD"
 export CARGO_BUILD_JOBS=2
 : "${LITESVM_SRC:?The pinned toolchain must supply LITESVM_SRC.}"
 [[ -f $LITESVM_SRC/crates/litesvm/Cargo.toml ]]
@@ -68,10 +70,51 @@ count_tests() {
     fi
 }
 
+require_clean_tree() {
+    local changed
+    changed=$(git -C "$ROOT" status --porcelain=v1 --untracked-files=all)
+    if [[ -n $changed ]]; then
+        printf 'The working tree is not clean:\n%s\n' "$changed" | tee "$LOGS/dirty-tree.log" >&2
+        return 1
+    fi
+}
+
+# Fails unless each pair program has at least one result, and as many from every engine.
+check_engines() {
+    local program engine count expected
+    for program in "${PAIR_PROGRAMS[@]}"; do
+        expected=
+        for engine in "${ENGINES[@]}"; do
+            count=$(grep -c "^$program"$'\t'"$engine"$'\t' "$ENGINE_RECORD" || true)
+            printf '%s %s %d\n' "$program" "$engine" "$count"
+            if [[ $count -eq 0 || $count -ne ${expected:=$count} ]]; then
+                printf 'Not every engine ran %s\n' "$program" >&2
+                return 1
+            fi
+        done
+    done
+    for engine in "${ENGINES[@]}"; do
+        printf 'all-programs %s %d\n' "$engine" "$(grep -c $'\t'"$engine"$'\t' "$ENGINE_RECORD")"
+    done
+}
+
+require_clean_tree
+# Two gates in one tree would overwrite each other's extraction.
+mkdir -p "$ROOT/artifacts"
+exec 9> "$ROOT/artifacts/dual-target-gate.lock"
+if ! flock -n 9; then
+    printf 'Another dual-target gate is running in %s\n' "$ROOT" >&2
+    exit 1
+fi
+# The proofs must start from an empty cache, so no caller can supply one.
+CACHE=$(mktemp -d "${TMPDIR:-/tmp}/leana-dual-fstar.XXXXXXXXXX")
+readonly CACHE
+trap 'rm -rf "$CACHE"' EXIT
+rm -rf "$GENERATED"
+
 step 'Fresh F* proof check, scans, extraction and three extraction self-checks'
 run kernel-check make -C "$ROOT/kernel" proofs scans extraction selftest \
-    CACHE="$CACHE" GEN_C="$GENERATED/c" GEN_FS="$GENERATED/fsharp" \
-    LOG="$BASELINE/logs/kernel-proofs"
+    CACHE="$CACHE" LOG="$BASELINE/logs/kernel-proofs"
 
 step 'Restore all owned F# projects from committed NuGet locks'
 for project in "${PROJECTS[@]}"; do
@@ -102,6 +145,7 @@ run verifier-build make -B -C "$ROOT/native/leana-verify" leana-verify leana-ver
 export LEANA_LITESVM_RUNNER=$RUNNER_BIN
 export LEANA_VERIFY=$NATIVE/leana-verify
 export LEANA_VERIFY_SANITIZED=$NATIVE/leana-verify-sanitized
+export LEANA_ENGINE_RECORD=$ENGINE_RECORD
 
 step 'Run the verifier tests normally and sanitized, including the extracted-kernel corpus'
 for mode in plain sanitized; do
@@ -125,10 +169,9 @@ for project in "${PROJECTS[@]}"; do
     count_tests "$name"
 done
 
-step 'Confirm that no routine gate rewrote tracked evidence or source files'
-changed=$(git -C "$ROOT" status --porcelain=v1 --untracked-files=normal -- audit host/Leana.DiffFuzz.Tests)
-if [[ -n $changed ]]; then
-    printf 'The gate changed tracked or test inputs:\n%s\n' "$changed" | tee "$LOGS/dirty-tree.log" >&2
-    exit 1
-fi
+step 'Confirm that every pair-return program ran on the interpreter, the JIT and native x86-64'
+run engine-record check_engines
+
+step 'Confirm that the gate left the working tree clean'
+require_clean_tree
 printf 'Dual-target Stage 1-4 checks passed; Stage 5/6 were not checked. Logs: %s\n' "$LOGS"

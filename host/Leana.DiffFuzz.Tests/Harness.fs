@@ -54,12 +54,47 @@ let buildValidated (directory: string) (program: ValidatedModule) : Task<DualBui
 
 let build (directory: string) (llir: Module) : Task<DualBuild> = buildValidated directory (validated llir)
 
+/// Set by the gate, which checks afterwards that every engine answered.
+[<Literal>]
+let private RecordVariable = "LEANA_ENGINE_RECORD"
+
+/// Tests run in parallel and share one record.
+let private recordLock = obj ()
+
+let private svmText (reply: SvmReply) : string =
+    match reply with
+    | SvmReturnedZero(cu, data) -> $"returned cu={cu} account={Convert.ToHexStringLower data}"
+    | SvmReturnedCode(cu, code) -> $"code cu={cu} status={code}"
+    | SvmAborted cu -> $"aborted cu={cu}"
+    | SvmFaulted(cu, reason) -> $"faulted cu={cu} {reason}"
+
+let private nativeText (reply: NativeReply) : string =
+    match reply with
+    | NativeReturned(status, moved, input) ->
+        $"returned status={status} moved={moved} input={Convert.ToHexStringLower input}"
+    | NativeOverran -> "overran"
+    | NativeTrapped -> "trapped"
+
+/// One line per engine for each input: program, engine, input and what that engine answered.
+let private record (program: string) (runs: DualRun list) : unit =
+    let lines (outcome: DualRun) =
+        [ "interpreter", svmText outcome.Svm.Interpreter
+          "jit", svmText outcome.Svm.Jit
+          "native-x86-64", nativeText outcome.Native ]
+        |> List.map (fun (engine, reply) -> $"{program}\t{engine}\t{Convert.ToHexStringLower outcome.Account}\t{reply}")
+
+    match Environment.GetEnvironmentVariable RecordVariable |> Option.ofObj with
+    | Some path -> lock recordLock (fun () -> File.AppendAllLines(path, List.collect lines runs))
+    | None -> ()
+
 let private run (program: ValidatedModule) (accounts: byte array list) : Task<DualRun list> =
     withDirectory (fun directory ->
         task {
             let! built = buildValidated directory program
             let! runs = DualTarget.run (config ()) built accounts CancellationToken.None
-            return orFail runs
+            let answered = orFail runs
+            record program.Module.Name answered
+            return answered
         })
 
 /// How a run must end, worked out without either backend.
