@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarnOn>1182;3390</WarnOn>
+    <Deterministic>true</Deterministic>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../artifacts/kernel/fsharp/FStarCustard.fs" Link="Extracted/FStarCustard.fs" />
+    <Compile Include="../../artifacts/kernel/fsharp/kernel.fs" Link="Extracted/kernel.fs" />
+    <Compile Include="Kernel.fs" />
+    <Compile Include="NativeKernel.fs" />
+    <Compile Include="ExtractedKernel.fs" />
+    <Compile Include="Invocation.fs" />
+    <Compile Include="CallerInput.fs" />
+    <Compile Include="Snapshot.fs" />
+    <Compile Include="KernelVerdict.fs" />
+    <Compile Include="KernelFirewall.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Leana.KernelBridge.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Leana.Wire/Leana.Wire.fsproj" />
+  </ItemGroup>
+
+</Project>

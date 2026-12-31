@@ -1,0 +1,98 @@
+warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
+* Warning 274:
+  - Implicitly opening namespace ‘leana.entry.’ shadows module ‘pulse’ in file
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’.
+  - Rename
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’
+    to avoid conflicts.
+
+Quake: query (Leana.Entry.Pulse.helper_is_the_kernels_check, 1) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.acceptance_bound_by_helper, 1) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.scratch_covers_sha256, 1) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.scratch_covers_aux, 1) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.scratch_covers_lrat, 1) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.scratch_covers_lrat, 2) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.empty_lrat_skips_stage4, 1) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.empty_lrat_skips_stage4, 2) 	proved 3/3 goals
+Quake: query (Leana.Entry.Pulse.framed, 1) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.structure_status, 1) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 1) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 2) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 3) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 4) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 5) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 6) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 7) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 8) 	proved 3/3 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 9) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 10) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 11) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 12) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 13) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 14) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 15) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 16) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 17) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_framing, 18) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_records, 1) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_records, 2) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_records, 3) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_records, 4) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_records, 5) 	proved 3/3 goals
+Quake: query (Leana.Entry.Pulse.check_records, 6) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_records, 7) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_records, 8) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_structure, 1) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_structure, 2) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_structure, 3) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_structure, 4) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_structure, 5) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_structure, 6) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_certificates, 1) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_certificates, 2) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_certificates, 3) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_certificates, 4) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_certificates, 5) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_certificates, 6) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_certificates, 7) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_certificates, 8) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_certificates, 9) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_certificates, 10) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_certificates, 11) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_payload, 1) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_payload, 2) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_payload, 3) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_payload, 4) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_payload, 5) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_payload, 6) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_payload, 7) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_payload, 8) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_payload, 9) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_payload, 10) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_payload, 11) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_payload, 12) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_payload, 13) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.check_payload, 14) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.check_payload, 15) 	proved 2/2 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 1) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 2) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 3) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 4) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 5) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 6) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 7) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 8) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 9) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 10) 	proved 4/4 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 11) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 12) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 13) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 14) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 15) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 16) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 17) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 18) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 19) 	proved 1/1 goals
+Quake: query (Leana.Entry.Pulse.verify_kcert_buffer, 20) 	proved 1/1 goals
+Verified module: Leana.Entry.Pulse
+All verification conditions discharged successfully

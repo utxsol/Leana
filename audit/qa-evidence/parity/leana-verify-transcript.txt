@@ -1,0 +1,850 @@
+exit 0: valid-minimal.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-minor-version-1.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-every-unflagged-tag.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-sbpf-program.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-x64-metadata.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-everything.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-literal-width-1.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-literal-width-32.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-literal-width-33.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-literal-width-63.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-literal-width-64.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-lrat-one-step.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-lrat-two-steps.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-lrat-delete.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-lrat-sparse-clause-ids.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-lrat-largest-variable.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-lrat-rat-step.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-lrat-two-obligations.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-minor-version-ffff.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-sbpf-records-without-flag.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-lrat-tautological-resolvent-refuted.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-lrat-satisfied-unit-hint.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-lrat-hint-after-conflict.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-lrat-conflict-before-marker.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-lrat-second-empty-clause.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-lrat-delete-after-empty-clause.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-lrat-delete-count-0.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-lrat-repeated-literal.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-lrat-opposite-literals.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-sha256-payload-52.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-sha256-payload-56.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-sha256-payload-60.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: valid-sha256-payload-64.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 1: 0101-empty-file.kcert
+  0x0101 ERR_HDR_TRUNCATED
+
+exit 1: 0101-one-byte.kcert
+  0x0101 ERR_HDR_TRUNCATED
+
+exit 1: 0101-63-bytes.kcert
+  0x0101 ERR_HDR_TRUNCATED
+
+exit 1: 0102-byte-swapped.kcert
+  0x0102 ERR_HDR_BAD_MAGIC
+
+exit 1: 0102-lowercase.kcert
+  0x0102 ERR_HDR_BAD_MAGIC
+
+exit 1: 0102-bit-flip-in-byte-3.kcert
+  0x0102 ERR_HDR_BAD_MAGIC
+
+exit 1: 0103-major-0.kcert
+  0x0103 ERR_HDR_UNSUPPORTED_VERSION
+
+exit 1: 0103-major-2.kcert
+  0x0103 ERR_HDR_UNSUPPORTED_VERSION
+
+exit 1: 0103-major-ffff.kcert
+  0x0103 ERR_HDR_UNSUPPORTED_VERSION
+
+exit 1: 0104-bit-4.kcert
+  0x0104 ERR_HDR_RESERVED_BITS
+
+exit 1: 0104-bit-31.kcert
+  0x0104 ERR_HDR_RESERVED_BITS
+
+exit 1: 0104-every-reserved-bit.kcert
+  0x0104 ERR_HDR_RESERVED_BITS
+
+exit 1: 0105-four-trailing-zero-bytes.kcert
+  0x0105 ERR_HDR_LENGTH_MISMATCH
+
+exit 1: 0105-one-byte-short.kcert
+  0x0105 ERR_HDR_LENGTH_MISMATCH
+
+exit 1: 0105-one-trailing-byte.kcert
+  0x0105 ERR_HDR_LENGTH_MISMATCH
+
+exit 1: 0105-header-only.kcert
+  0x0105 ERR_HDR_LENGTH_MISMATCH
+
+exit 1: 0105-node-count-at-ceiling.kcert
+  0x0105 ERR_HDR_LENGTH_MISMATCH
+
+exit 1: 0105-aux-pool-words-at-ceiling.kcert
+  0x0105 ERR_HDR_LENGTH_MISMATCH
+
+exit 1: 0105-lrat-word-count-at-ceiling.kcert
+  0x0105 ERR_HDR_LENGTH_MISMATCH
+
+exit 1: 0105-sbpf-word-count-at-ceiling.kcert
+  0x0105 ERR_HDR_LENGTH_MISMATCH
+
+exit 1: 0106-node-count.kcert
+  0x0106 ERR_HDR_CAPACITY_EXCEEDED
+
+exit 1: 0106-aux-pool-words.kcert
+  0x0106 ERR_HDR_CAPACITY_EXCEEDED
+
+exit 1: 0106-lrat-word-count.kcert
+  0x0106 ERR_HDR_CAPACITY_EXCEEDED
+
+exit 1: 0106-sbpf-word-count.kcert
+  0x0106 ERR_HDR_CAPACITY_EXCEEDED
+
+exit 1: 0106-size-sum-wraps.kcert
+  0x0106 ERR_HDR_CAPACITY_EXCEEDED
+
+exit 1: 0106-node-count-ffffffff.kcert
+  0x0106 ERR_HDR_CAPACITY_EXCEEDED
+
+exit 1: 0107-lrat-words-without-flag.kcert
+  0x0107 ERR_HDR_FLAG_SECTION_CONFLICT
+
+exit 1: 0107-lrat-flag-without-words.kcert
+  0x0107 ERR_HDR_FLAG_SECTION_CONFLICT
+
+exit 1: 0107-sbpf-words-without-flag.kcert
+  0x0107 ERR_HDR_FLAG_SECTION_CONFLICT
+
+exit 1: 0107-sbpf-flag-without-words.kcert
+  0x0107 ERR_HDR_FLAG_SECTION_CONFLICT
+
+exit 1: 0107-sbpf-seven-words.kcert
+  0x0107 ERR_HDR_FLAG_SECTION_CONFLICT
+
+exit 1: 0107-sbpf-six-words.kcert
+  0x0107 ERR_HDR_FLAG_SECTION_CONFLICT
+
+exit 1: 0107-sbpf-without-strict-qtt.kcert
+  0x0107 ERR_HDR_FLAG_SECTION_CONFLICT
+
+exit 1: 0108-bit-flip-in-last-payload-word.kcert
+  0x0108 ERR_HDR_SHA256_MISMATCH
+
+exit 1: 0108-zero-digest.kcert
+  0x0108 ERR_HDR_SHA256_MISMATCH
+
+exit 1: 0108-bit-flip-in-first-digest-byte.kcert
+  0x0108 ERR_HDR_SHA256_MISMATCH
+
+exit 1: 0108-bit-flip-in-last-digest-byte.kcert
+  0x0108 ERR_HDR_SHA256_MISMATCH
+
+exit 2: 0206-kind-0.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-kind-9.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-lockstep-witness-empty.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-lockstep-witness-without-flag.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-kind-ffff.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-literal-one-word.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-literal-three-words.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-region-three-words.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-lower-map-five-words.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-x64-map-three-words.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-loop-bound-three-words.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-loop-bound-five-words.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-descriptor-empty.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-descriptor-without-arm-count.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-descriptor-too-few-arms.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-descriptor-too-many-arms.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-descriptor-arm-count-wraps.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-rodata-empty.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-x64-map-without-flag.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-loop-bound-without-flag.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-rodata-without-flag.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-payload-overruns-pool.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-largest-length-overruns-pool.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0206-one-leftover-word.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: 0207-literal-mid-record.kcert
+  0x0207 ERR_AUX_BAD_OFFSET
+
+exit 2: 0207-literal-at-decoy-inside-record.kcert
+  0x0207 ERR_AUX_BAD_OFFSET
+
+exit 2: 0207-literal-at-region.kcert
+  0x0207 ERR_AUX_BAD_OFFSET
+
+exit 2: 0207-literal-at-descriptor.kcert
+  0x0207 ERR_AUX_BAD_OFFSET
+
+exit 2: 0207-literal-ffffffff.kcert
+  0x0207 ERR_AUX_BAD_OFFSET
+
+exit 2: 0207-literal-with-empty-pool.kcert
+  0x0207 ERR_AUX_BAD_OFFSET
+
+exit 2: 0207-anchor-at-region.kcert
+  0x0207 ERR_AUX_BAD_OFFSET
+
+exit 2: 0207-literal-at-pool-end.kcert
+  0x0207 ERR_AUX_BAD_OFFSET
+
+exit 2: 0207-descriptor-mid-record.kcert
+  0x0207 ERR_AUX_BAD_OFFSET
+
+exit 2: 0207-descriptor-at-literal.kcert
+  0x0207 ERR_AUX_BAD_OFFSET
+
+exit 2: 0208-width-8-bit-8.kcert
+  0x0208 ERR_AUX_NONCANONICAL_LITERAL
+
+exit 2: 0208-width-32-high-word.kcert
+  0x0208 ERR_AUX_NONCANONICAL_LITERAL
+
+exit 2: 0208-width-1-value-2.kcert
+  0x0208 ERR_AUX_NONCANONICAL_LITERAL
+
+exit 2: 0208-width-33-bit-33.kcert
+  0x0208 ERR_AUX_NONCANONICAL_LITERAL
+
+exit 2: 0208-width-63-bit-63.kcert
+  0x0208 ERR_AUX_NONCANONICAL_LITERAL
+
+exit 2: 0201-no-nodes.kcert
+  0x0201 ERR_ARENA_EMPTY_OR_BAD_ROOT
+
+exit 2: 0201-root-equals-count.kcert
+  0x0201 ERR_ARENA_EMPTY_OR_BAD_ROOT
+
+exit 2: 0201-root-ffffffff.kcert
+  0x0201 ERR_ARENA_EMPTY_OR_BAD_ROOT
+
+exit 2: 0202-tag-00.kcert
+  0x0202 ERR_ARENA_UNKNOWN_TAG
+
+exit 2: 0202-tag-0e.kcert
+  0x0202 ERR_ARENA_UNKNOWN_TAG
+
+exit 2: 0202-tag-ff.kcert
+  0x0202 ERR_ARENA_UNKNOWN_TAG
+
+exit 2: 0202-discharge-without-lrat.kcert
+  0x0202 ERR_ARENA_UNKNOWN_TAG
+
+exit 2: 0202-anchor-without-sbpf.kcert
+  0x0202 ERR_ARENA_UNKNOWN_TAG
+
+exit 2: 0203-multiplicity-3.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-multiplicity-7.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-multiplicity-4.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-flag-bit-13.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-flag-bit-14.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-flag-bit-15.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-universe-multiplicity-1.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-universe-multiplicity-2.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-universe-aux16.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-universe-payload-b.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-var-aux16.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-var-payload-b.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-pi-aux16.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-lambda-aux16.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-app-aux16.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-let-aux16.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-bitvec-type-payload-a.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-bitvec-type-payload-b.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-literal-payload-b.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-discharge-aux16.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0203-anchor-aux16.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: 0204-pi-payload-a-self.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-pi-payload-b-self.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-lambda-payload-a-self.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-lambda-payload-b-self.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-app-payload-a-self.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-app-payload-b-self.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-let-payload-a-self.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-let-payload-b-self.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-op-payload-a-self.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-op-payload-b-self.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-region-payload-b-self.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-inductive-payload-a-self.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-discharge-payload-a-self.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-anchor-payload-a-self.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-child-ffffffff.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-first-node-has-children.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-descriptor-arm-self.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-forward-reference.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0204-mutual-cycle.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: 0205-bit-flip-in-hash.kcert
+  0x0205 ERR_ARENA_HASH32_MISMATCH
+
+exit 2: 0205-stale-hash.kcert
+  0x0205 ERR_ARENA_HASH32_MISMATCH
+
+exit 4: 0401-header-cut-after-three-words.kcert
+  0x0401 ERR_LRAT_TRUNCATED_STREAM
+
+exit 4: 0401-one-leftover-word.kcert
+  0x0401 ERR_LRAT_TRUNCATED_STREAM
+
+exit 4: 0401-add-overruns-stream.kcert
+  0x0401 ERR_LRAT_TRUNCATED_STREAM
+
+exit 4: 0401-add-counts-wrap.kcert
+  0x0401 ERR_LRAT_TRUNCATED_STREAM
+
+exit 4: 0401-add-counts-wrap-in-bytes.kcert
+  0x0401 ERR_LRAT_TRUNCATED_STREAM
+
+exit 4: 0401-delete-overruns-stream.kcert
+  0x0401 ERR_LRAT_TRUNCATED_STREAM
+
+exit 4: 0401-add-cut-after-clause-id.kcert
+  0x0401 ERR_LRAT_TRUNCATED_STREAM
+
+exit 4: 0401-delete-cut-after-op.kcert
+  0x0401 ERR_LRAT_TRUNCATED_STREAM
+
+exit 4: 0401-step-missing.kcert
+  0x0401 ERR_LRAT_TRUNCATED_STREAM
+
+exit 4: 0401-initial-literals-overrun.kcert
+  0x0401 ERR_LRAT_TRUNCATED_STREAM
+
+exit 4: 0401-initial-clause-missing.kcert
+  0x0401 ERR_LRAT_TRUNCATED_STREAM
+
+exit 4: 0402-first-id-1.kcert
+  0x0402 ERR_LRAT_BAD_OBLIGATION_ID
+
+exit 4: 0402-skipped-id.kcert
+  0x0402 ERR_LRAT_BAD_OBLIGATION_ID
+
+exit 4: 0402-repeated-id.kcert
+  0x0402 ERR_LRAT_BAD_OBLIGATION_ID
+
+exit 4: 0402-discharge-names-ffffffff.kcert
+  0x0402 ERR_LRAT_BAD_OBLIGATION_ID
+
+exit 4: 0402-discharge-names-next-id.kcert
+  0x0402 ERR_LRAT_BAD_OBLIGATION_ID
+
+exit 4: 0403-op-0.kcert
+  0x0403 ERR_LRAT_BAD_OP_OR_VAR
+
+exit 4: 0403-op-3.kcert
+  0x0403 ERR_LRAT_BAD_OP_OR_VAR
+
+exit 4: 0403-add-with-high-bits.kcert
+  0x0403 ERR_LRAT_BAD_OP_OR_VAR
+
+exit 4: 0403-delete-with-high-bits.kcert
+  0x0403 ERR_LRAT_BAD_OP_OR_VAR
+
+exit 4: 0403-max-var-0.kcert
+  0x0403 ERR_LRAT_BAD_OP_OR_VAR
+
+exit 4: 0403-max-var-262145.kcert
+  0x0403 ERR_LRAT_BAD_OP_OR_VAR
+
+exit 4: 0403-positive-literal-above-max-var.kcert
+  0x0403 ERR_LRAT_BAD_OP_OR_VAR
+
+exit 4: 0403-negative-literal-above-max-var.kcert
+  0x0403 ERR_LRAT_BAD_OP_OR_VAR
+
+exit 4: 0403-literal-word-0.kcert
+  0x0403 ERR_LRAT_BAD_OP_OR_VAR
+
+exit 4: 0403-literal-word-1.kcert
+  0x0403 ERR_LRAT_BAD_OP_OR_VAR
+
+exit 4: 0403-initial-literal-above-max-var.kcert
+  0x0403 ERR_LRAT_BAD_OP_OR_VAR
+
+exit 4: 0403-initial-literal-word-0.kcert
+  0x0403 ERR_LRAT_BAD_OP_OR_VAR
+
+exit 4: 0403-initial-literal-word-1.kcert
+  0x0403 ERR_LRAT_BAD_OP_OR_VAR
+
+exit 4: 0404-repeated-clause-id.kcert
+  0x0404 ERR_LRAT_CLAUSE_ID_ORDER
+
+exit 4: 0404-decreasing-clause-id.kcert
+  0x0404 ERR_LRAT_CLAUSE_ID_ORDER
+
+exit 4: 0404-first-id-equals-initial-count.kcert
+  0x0404 ERR_LRAT_CLAUSE_ID_ORDER
+
+exit 4: 0404-clause-id-2-to-the-31.kcert
+  0x0404 ERR_LRAT_CLAUSE_ID_ORDER
+
+exit 4: 0404-hint-names-deleted-clause.kcert
+  0x0404 ERR_LRAT_CLAUSE_ID_ORDER
+
+exit 4: 0404-hint-names-future-clause.kcert
+  0x0404 ERR_LRAT_CLAUSE_ID_ORDER
+
+exit 4: 0404-hint-names-own-clause.kcert
+  0x0404 ERR_LRAT_CLAUSE_ID_ORDER
+
+exit 4: 0404-hint-0.kcert
+  0x0404 ERR_LRAT_CLAUSE_ID_ORDER
+
+exit 4: 0404-rat-marker-names-missing-clause.kcert
+  0x0404 ERR_LRAT_CLAUSE_ID_ORDER
+
+exit 4: 0404-delete-names-missing-clause.kcert
+  0x0404 ERR_LRAT_CLAUSE_ID_ORDER
+
+exit 4: 0404-delete-names-clause-twice.kcert
+  0x0404 ERR_LRAT_CLAUSE_ID_ORDER
+
+exit 4: 0404-delete-repeats-earlier-delete.kcert
+  0x0404 ERR_LRAT_CLAUSE_ID_ORDER
+
+exit 4: 0405-missing-hint.kcert
+  0x0405 ERR_LRAT_RUP_FAILED
+
+exit 4: 0405-chain-ends-without-conflict.kcert
+  0x0405 ERR_LRAT_RUP_FAILED
+
+exit 4: 0405-hint-is-not-unit.kcert
+  0x0405 ERR_LRAT_RUP_FAILED
+
+exit 4: 0405-no-hints.kcert
+  0x0405 ERR_LRAT_RUP_FAILED
+
+exit 4: 0406-missing-resolution-partner.kcert
+  0x0406 ERR_LRAT_RAT_FAILED
+
+exit 4: 0406-wrong-pivot.kcert
+  0x0406 ERR_LRAT_RAT_FAILED
+
+exit 4: 0407-stops-at-unit-clause.kcert
+  0x0407 ERR_LRAT_NO_EMPTY_CLAUSE
+
+exit 4: 0407-no-steps.kcert
+  0x0407 ERR_LRAT_NO_EMPTY_CLAUSE
+
+exit 4: 0407-only-a-delete-step.kcert
+  0x0407 ERR_LRAT_NO_EMPTY_CLAUSE
+
+exit 4: 0407-second-obligation.kcert
+  0x0407 ERR_LRAT_NO_EMPTY_CLAUSE
+
+exit 4: 0406-tautological-resolvent-without-hints.kcert
+  0x0406 ERR_LRAT_RAT_FAILED
+
+exit 4: 0405-satisfied-hint-with-open-literal.kcert
+  0x0405 ERR_LRAT_RUP_FAILED
+
+exit 4: 0404-hint-after-conflict-names-missing-clause.kcert
+  0x0404 ERR_LRAT_CLAUSE_ID_ORDER
+
+exit 4: 0406-hint-before-marker-fails.kcert
+  0x0406 ERR_LRAT_RAT_FAILED
+
+exit 4: 0406-hint-after-marker-fails.kcert
+  0x0406 ERR_LRAT_RAT_FAILED
+
+exit 4: 0406-hints-after-marker-end-open.kcert
+  0x0406 ERR_LRAT_RAT_FAILED
+
+exit 4: 0406-marker-names-clause-without-negated-pivot.kcert
+  0x0406 ERR_LRAT_RAT_FAILED
+
+exit 4: 0406-marker-in-empty-clause-step.kcert
+  0x0406 ERR_LRAT_RAT_FAILED
+
+exit 4: 0407-non-empty-add-after-empty-clause.kcert
+  0x0407 ERR_LRAT_NO_EMPTY_CLAUSE
+
+exit 4: 0405-opposite-literals-without-conflict.kcert
+  0x0405 ERR_LRAT_RUP_FAILED
+
+exit 0: later-loop-bound-zero-trips.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: later-loop-bound-witness-out-of-range.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: later-sbpf-version-2.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: later-sbpf-odd-word-count.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: later-sbpf-no-instructions.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: later-sbpf-instruction-count.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: later-rodata-length.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: later-region-write-and-execute.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: later-lockstep-witness.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: later-universe-65.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: later-unbound-variable.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: later-bitvec-type-width-0.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: later-bitvec-type-width-65.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: later-literal-width-0.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 0: later-literal-width-65.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 1: order-0101-over-0102.kcert
+  0x0101 ERR_HDR_TRUNCATED
+
+exit 1: order-0102-over-0103.kcert
+  0x0102 ERR_HDR_BAD_MAGIC
+
+exit 1: order-0103-over-0104.kcert
+  0x0103 ERR_HDR_UNSUPPORTED_VERSION
+
+exit 1: order-0104-over-0106.kcert
+  0x0104 ERR_HDR_RESERVED_BITS
+
+exit 1: order-0106-over-0105.kcert
+  0x0106 ERR_HDR_CAPACITY_EXCEEDED
+
+exit 1: order-0105-over-0107.kcert
+  0x0105 ERR_HDR_LENGTH_MISMATCH
+
+exit 1: order-0107-over-0108.kcert
+  0x0107 ERR_HDR_FLAG_SECTION_CONFLICT
+
+exit 1: order-0108-over-0204.kcert
+  0x0108 ERR_HDR_SHA256_MISMATCH
+
+exit 1: order-0108-over-0206.kcert
+  0x0108 ERR_HDR_SHA256_MISMATCH
+
+exit 2: order-0206-over-0201.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: order-0206-over-0202.kcert
+  0x0206 ERR_AUX_MALFORMED_RECORD
+
+exit 2: order-0201-over-0202.kcert
+  0x0201 ERR_ARENA_EMPTY_OR_BAD_ROOT
+
+exit 2: order-0202-over-0203.kcert
+  0x0202 ERR_ARENA_UNKNOWN_TAG
+
+exit 2: order-0203-over-0204.kcert
+  0x0203 ERR_ARENA_RESERVED_NODE_BITS
+
+exit 2: order-0204-over-0205.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 2: order-0205-over-0207.kcert
+  0x0205 ERR_ARENA_HASH32_MISMATCH
+
+exit 2: order-node-2-0208-over-node-5-0202.kcert
+  0x0208 ERR_AUX_NONCANONICAL_LITERAL
+
+exit 2: order-node-2-0207-over-node-3-0204.kcert
+  0x0207 ERR_AUX_BAD_OFFSET
+
+exit 2: order-0204-over-0405.kcert
+  0x0204 ERR_ARENA_ACYCLICITY_VIOLATION
+
+exit 4: order-0403-op-over-0401.kcert
+  0x0403 ERR_LRAT_BAD_OP_OR_VAR
+
+exit 4: order-0401-over-0404.kcert
+  0x0401 ERR_LRAT_TRUNCATED_STREAM
+
+exit 4: order-0404-id-over-0403.kcert
+  0x0404 ERR_LRAT_CLAUSE_ID_ORDER
+
+exit 4: order-0403-over-0404-hint.kcert
+  0x0403 ERR_LRAT_BAD_OP_OR_VAR
+
+exit 4: order-0404-hint-over-0405.kcert
+  0x0404 ERR_LRAT_CLAUSE_ID_ORDER
+
+exit 4: order-0405-over-0402-discharge.kcert
+  0x0405 ERR_LRAT_RUP_FAILED
+
+exit 4: order-obligation-0-0405-over-obligation-1-0403.kcert
+  0x0405 ERR_LRAT_RUP_FAILED
+
+exit 4: order-obligation-0-0405-over-obligation-1-0402.kcert
+  0x0405 ERR_LRAT_RUP_FAILED
+
+exit 4: order-0401-header-over-0402.kcert
+  0x0401 ERR_LRAT_TRUNCATED_STREAM
+
+exit 4: order-0402-over-0403-max-var.kcert
+  0x0402 ERR_LRAT_BAD_OBLIGATION_ID
+
+exit 0: 0106-scratch-one-word-short.kcert
+  stdout: 0x0000 OK_VERIFIED: Stages 1 to 4 passed.
+NOT CHECKED: Stage 5 (typechecking, linearity, goal binding) and Stage 6 (sBPF sandbox and lowering). This is not a full verification.
+
+exit 1: order-0106-scratch-over-0105.kcert
+  0x0105 ERR_HDR_LENGTH_MISMATCH
+
+exit 1: order-0104-over-0106-scratch.kcert
+  0x0104 ERR_HDR_RESERVED_BITS
+

@@ -1,0 +1,15 @@
+warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
+Quake: query (Leana.Spec.Aux.length_matches, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Aux.at, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Aux.record_ok, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Aux.remaining, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Aux.next_record, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Aux.walk, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Aux.visits, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.Aux.walk_unfold, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Aux.visits_unfold, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Aux.visits_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.Spec.Aux.walked_start, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Aux.walked_step, 1) 	proved 7/7 goals
+Verified module: Leana.Spec.Aux
+All verification conditions discharged successfully

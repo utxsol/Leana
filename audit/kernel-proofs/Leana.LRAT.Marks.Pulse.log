@@ -1,0 +1,54 @@
+warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
+* Warning 274:
+  - Implicitly opening namespace ‘leana.lrat.marks.’ shadows module ‘pulse’
+    in file
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’.
+  - Rename
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’
+    to avoid conflicts.
+
+Quake: query (Leana.LRAT.Marks.Pulse.stamped, 1) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Marks.Pulse.below, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.check_false, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Marks.Pulse.check_false, 2) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Marks.Pulse.check_false, 3) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.check_false, 4) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.check_false, 5) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.check_false, 6) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.check_false, 7) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.stamped_falsify, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Marks.Pulse.stamped_falsify, 2) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Marks.Pulse.falsify_again, 1) 	proved 6/6 goals
+Quake: query (Leana.LRAT.Marks.Pulse.falsify_literal, 1) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Marks.Pulse.falsify_literal, 2) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Marks.Pulse.falsify_literal, 3) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Marks.Pulse.falsify_literal, 4) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.falsify_literal, 5) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Marks.Pulse.falsify_literal, 6) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.falsify_literal, 7) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.falsify_literal, 8) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.falsify_literal, 9) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.falsify_literal, 10) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.start_marks, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.next_marks, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.finish_marks, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.weaken_marks, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 2) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 3) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 4) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 5) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 6) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 7) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 8) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 9) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 10) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 11) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 12) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 13) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 14) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 15) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 16) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Marks.Pulse.clear_marks, 17) 	proved 1/1 goals
+Verified module: Leana.LRAT.Marks.Pulse
+All verification conditions discharged successfully

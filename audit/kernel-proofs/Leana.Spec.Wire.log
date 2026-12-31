@@ -1,0 +1,20 @@
+warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
+Quake: query (Leana.Spec.Wire.le32, 1) 	proved 6/6 goals
+Quake: query (Leana.Spec.Wire.word, 1) 	proved 8/8 goals
+Quake: query (Leana.Spec.Wire.section, 1) 	proved 3/3 goals
+Quake: query (Leana.Spec.Wire.section_index, 1) 	proved 3/3 goals
+Quake: query (Leana.Spec.Wire.section_index, 2) 	proved 3/3 goals
+Quake: query (Leana.Spec.Wire.header, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Wire.parse_header, 1) 	proved 7/7 goals
+Quake: query (Leana.Spec.Wire.aux_offset, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Wire.lrat_offset, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Wire.sbpf_offset, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Wire.file_words, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Wire.digest_word, 1) 	proved 8/8 goals
+Quake: query (Leana.Spec.Wire.header_status, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Wire.digest_matches, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Wire.stage1, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Wire.sized, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Wire.header_status_sized, 1) 	proved 2/2 goals
+Verified module: Leana.Spec.Wire
+All verification conditions discharged successfully

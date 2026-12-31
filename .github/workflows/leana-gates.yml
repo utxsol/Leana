@@ -1,0 +1,44 @@
+name: leana gates
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  # Agent 2's full three-path gate: the extracted kernel (restored by provenance, extracted on
+  # demand when absent), codec, corpus, firewall, parity, leana-verify plain and sanitized.
+  wire:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          nix_path: nixpkgs=channel:nixos-unstable
+      - name: Restore the extracted kernel by its sources and toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: artifacts/kernel
+          # The extraction is a pure function of the verified sources and the pinned F* that
+          # produces it. A miss is not an error: corpus/check-all.sh extracts on demand, so the
+          # cache-less path is exactly the one the gate runs from a fresh clone.
+          key: kernel-extraction-v1-${{ hashFiles('kernel/**', 'nix/fstar.nix', 'flake.lock') }}
+      - name: Full A2 gate (codec, corpus, firewall, parity, bridge, leana-verify)
+        run: nix develop -c bash corpus/check-all.sh
+      - name: Save the extracted kernel
+        uses: actions/cache/save@v4
+        with:
+          path: artifacts/kernel
+          key: kernel-extraction-v1-${{ hashFiles('kernel/**', 'nix/fstar.nix', 'flake.lock') }}
+
+  # Agent 3's gate: tactic contracts, the sandbox red-team suite, and the solver oracles.
+  sandbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          nix_path: nixpkgs=channel:nixos-unstable
+      - name: Tactic sandbox gate (contracts, sandbox red team, solvers)
+        run: nix develop -c bash host/Leana.TacticSandbox.Tests/test-sandbox.sh
