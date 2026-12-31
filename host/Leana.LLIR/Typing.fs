@@ -600,17 +600,12 @@ module internal Typing =
         // Diverging: the runtime discards everything the block still owned.
         | TrapAbort _ -> Ok()
 
-    let private defineParameter context state (position, parameter: Parameter) =
+    let private defineParameter context state (parameter: Parameter, origin) =
         match parameter.Type with
         | Region({ Window = ValueSome window } as region) ->
             defineRegion context parameter.Id region (onStack window) state
         | Region region ->
-            let origin =
-                if context.Varying.Contains parameter.Id then
-                    Provenance.own parameter.Id
-                else
-                    Provenance.ofParameter (originOf state) context.Ranges.Flow context.Block (position, parameter.Id)
-
+            let origin = if context.Varying.Contains parameter.Id then Provenance.own parameter.Id else origin
             defineRegion context parameter.Id region (heldBy parameter.Id origin) state
         | Scalar _
         | StackToken _
@@ -619,9 +614,13 @@ module internal Typing =
     let private checkBlock (context: Context) state (block: Block) : Result<State, ValidationError> =
         let context = { context with Block = block.Id }
 
-        let start =
+        let origins =
             block.Parameters
-            |> List.indexed
+            |> List.map _.Id
+            |> Provenance.ofParameters (originOf state) context.Ranges.Flow block.Id
+
+        let start =
+            List.zip block.Parameters origins
             |> List.fold (defineParameter context) { (state: State) with Live = Set.empty }
 
         result {
@@ -658,10 +657,11 @@ module internal Typing =
 
     // ---- Loops ----
 
-    /// How often `settle` corrects single parameters before it gives up on all of them. Two passes
-    /// settle ordinary loops; the ceiling keeps hostile ones from costing a pass per parameter.
+    /// How often `settle` corrects single parameters before it gives up on all of them. One is enough
+    /// unless a correction uncovers another, which takes empty regions. So a function is typed at most
+    /// three times.
     [<Literal>]
-    let private MaxCorrections = 3
+    let private MaxCorrections = 1
 
     /// Types all blocks. Each loop parameter starts with the origin the loop is entered with. That
     /// stands only if the finished analysis shows the body handing the same origin back, which makes

@@ -50,22 +50,26 @@ module internal Provenance =
             | Some origin -> advance origin offset
             | None -> own result'
 
-    /// A block parameter keeps an origin only if every forward edge gives it the same one. Forward
-    /// predecessors come first in the order blocks are checked in. A loop's backward edge does not,
-    /// so `contradicted` compares it once its block has been checked.
-    let ofParameter originOf (flow: ControlFlow) (block: BlockId) (position: int, parameter: ValueId) : Origin =
-        let incoming =
+    /// The origins of a block's parameters. One keeps an origin only if every forward edge gives it
+    /// the same one. Forward predecessors come first in the order blocks are checked in. A loop's
+    /// backward edge does not, so `contradicted` compares it once its block has been checked.
+    let ofParameters originOf (flow: ControlFlow) (block: BlockId) (parameters: ValueId list) : Origin list =
+        let given =
             flow.Predecessors.TryFind block
             |> Option.defaultValue []
             |> List.distinct
             |> List.filter (fun source -> not (ControlFlow.isBackward flow source block))
             |> List.collect (fun source -> Operations.edges flow.Blocks[source].Terminator)
             |> List.filter (fun edge -> edge.Target = block)
-            |> List.map (fun edge -> ofOperand originOf edge.Arguments[position])
+            |> List.map (fun edge -> List.map (ofOperand originOf) edge.Arguments)
 
-        match List.distinct incoming with
-        | [ Some agreed ] -> agreed
-        | _ -> own parameter
+        let agree left right = if left = right then left else None
+
+        match given with
+        | [] -> List.map own parameters
+        | first :: others ->
+            List.fold (List.map2 agree) first others
+            |> List.map2 (fun parameter agreed -> agreed |> Option.defaultValue (own parameter)) parameters
 
     let private passedBack (flow: ControlFlow) : (ValueId * Operand) list =
         ControlFlow.latches flow
