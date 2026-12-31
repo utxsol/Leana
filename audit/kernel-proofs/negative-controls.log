@@ -1,0 +1,25 @@
+* Error 19 at ControlA.fst(4,12-4,14):
+  - Assertion failed
+  - The SMT solver could not prove the query.
+  - Failed to prove: FStar.UInt32.v _ + 1 == FStar.UInt32.v _
+  - In context: uu___: FStar.UInt32.t
+  - See also ControlA.fst(3,36-3,78)
+
+Verified module: ControlA
+1 error was reported (see above)
+[control-a] fstar exit code: 1
+--- end of control-a output ---
+Verified module: ControlB
+All verification conditions discharged successfully
+[control-b] fstar exit code: 0
+--- end of control-b output ---
+[scan] the gate's grep scan recipe against ControlB.fst -> match:
+3:assume val smuggled : x:FStar.UInt32.t -> Lemma (FStar.UInt32.v x + 1 == FStar.UInt32.v x)
+=== Negative controls summary (run from a shell with set -o pipefail; judged by exit codes) ===
+Command: nix develop -c fstar.exe --report_assumes error --fuel 0 --ifuel 0 --z3rlimit 10 <file>
+control-a (a provably false lemma: v x + 1 == v x): F* exit code 1, rejected as expected.
+control-b (a bare 'assume val' of the same false claim): F* exit code 0, and
+  --report_assumes error complains about nothing. F* alone ACCEPTS it.
+scan: the gate's source scan over kernel/*.fst matches 'assume val' and so is the only
+  part of the gate that rejects control-b. Both controls were run outside kernel/ and
+  removed afterwards; the scanned tree stays clean.

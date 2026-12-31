@@ -1,0 +1,32 @@
+warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
+Quake: query (Leana.Spec.LRAT.hint_id, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.LRAT.clause, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.LRAT.last_literal, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.LRAT.literals_ok, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.LRAT.occurs, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.LRAT.position, 1) 	proved 5/5 goals
+Quake: query (Leana.Spec.LRAT.find, 1) 	proved 4/4 goals
+Quake: query (Leana.Spec.LRAT.none_falsified, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.LRAT.is_false, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.LRAT.falsify, 1) 	proved 3/3 goals
+Quake: query (Leana.Spec.LRAT.falsify_all, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.LRAT.unit_of, 1) 	proved 4/4 goals
+Quake: query (Leana.Spec.LRAT.propagation, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.LRAT.propagate, 1) 	proved 3/3 goals
+Quake: query (Leana.Spec.LRAT.next_marker, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.LRAT.resolvents_refuted, 1) 	proved 3/3 goals
+Quake: query (Leana.Spec.LRAT.marker_names, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.LRAT.partners_named, 1) 	proved 5/5 goals
+Quake: query (Leana.Spec.LRAT.derivation_status, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.LRAT.progress, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.LRAT.result, 1) 	proved 3/3 goals
+Quake: query (Leana.Spec.LRAT.initial_clauses, 1) 	proved 5/5 goals
+Quake: query (Leana.Spec.LRAT.hints_active, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.LRAT.add_clause, 1) 	proved 8/8 goals
+Quake: query (Leana.Spec.LRAT.delete_clauses, 1) 	proved 3/3 goals
+Quake: query (Leana.Spec.LRAT.delete_step, 1) 	proved 3/3 goals
+Quake: query (Leana.Spec.LRAT.steps, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.LRAT.read_initial, 1) 	proved 4/4 goals
+Quake: query (Leana.Spec.LRAT.obligation, 1) 	proved 3/3 goals
+Verified module: Leana.Spec.LRAT
+All verification conditions discharged successfully

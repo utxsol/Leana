@@ -1,0 +1,59 @@
+warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
+* Warning 274:
+  - Implicitly opening namespace ‘leana.framing.’ shadows module ‘pulse’ in file
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’.
+  - Rename
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’
+    to avoid conflicts.
+
+Quake: query (Leana.Framing.Pulse.size_below, 1) 	proved 5/5 goals
+Quake: query (Leana.Framing.Pulse.aux_base, 1) 	proved 3/3 goals
+Quake: query (Leana.Framing.Pulse.lrat_base, 1) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.sbpf_base, 1) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.file_bytes, 1) 	proved 3/3 goals
+Quake: query (Leana.Framing.Pulse.read_header, 1) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_header, 2) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_header, 3) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_header, 4) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_header, 5) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_header, 6) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_header, 7) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_header, 8) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_header, 9) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_digest_word, 1) 	proved 3/3 goals
+Quake: query (Leana.Framing.Pulse.read_digest_word, 2) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_digest_word, 3) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.read_digest_word, 4) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_digest_word, 5) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.read_digest_word, 6) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.read_digest_word, 7) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_digest_word, 8) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.read_digest_word, 9) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.read_digest_word, 10) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_digest_word, 11) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.read_digest_word, 12) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.read_digest_word, 13) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_digest_word, 14) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_digest_word, 15) 	proved 3/3 goals
+Quake: query (Leana.Framing.Pulse.read_digest_word, 16) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_digest_field, 1) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.read_digest_field, 2) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.read_digest_field, 3) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.read_digest_field, 4) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.read_digest_field, 5) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.read_digest_field, 6) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.read_digest_field, 7) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.read_digest_field, 8) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.read_digest_field, 9) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.read_digest_field, 10) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.checked_header, 1) 	proved 5/5 goals
+Quake: query (Leana.Framing.Pulse.checked_header_correct, 1) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.checked_header_correct, 2) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.check_digest, 1) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.check_digest, 2) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.check_digest, 3) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.check_digest, 4) 	proved 1/1 goals
+Quake: query (Leana.Framing.Pulse.check_digest, 5) 	proved 2/2 goals
+Quake: query (Leana.Framing.Pulse.check_digest, 6) 	proved 2/2 goals
+Verified module: Leana.Framing.Pulse
+All verification conditions discharged successfully

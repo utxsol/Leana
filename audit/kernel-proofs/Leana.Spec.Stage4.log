@@ -1,0 +1,22 @@
+warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
+* Warning 274:
+  - Implicitly opening namespace ‘leana.lrat.’ shadows module ‘pulse’ in file
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’.
+  - Rename
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’
+    to avoid conflicts.
+
+Quake: query (Leana.Spec.Stage4.initial_clauses_advance, 1) 	proved 12/12 goals
+Quake: query (Leana.Spec.Stage4.delete_clauses_next, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Stage4.delete_clauses_next, 2) 	proved 7/7 goals
+Quake: query (Leana.Spec.Stage4.step_advances, 1) 	proved 7/7 goals
+Quake: query (Leana.Spec.Stage4.steps_advance, 1) 	proved 9/9 goals
+Quake: query (Leana.Spec.Stage4.obligation_advances, 1) 	proved 14/14 goals
+Quake: query (Leana.Spec.Stage4.stream_result, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.Stage4.obligations, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.Stage4.obligations_unfold, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Stage4.obligations_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.Spec.Stage4.obligations_count, 1) 	proved 7/7 goals
+Quake: query (Leana.Spec.Stage4.stage4, 1) 	proved 2/2 goals
+Verified module: Leana.Spec.Stage4
+All verification conditions discharged successfully

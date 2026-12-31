@@ -1,0 +1,50 @@
+warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
+sha-256: NIST vectors pass
+pass ok-universe                0x0000 (3 scratch fills)
+pass truncated                  0x0101
+pass magic                      0x0102
+pass version                    0x0103
+pass reserved-flag-bits         0x0104
+pass node-ceiling               0x0106
+pass aux-ceiling                0x0106
+pass lrat-ceiling               0x0106
+pass sbpf-ceiling               0x0106
+pass scratch-too-small          0x0106
+pass scratch-dirty-ok           0x0000
+pass length-mismatch            0x0105
+pass sha-mismatch               0x0108
+pass flag-conflict-lrat         0x0107
+pass flag-conflict-sbpf         0x0107
+pass sbpf-section-too-short     0x0107
+pass ok-with-sbpf-section       0x0000 (3 scratch fills)
+pass arena-empty                0x0201
+pass arena-bad-root             0x0201
+pass arena-unknown-tag          0x0202
+pass arena-reserved-bits        0x0203
+pass arena-acyclicity           0x0204
+pass arena-hash                 0x0205
+pass aux-bad-offset             0x0207
+pass aux-noncanonical-literal   0x0208
+pass ok-canonical-literal       0x0000 (3 scratch fills)
+pass aux-record-length          0x0206
+pass aux-record-overrun         0x0206
+pass aux-disabled-kind          0x0206
+pass ok-x64-record              0x0000 (3 scratch fills)
+pass ok-lrat                    0x0000 (3 scratch fills)
+pass ok-delete-after-close      0x0000
+pass lrat-truncated             0x0401
+pass lrat-bad-obligation-id     0x0402
+pass lrat-bad-max-var           0x0403
+pass lrat-bad-literal           0x0403
+pass lrat-clause-id-order       0x0404
+pass lrat-hint-inactive         0x0404
+pass lrat-delete-unknown        0x0404
+pass lrat-rup-failed            0x0405
+pass lrat-rat-failed            0x0406
+pass lrat-no-empty-clause       0x0407
+pass lrat-bad-op                0x0403
+pass lrat-discharge-name-high   0x0402
+pass lrat-obligation-sequence-broken 0x0402
+pass ok-two-obligations         0x0000 (3 scratch fills)
+pass ok-no-lrat-section         0x0000 (3 scratch fills)
+SELF-CHECK PASS
