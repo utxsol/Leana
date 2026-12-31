@@ -34,6 +34,12 @@ let ``a part that starts inside the other`` () =
     on 8u [ split 1 2 0 4u; split 3 4 2 0u; join 5 1 4; join 6 5 3 ]
     |> refused 5 3 (Misplaced(Overlap, bytes 0L 8u, bytes 4L 0u))
 
+/// Two parts that start at one place are neighbours only if the low one is empty.
+[<Fact>]
+let ``the longer of two parts at one place cannot come first`` () =
+    on 8u [ split 1 2 0 4u; split 3 4 2 0u; join 5 4 3 ]
+    |> refused 4 3 (Misplaced(WrongOrder, bytes 4L 4u, bytes 4L 0u))
+
 // ---- Nothing relates the two ----
 
 /// `def g (@1 x : LinearRegion 4 RW) (@1 y : LinearRegion 4 RW) : LinearRegion 8 RW := join x y`.

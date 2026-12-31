@@ -430,59 +430,62 @@ let ``halves a loop swaps do not rejoin, after it or inside it`` () =
     let throughCall = [ call 1 [ 14 ] [ 10 ] (12, 15) ]
     refusedJoin swapped [ loopWith throughCall [ use' 11; use' 14 ] 15; identity low ]
 
+/// The pieces of a correction chain of `loops` loops: its stages have `loops + 2` empty regions, the
+/// whole input, and the CuToken. A loop's header has the values of its stage, and its latch those of
+/// a later one.
+type private Chain(loops: int) =
+    let count = loops + 2
+    let whole, cu, next = count + 1, count + 2, count + 3
+    let number stage index = 1000 * (stage + 1) + index
+    let latch stage = stage + loops + 1
+    let regions stage = [ 1..count ] @ [ whole ] |> List.map (number stage >> use')
+
+    let parameters stage =
+        ([ 1..count ] |> List.map (fun index -> param (number stage index) (rw 0u)))
+        @ [ param (number stage whole) rw64; param (number stage cu) CuToken ]
+
+    let enter stage arguments =
+        goto (2 * stage + 1) (if stage < loops then lit 0UL :: arguments else arguments)
+
+    /// Loop `stage` hands itself its regions with `stage` and the next one swapped.
+    let back stage : Edge =
+        let place index = if index = stage then stage + 1 elif index = stage + 1 then stage else index
+        let swapped = regions (latch stage) |> List.permute place
+        goto (2 * stage + 1) (use' (number stage next) :: swapped @ [ use' (number (latch stage) cu) ])
+
+    let repeat stage : Terminator =
+        BranchLoopBack
+            { MaxTrips = 3u
+              Condition = when64 ULt (use' (number stage next)) (lit 3UL)
+              Header = back stage
+              Exit = enter (stage + 1) (regions (latch stage) @ [ use' (number (latch stage) cu) ]) }
+
+    let loop stage : Block list =
+        let header = param (number stage 0) bv64 :: parameters stage
+        let count' = Binary(v (number stage next), Alu64, Add, use' (number stage 0), lit 1UL)
+
+        [ block (2 * stage + 1) header [] (Branch(goto (2 * stage + 2) (regions stage @ [ use' (number stage cu) ])))
+          block (2 * stage + 2) (parameters (latch stage)) [ count' ] (repeat stage) ]
+
+    /// Value 1 is the empty region at the end, and 2, 3, ... are those at the start.
+    let entry: Block =
+        let splits =
+            split 502 1 0 64u
+            :: ([ 2..count ] |> List.map (fun index -> split index (501 + index) (500 + index) 0u))
+
+        let entering = ([ 1..count ] |> List.map use') @ [ use' (501 + count); use' 999 ]
+        block 0 [ param 0 rw64; param 999 CuToken ] splits (Branch(enter 0 entering))
+
+    member _.Function(ending: (int -> int) -> int -> Block) : Function =
+        let last = { ending (number loops) (2 * loops + 1) with Parameters = parameters loops }
+        func 0 [ rw64 ] (Single rw64) (entry :: List.collect loop [ 0 .. loops - 1 ] @ [ last ])
+
 /// Loops in a row, over empty regions that all start where the input does except the first, which
 /// starts at its end. Loop i swaps regions i and i+1. So the first loop visibly changes region 1,
 /// and each loop after it does so only once the change before it is known. The last region is never
 /// swapped. The final block gets the regions, then the whole input, and runs `ending`.
 let private correctionChain (loops: int) (ending: (int -> int) -> int -> Block) : Function =
-    let count = loops + 2
-    let empty = rw 0u
-    let number stage index = 1000 * (stage + 1) + index
-    let whole, cu, next = count + 1, count + 2, count + 3
-    // A loop's header has the values of its stage, and its latch those of this one.
-    let latch stage = stage + loops + 1
-
-    let regions stage = [ 1..count ] @ [ whole ] |> List.map (number stage >> use')
-
-    let parameters stage =
-        ([ 1..count ] |> List.map (fun index -> param (number stage index) empty))
-        @ [ param (number stage whole) rw64; param (number stage cu) CuToken ]
-
-    let swapped stage =
-        let place index = if index = stage then stage + 1 elif index = stage + 1 then stage else index
-        regions (latch stage) |> List.permute place
-
-    let enter stage arguments =
-        goto (2 * stage + 1) (if stage < loops then lit 0UL :: arguments else arguments)
-
-    let loop stage =
-        [ block (2 * stage + 1) (param (number stage 0) bv64 :: parameters stage) []
-          <| Branch(goto (2 * stage + 2) (regions stage @ [ use' (number stage cu) ]))
-          block
-              (2 * stage + 2)
-              (parameters (latch stage))
-              [ Binary(v (number stage next), Alu64, Add, use' (number stage 0), lit 1UL) ]
-              (BranchLoopBack
-                  { MaxTrips = 3u
-                    Condition = when64 ULt (use' (number stage next)) (lit 3UL)
-                    Header =
-                      goto (2 * stage + 1) (use' (number stage next) :: swapped stage @ [ use' (number (latch stage) cu) ])
-                    Exit = enter (stage + 1) (regions (latch stage) @ [ use' (number (latch stage) cu) ]) }) ]
-
-    // Value 1 is the empty region at the end, and 2, 3, ... are those at the start.
-    let splits =
-        split 502 1 0 64u
-        :: ([ 2..count ] |> List.map (fun index -> split index (501 + index) (500 + index) 0u))
-
-    let entering = ([ 1..count ] |> List.map use') @ [ use' (501 + count); use' 999 ]
-
-    func
-        0
-        [ rw64 ]
-        (Single rw64)
-        (block 0 [ param 0 rw64; param 999 CuToken ] splits (Branch(enter 0 entering))
-         :: List.collect loop [ 0 .. loops - 1 ]
-         @ [ ending (number loops) (2 * loops + 1) |> fun last -> { last with Parameters = parameters loops } ])
+    Chain(loops).Function ending
 
 /// Ends by joining the empty region at `index` in front of the whole input.
 let private joiningAtTheEnd loops index : Module =
@@ -510,6 +513,14 @@ let ``loops whose changes uncover each other are settled soundly and in bounded 
     | other -> Assert.Fail $"{other}"
     let harmless = moduleOf [ correctionChain 40 (fun _ id -> block id [] [] (TrapAbort 0u)) ]
     accepts harmless
+
+/// The second loop's change shows only once the first one's correction is made, so the function has
+/// to be typed a third time before anything is returned.
+[<Fact>]
+let ``a correction that uncovers another is not taken on trust`` () =
+    match causeOf (joiningAtTheEnd 2 3) with
+    | PlaceLost(_, AtLoop _) -> ()
+    | other -> Assert.Fail $"{other}"
 
 // ---- Hostile modules ----
 
