@@ -1,0 +1,23 @@
+path "/home/brandon/leana-work/a1-kernel/kernel" does not contain a 'flake.nix', searching up
+warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
+* Warning 152:
+  - Not a valid include directory: kernel
+
+Quake: query (Leana.Spec.Arena.literal_canonical, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Arena.arm_count_word, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Arena.first_arm_word, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Arena.arms_below, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.Arena.literal_status, 1) 	proved 3/3 goals
+Quake: query (Leana.Spec.Arena.inductive_status, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.Arena.anchor_status, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Arena.node_word, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Arena.check_nodes, 1) 	proved 3/3 goals
+Quake: query (Leana.Spec.Arena.check_discharges, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.Arena.arms_below_unfold, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Arena.arms_below_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.Spec.Arena.check_nodes_unfold, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.Arena.check_nodes_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.Spec.Arena.check_discharges_unfold, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.Arena.check_discharges_unfold, 2) 	proved 1/1 goals
+Verified module: Leana.Spec.Arena
+All verification conditions discharged successfully

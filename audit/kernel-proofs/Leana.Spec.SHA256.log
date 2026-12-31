@@ -1,0 +1,24 @@
+path "/home/brandon/leana-work/a1-kernel/kernel" does not contain a 'flake.nix', searching up
+warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
+* Warning 152:
+  - Not a valid include directory: kernel
+
+Quake: query (Leana.Spec.SHA256.be32, 1) 	proved 6/6 goals
+Quake: query (Leana.Spec.SHA256.rotr, 1) 	proved 3/3 goals
+Quake: query (Leana.Spec.SHA256.round_constant, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.SHA256.state, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.SHA256.block_count, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.SHA256.padded_byte, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.SHA256.padded_word, 1) 	proved 6/6 goals
+Quake: query (Leana.Spec.SHA256.schedule, 1) 	proved 14/14 goals
+Quake: query (Leana.Spec.SHA256.rounds, 1) 	proved 5/5 goals
+Quake: query (Leana.Spec.SHA256.hash_blocks, 1) 	proved 4/4 goals
+Quake: query (Leana.Spec.SHA256.sha256, 1) 	proved 2/2 goals
+Quake: query (Leana.Spec.SHA256.schedule_unfold, 1) 	proved 10/10 goals
+Quake: query (Leana.Spec.SHA256.schedule_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.Spec.SHA256.rounds_unfold, 1) 	proved 4/4 goals
+Quake: query (Leana.Spec.SHA256.rounds_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.Spec.SHA256.hash_blocks_unfold, 1) 	proved 3/3 goals
+Quake: query (Leana.Spec.SHA256.hash_blocks_unfold, 2) 	proved 1/1 goals
+Verified module: Leana.Spec.SHA256
+All verification conditions discharged successfully

@@ -1,0 +1,42 @@
+path "/home/brandon/leana-work/a1-kernel/kernel" does not contain a 'flake.nix', searching up
+warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
+* Warning 152:
+  - Not a valid include directory: kernel
+
+* Warning 274:
+  - Implicitly opening namespace ‘leana.lrat.’ shadows module ‘pulse’ in file
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’.
+  - Rename
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’
+    to avoid conflicts.
+
+Quake: query (Leana.LRAT.Unfold.literals_ok_unfold, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.literals_ok_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.occurs_unfold, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.occurs_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.position_unfold, 1) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Unfold.position_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.falsify_all_unfold, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.falsify_all_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.unit_of_unfold, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Unfold.unit_of_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.propagate_unfold, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Unfold.propagate_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.next_marker_unfold, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.next_marker_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.resolvents_refuted_unfold, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Unfold.resolvents_refuted_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.marker_names_unfold, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.marker_names_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.partners_named_unfold, 1) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Unfold.partners_named_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.initial_clauses_unfold, 1) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Unfold.initial_clauses_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.hints_active_unfold, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.hints_active_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.delete_clauses_unfold, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Unfold.delete_clauses_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.steps_unfold, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Unfold.steps_unfold, 2) 	proved 1/1 goals
+Verified module: Leana.LRAT.Unfold
+All verification conditions discharged successfully

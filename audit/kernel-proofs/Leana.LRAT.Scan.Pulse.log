@@ -1,0 +1,165 @@
+path "/home/brandon/leana-work/a1-kernel/kernel" does not contain a 'flake.nix', searching up
+warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
+* Warning 152:
+  - Not a valid include directory: kernel
+
+* Warning 274:
+  - Implicitly opening namespace ‘leana.lrat.scan.’ shadows module ‘pulse’
+    in file
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’.
+  - Rename
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’
+    to avoid conflicts.
+
+Quake: query (Leana.LRAT.Scan.Pulse.read_at, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.read_at, 2) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.read_at, 3) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.read_at, 4) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 2) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 3) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 4) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 5) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 6) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 7) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 8) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 9) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 10) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 11) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 12) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 13) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 14) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 15) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 16) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 17) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 18) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 19) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 20) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 21) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 22) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 23) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 24) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 25) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 26) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 27) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 28) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 29) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 30) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 31) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 32) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_literals, 33) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 2) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 3) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 4) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 5) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 6) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 7) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 8) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 9) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 10) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 11) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 12) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 13) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 14) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 15) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 16) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 17) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 18) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 19) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 20) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 21) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 22) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 23) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 24) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 25) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 26) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 27) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 28) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 29) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 30) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 31) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 32) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 33) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 34) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 35) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 36) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 37) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 38) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 39) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_occurs, 40) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 2) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 3) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 4) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 5) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 6) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 7) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 8) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 9) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 10) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 11) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 12) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 13) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 14) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 15) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 16) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 17) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 18) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 19) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 20) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 21) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 22) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 23) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 24) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 25) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 26) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 27) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 28) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 29) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 30) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 31) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 32) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.find_marker, 33) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 1) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 2) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 3) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 4) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 5) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 6) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 7) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 8) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 9) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 10) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 11) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 12) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 13) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 14) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 15) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 16) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 17) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 18) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 19) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 20) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 21) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 22) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 23) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 24) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 25) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 26) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 27) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 28) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 29) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 30) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 31) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 32) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 33) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 34) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 35) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 36) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 37) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 38) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 39) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Scan.Pulse.check_marker_names, 40) 	proved 3/3 goals
+Verified module: Leana.LRAT.Scan.Pulse
+All verification conditions discharged successfully

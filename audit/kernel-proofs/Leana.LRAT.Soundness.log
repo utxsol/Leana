@@ -1,0 +1,46 @@
+path "/home/brandon/leana-work/a1-kernel/kernel" does not contain a 'flake.nix', searching up
+warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
+* Warning 152:
+  - Not a valid include directory: kernel
+
+* Warning 274:
+  - Implicitly opening namespace ‘leana.lrat.’ shadows module ‘pulse’ in file
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’.
+  - Rename
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’
+    to avoid conflicts.
+
+Quake: query (Leana.LRAT.Soundness.next_marker_spec, 1) 	proved 11/11 goals
+Quake: query (Leana.LRAT.Soundness.occurs_spec, 1) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Soundness.marker_names_spec, 1) 	proved 5/5 goals
+Quake: query (Leana.LRAT.Soundness.partners_named_spec, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Soundness.partners_named_spec, 2) 	proved 8/8 goals
+Quake: query (Leana.LRAT.Soundness.named_clause, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Soundness.resolvent_sound, 1) 	proved 7/7 goals
+Quake: query (Leana.LRAT.Soundness.resolvents_sound, 1) 	proved 17/17 goals
+Quake: query (Leana.LRAT.Soundness.make_true_keeps, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Soundness.make_true_clause, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Soundness.rat_clause_kept, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Soundness.rat_clause_kept, 2) 	proved 15/15 goals
+Quake: query (Leana.LRAT.Soundness.assumptions_agree, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Soundness.models_snoc, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Soundness.rat_extends, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Soundness.rat_extends, 2) 	proved 14/14 goals
+Quake: query (Leana.LRAT.Soundness.derivation_sound, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Soundness.derivation_sound, 2) 	proved 5/5 goals
+Quake: query (Leana.LRAT.Soundness.add_clause_sound, 1) 	proved 14/14 goals
+Quake: query (Leana.LRAT.Soundness.models_retire, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Soundness.satisfiable_retire, 1) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Soundness.delete_clauses_sound, 1) 	proved 8/8 goals
+Quake: query (Leana.LRAT.Soundness.step_sound, 1) 	proved 9/9 goals
+Quake: query (Leana.LRAT.Soundness.steps_sound, 1) 	proved 8/8 goals
+Quake: query (Leana.LRAT.Soundness.initial_clauses_well_formed, 1) 	proved 15/15 goals
+Quake: query (Leana.LRAT.Soundness.obligation_sound, 1) 	proved 11/11 goals
+Quake: query (Leana.LRAT.Soundness.nth_start, 1) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Soundness.nth_start_unfold, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Soundness.nth_start_unfold, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Soundness.obligations_sound, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Soundness.obligations_sound, 2) 	proved 9/9 goals
+Quake: query (Leana.LRAT.Soundness.stream_sound, 1) 	proved 3/3 goals
+Verified module: Leana.LRAT.Soundness
+All verification conditions discharged successfully

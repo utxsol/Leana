@@ -1,0 +1,126 @@
+path "/home/brandon/leana-work/a1-kernel/kernel" does not contain a 'flake.nix', searching up
+warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
+* Warning 152:
+  - Not a valid include directory: kernel
+
+* Warning 274:
+  - Implicitly opening namespace ‘leana.lrat.table.’ shadows module ‘pulse’
+    in file
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’.
+  - Rename
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’
+    to avoid conflicts.
+
+Quake: query (Leana.LRAT.Table.Pulse.ids_increase, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.stored, 1) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Table.Pulse.table, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.position_absent, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.position_absent, 2) 	proved 11/11 goals
+Quake: query (Leana.LRAT.Table.Pulse.position_present, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.position_present, 2) 	proved 7/7 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 2) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 3) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 4) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 5) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 6) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 7) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 8) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 9) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 10) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 11) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 12) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 13) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 14) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 15) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 16) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 17) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 18) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 19) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 20) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 21) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 22) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 23) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 24) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 25) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 26) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 27) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 28) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 29) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 30) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 31) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 32) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 33) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 34) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 35) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 36) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 37) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 38) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 39) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 40) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 41) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 42) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 43) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 44) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 45) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 46) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.locate, 47) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.find_clause, 1) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Table.Pulse.find_clause, 2) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.find_clause, 3) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.find_clause, 4) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.find_clause, 5) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.find_clause, 6) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.find_clause, 7) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.find_clause, 8) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.find_clause, 9) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.find_clause, 10) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.find_clause, 11) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Table.Pulse.find_clause, 12) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Table.Pulse.find_live, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.find_live, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.span, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_span, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_span, 2) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_span, 3) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_span, 4) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_span, 5) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_span, 6) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_span, 7) 	proved 5/5 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_span, 8) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_span, 9) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_span, 10) 	proved 6/6 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_span, 11) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_span, 12) 	proved 6/6 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_span, 13) 	proved 6/6 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_span, 14) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_span, 15) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_clause_id, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_clause_id, 2) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_clause_id, 3) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_clause_id, 4) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_clause_id, 5) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_clause_id, 6) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_clause_id, 7) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Table.Pulse.read_clause_id, 8) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.stored_snoc, 1) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Table.Pulse.stored_snoc, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.append_clause, 1) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Table.Pulse.append_clause, 2) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.append_clause, 3) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.append_clause, 4) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.append_clause, 5) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.append_clause, 6) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.append_clause, 7) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.append_clause, 8) 	proved 6/6 goals
+Quake: query (Leana.LRAT.Table.Pulse.append_clause, 9) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Table.Pulse.stored_retire, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.stored_retire, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Table.Pulse.retire_clause, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.retire_clause, 2) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.retire_clause, 3) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Table.Pulse.retire_clause, 4) 	proved 3/3 goals
+Quake: query (Leana.LRAT.Table.Pulse.retire_clause, 5) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Table.Pulse.empty_table, 1) 	proved 4/4 goals
+Verified module: Leana.LRAT.Table.Pulse
+All verification conditions discharged successfully

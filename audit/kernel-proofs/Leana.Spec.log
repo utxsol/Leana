@@ -1,0 +1,19 @@
+path "/home/brandon/leana-work/a1-kernel/kernel" does not contain a 'flake.nix', searching up
+warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
+* Warning 152:
+  - Not a valid include directory: kernel
+
+* Warning 274:
+  - Implicitly opening namespace ‘leana.lrat.’ shadows module ‘pulse’ in file
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’.
+  - Rename
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’
+    to avoid conflicts.
+
+Quake: query (Leana.Spec.arena_section, 1) 	proved 4/4 goals
+Quake: query (Leana.Spec.aux_section, 1) 	proved 3/3 goals
+Quake: query (Leana.Spec.lrat_section, 1) 	proved 4/4 goals
+Quake: query (Leana.Spec.verify_payload, 1) 	proved 1/1 goals
+Quake: query (Leana.Spec.verify, 1) 	proved 3/3 goals
+Verified module: Leana.Spec
+All verification conditions discharged successfully

@@ -1,0 +1,34 @@
+path "/home/brandon/leana-work/a1-kernel/kernel" does not contain a 'flake.nix', searching up
+warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
+* Warning 152:
+  - Not a valid include directory: kernel
+
+* Warning 274:
+  - Implicitly opening namespace ‘leana.lrat.’ shadows module ‘pulse’ in file
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’.
+  - Rename
+    ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’
+    to avoid conflicts.
+
+Quake: query (Leana.LRAT.Semantics.literal_true, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Semantics.models, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Semantics.well_formed, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Semantics.literals_ok_valid, 1) 	proved 5/5 goals
+Quake: query (Leana.LRAT.Semantics.snoc_index, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Semantics.snoc_index, 2) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Semantics.well_formed_snoc, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Semantics.well_formed_retire, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Semantics.position_finds, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Semantics.position_finds, 2) 	proved 12/12 goals
+Quake: query (Leana.LRAT.Semantics.find_active, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Semantics.find_active, 2) 	proved 4/4 goals
+Quake: query (Leana.LRAT.Semantics.position_unique, 1) 	proved 2/2 goals
+Quake: query (Leana.LRAT.Semantics.position_unique, 2) 	proved 9/9 goals
+Quake: query (Leana.LRAT.Semantics.negate_true, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Semantics.falsify_is_false, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Semantics.falsify_agrees, 1) 	proved 1/1 goals
+Quake: query (Leana.LRAT.Semantics.falsify_all_agrees, 1) 	proved 13/13 goals
+Quake: query (Leana.LRAT.Semantics.unit_of_sound, 1) 	proved 26/26 goals
+Quake: query (Leana.LRAT.Semantics.propagate_sound, 1) 	proved 18/18 goals
+Verified module: Leana.LRAT.Semantics
+All verification conditions discharged successfully
