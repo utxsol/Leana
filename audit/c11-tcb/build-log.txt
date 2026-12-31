@@ -1,6 +1,6 @@
 # Clang invocations, all warning-free under -Wall -Wextra -Werror
-clang -std=c11 -Wall -Wextra -Werror -O1 -I generated/c \
-  kernel/selfcheck/selfcheck.c generated/c/kernel.c -o generated/c/build/selfcheck
+clang -std=c11 -Wall -Wextra -Werror -O1 -I artifacts/kernel/c \
+  kernel/selfcheck/selfcheck.c artifacts/kernel/c/kernel.c -o artifacts/kernel/c/build/selfcheck
 clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
-  -fno-sanitize-recover=all -I generated/c \
-  kernel/selfcheck/selfcheck.c generated/c/kernel.c -o generated/c/build/selfcheck-asan
+  -fno-sanitize-recover=all -I artifacts/kernel/c \
+  kernel/selfcheck/selfcheck.c artifacts/kernel/c/kernel.c -o artifacts/kernel/c/build/selfcheck-asan

@@ -7,8 +7,8 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../generated/fsharp/FStarCustard.fs" />
-    <Compile Include="../../generated/fsharp/kernel.fs" />
+    <Compile Include="../../artifacts/kernel/fsharp/FStarCustard.fs" />
+    <Compile Include="../../artifacts/kernel/fsharp/kernel.fs" />
     <Compile Include="SelfCheck.fs" />
   </ItemGroup>
 </Project>
