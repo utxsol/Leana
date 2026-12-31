@@ -108,7 +108,7 @@ selftest: c-builds fs-builds
 	  { cat $(LOG)/selfcheck-c11-asan.log; echo "FAIL: C11 ASan/UBSan self-check"; exit 1; }
 	cd $(ROOT) && nix develop -c dotnet run --project kernel/$(SELFC)/SelfCheck.fsproj -v q > $(LOG)/selfcheck-fsharp.log 2>&1 || \
 	  { cat $(LOG)/selfcheck-fsharp.log; echo "FAIL: F# self-check"; exit 1; }
-	@tail -1 $(LOG)/selfcheck-c11.log $(LOG)/selfcheck-c11-asan.log | head -20
+	@tail -n 1 $(LOG)/selfcheck-c11.log $(LOG)/selfcheck-c11-asan.log | head -n 20
 	@echo "self-checks: C11, C11+ASan/UBSan and F# all passed"
 
 
