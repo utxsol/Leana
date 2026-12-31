@@ -14,9 +14,11 @@ readonly BASELINE=$(realpath -m "${LEANA_EVIDENCE_DIR:-artifacts/evidence}")
 readonly LOGS=$BASELINE/dual-target
 # The kernel self-check and Leana.KernelBridge read the extraction from here and nowhere else.
 readonly GENERATED=$ROOT/artifacts/kernel
-readonly NATIVE=$BASELINE/native
+# Everything under BASELINE is collected as evidence, so build trees stay outside it.
+readonly BUILD=$ROOT/artifacts/dual-target-build
+readonly NATIVE=$BUILD/native
 readonly RUNNER=$ROOT/host/Leana.DiffFuzz/runner
-readonly CARGO_OUTPUT=$BASELINE/cargo-target
+readonly CARGO_OUTPUT=$BUILD/cargo-target
 readonly ENVIRONMENT=$LOGS/environment
 readonly ENGINE_RECORD=$LOGS/engine-results.log
 readonly ENGINES=(interpreter jit native-x86-64)
@@ -30,9 +32,7 @@ readonly PROJECTS=(
     host/Leana.DiffFuzz.Tests/Leana.DiffFuzz.Tests.fsproj
 )
 
-for path in dual-target native logs/kernel-proofs cargo-target; do
-    mkdir -p "$BASELINE/$path"
-done
+mkdir -p "$LOGS" "$BASELINE/logs/kernel-proofs" "$NATIVE" "$CARGO_OUTPUT"
 : > "$ENVIRONMENT"
 chmod 600 "$ENVIRONMENT"
 : > "$ENGINE_RECORD"
