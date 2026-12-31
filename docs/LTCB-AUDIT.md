@@ -54,7 +54,7 @@ Every tagged v1.0.0 release publishes a self-contained, cryptographically signed
    * Complete kernel/*.fst files (Kestrel/Leana Types, Spec, Arena, LRAT, SBPF, Entry, CLI).
    * Full make check verification log from an empty cache with --quake 3, confirming --admit_smt_queries false, zero admit(), and bounded z3rlimit.
  * Auditable C11 Source Drop & Metrics (audit/c11-tcb/):
-   * Exact Custard-generated C11 sources (libleana_kernel.c/.h, leana_verify.c), non-comment SLOC count per file, zero-warning Clang build log (-Wall -Wextra -Werror), and clean ASan/UBSan execution transcripts.
+   * Exact Custard-generated C11 sources (kernel.c/.h, leana_verify.c), their exact paths and SHA-256 digests recorded in the evidence manifest, non-comment SLOC count per file, zero-warning Clang build log (-Wall -Wextra -Werror), and clean ASan/UBSan execution transcripts.
  * Axiom, Syscall & Cost-Schedule Ledger (audit/axiom-ledger.md):
    * Complete enumeration of every F* assume (target: zero in logic, strictly explicit ABI axioms if any), the pinned Solana SIMD feature-gate matrix (SIMD-0500, 0178, 0189, 0377, 0339), the exact 18-syscall Murmur32 hash table, and every Agave CU cost constant encoded in Stage 6.
  * Frozen Specification Binder (audit/specs/):
@@ -91,7 +91,7 @@ F. Solana sBPF v3, Sealevel ABI & CU Soundness
  * [ ] Sealevel ABI stress tests confirm byte-exact deserialization across odd data_len values, odd ix_data_len values (align = 1 trailing program_id), and duplicate writable account rejection.
  * [ ] At least 10,000 randomized Agave/LiteSVM differential executions pass with 0 state divergences and 100.0% compliance with actual_agave_cu ≤ proven_worst_case_cu ≤ max_cu_budget.
 G. x86-64 Native ABI & Cross-Target Parity
- * [ ] At least 10,000 PORTABLE_DUAL differential executions confirm bit-exact return and output-buffer parity between sBPF v3 (LiteSVM) and Linux x86-64 (F# LibraryImport).
+ * [ ] At least 10,000 PORTABLE_DUAL differential executions confirm bit-exact return and output-buffer parity between sBPF v3 (LiteSVM) and Linux x86-64 (F# native interop).
  * [ ] Automated readelf/llvm-objdump audit of all emitted .o/.so artifacts confirms strict LX64-ABI v1.0 compliance: zero indirect calls/jumps, zero red-zone accesses below rsp, frozen 16-byte aligned rsp, static frames ≤ 4,096 B, strictly PC32/PLT32 PIC relocations, non-executable .note.GNU-stack, zero .data/.bss/.init_array, and valid .eh_frame unwinding.
  * [ ] Release notes explicitly document TCB-08 (x86-64 machine-code lowering outside leana-verify Stage 6 in v1.0) so users never conflate x86-64 and sBPF v3 TCB guarantees.
 H. External Audit Package & Signed Release

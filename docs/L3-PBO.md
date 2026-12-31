@@ -10,13 +10,13 @@ Parallelization Window 1A (Full 4-Way Concurrency)
 | Workstream Agent | Phase 1 Deliverables | Upstream Dependency |
 |---|---|---|
 | Agent 1: Kernel (F* + Pulse) | Implement and verify .kcert Stages 1–4: header/SHA-256 framing (0x0101–0x0108), Aux Pool walker (0x0206–0x0208), DAG acyclicity + FNV-1a hash32 (0x0201–0x0205), and the complete verified binary LRAT checker (0x0401–0x0407). Dual-extract via Custard to both .NET 10 F# and freestanding C11 (libleana_kernel.so + minimal leana-verify). | G0 Contract Freeze only |
-| Agent 2: Wire & Parity (F# .NET 10) | Build Leana.Wire (canonical little-endian .kcert encoder/decoder), Leana.KernelBridge (defensive array-clone firewall + C11 LibraryImport bridge), and the Phase 1 golden + corrupted .kcert corpus covering every Stage 1–4 error code. | G0 Contract Freeze (integrates Agent 1 artifacts in Window 1B) |
+| Agent 2: Wire & Parity (F# .NET 10) | Build Leana.Wire (canonical little-endian .kcert encoder/decoder), Leana.KernelBridge (defensive array-clone firewall + C11 native interop bridge), and the Phase 1 golden + corrupted .kcert corpus covering every Stage 1–4 error code. | G0 Contract Freeze (integrates Agent 1 artifacts in Window 1B) |
 | Agent 3: JIT Sandbox (F# .NET 10) | Build Leana.TacticContracts, restricted Tactic IR, PersistedAssemblyBuilder safe CIL emitter with loop-fuel injection, pre-JIT ILVerify + ECMA-335 TypeRef/PInvoke whitelist gate, collectible AssemblyLoadContext lifecycle manager, CaDiCaL binary LRAT oracle adapter, and adversarial escape test suite. | G0 Contract Freeze only |
 | Agent 4: Frontend, LLIR & Codegen (F# .NET 10) | Build minimal surface parser/elaborator (flat functions, BitVec 32/64, LinearRegion), LLIR v1.0 linear-SSA validator, minimal SIMD-0189 1- and 2-segment sBPF v3 .so emitter (with 8-byte .rodata null-guard and SIMD-0178 static syscalls), baseline System V AMD64 .o/.so emitter (LX64-ABI), and leana-diff smoke runner against LiteSVM. | G0 Contract Freeze only |
 Convergence Window 1B (Integration Handoffs)
  * Kernel → Wire/Parity: Agent 2 links Agent 1's Custard F# assembly and Custard C11 .so into Leana.KernelBridge and executes the Stage 1–4 parity suite.
  * Sandbox → Kernel: Agent 3 routes CaDiCaL LRAT certificates through Leana.Wire into Agent 1's verified Pulse LRAT checker.
- * Codegen → Parity/LiteSVM: Agent 4 runs the first PORTABLE_DUAL bitvector test program through both LiteSVM (sBPF v3 .so) and F# LibraryImport (x86-64 .so).
+ * Codegen → Parity/LiteSVM: Agent 4 runs the first PORTABLE_DUAL bitvector test program through both LiteSVM (sBPF v3 .so) and F# native interop (x86-64 .so).
 Hard Go/No-Go Gate G1 ("Skeleton Certified")
 Phase 2 cannot start until all four binary checks pass in CI:
  * Zero-Admit Kernel Gate: F* verifies Stages 1–4 with admit_smt_queries = false, fuel = 0, ifuel = 0, bounded z3rlimit, every proof passing --quake 3 from an empty cache, and warning-free Clang C11 compilation (-Wall -Wextra -Werror).

@@ -72,7 +72,7 @@ To verify that Custard F# and Custard C11 enforce the exact same Stage 1 → Sta
 2. Custard F# vs. C11 Dual-Extraction Parity & Fuzzing Suite
 This suite guarantees that the fast in-process .NET 10 kernel (--codegen FSharp) never drifts from the authoritative zero-CLR C11 binary (--codegen C).
 Differential & Memory-Safety Assertions
- * Exact Verdict Identity: For every single golden, compound, and fuzzed .kcert payload, execute verifyInProcess (Custard F#), verifyNativeC11 (libleana_kernel.so via LibraryImport), and standalone leana-verify CLI. Assert identical 32-bit hex status codes across all three; any divergence triggers 0x0602 and immediately fails CI.
+ * Exact Verdict Identity: For every single golden, compound, and fuzzed .kcert payload, execute verifyInProcess (Custard F#), verifyNativeC11 (libleana_kernel.so via F# native interop), and standalone leana-verify CLI. Assert identical 32-bit hex status codes across all three; any divergence triggers 0x0602 and immediately fails CI.
  * Defensive-Copy Concurrency Test (F# Firewall): Spawn an adversarial background thread in F# that mutates the caller's ArenaWords and SbpfWords arrays immediately after invoking KernelFirewall.verifyInProcess (attempting a TOCTOU race). Assert that because Leana.KernelBridge defensively clones before entering Pulse, verdicts remain 100% deterministic and uncorrupted.
  * Dirty-Scratch Parity Test: Run every corpus fixture three times on both Custard F# and Custard C11, with every scratch word pre-filled with 0x00000000, 0xAAAAAAAA and 0xFFFFFFFF. All six status codes must be identical, proving that no verdict depends on what the scratch buffer held on entry.
  * Golden Clause Lists (G2): For every BitVec Op at widths 1, 2, 3 and 8 (its smallest legal width if larger), and for one goal with hypotheses, corpus/ holds the exact initial clauses of LCTT section 8. The producer and both kernel extractions must match them word for word. Semantic tests alone cannot catch a harmless difference in clause order, which would still make valid proofs fail with 0x0408.
@@ -111,7 +111,7 @@ Because formal verification only proves refinement against Leana's modeled sBPF 
 | CU-Soundness Envelope (actual ≤ proven) | 10,000+ randomized execution traces across branching programs, bounded loops (K iterations), multi-syscall chains, and C-ABI CPI (946 CU base per SIMD-0339) | Hard Invariant: actual_agave_cu_consumed <= proven_worst_case_cu <= max_cu_budget on 100.0% of traces; any single underestimate fails CI immediately | G3 |
 | CU Tightness Telemetry | Track ratio actual_agave_cu / proven_worst_case_cu across straight-line and fixed-count loop benchmarks | Non-blocking regression metric flagging bloated prologue or unnecessary instruction emission if overhead spikes | G3 |
 5. sBPF v3 vs. x86-64 Cross-Target Parity & LX64-ABI Matrix
-Every PORTABLE_DUAL LLIR test program is compiled simultaneously by Leana.Codegen.SBPF and Leana.Codegen.X64, then executed on identical randomized input buffers (LiteSVM for sBPF v3 vs. native Linux AMD64 .so called via F# LibraryImport for x86-64).
+Every PORTABLE_DUAL LLIR test program is compiled simultaneously by Leana.Codegen.SBPF and Leana.Codegen.X64, then executed on identical randomized input buffers (LiteSVM for sBPF v3 vs. native Linux AMD64 .so called via F# native interop for x86-64).
 Bit-Exact Semantic Parity Test Vectors (10,000+ Differential Runs)
 | Semantic Domain | Adversarial Edge-Case Inputs Tested Across Both Targets | Required Parity Outcome |
 |---|---|---|
