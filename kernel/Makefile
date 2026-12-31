@@ -32,7 +32,9 @@ C11_LOG          := $(EVIDENCE)/c11-tcb
 # Nix reads the flake from git, so untracked files never reach the store. The dirty-tree
 # warning is off because it would embed this checkout's path in the proof logs.
 NIX_DEV    := nix develop --no-warn-dirty $(ROOT)
-FSTAR      := $(NIX_DEV) -c fstar.exe
+# Runs a command in the dev shell and writes all its output to the log named first. The redirection
+# happens inside the shell, so messages of Nix itself stay out of the evidence.
+LOGGED     := $(NIX_DEV) -c bash -c 'log=$$1; shift; exec "$$@" > "$$log" 2>&1' logged
 # Bottom-up order: a module only caches when every dependency is already cached.
 MODULES := \
   Leana.Types \
@@ -86,7 +88,7 @@ proofs: $(CHK)
 	@echo "F* verification: all $(words $(MODULES)) modules passed --quake 3 from an empty cache"
 
 $(CACHE)/%.fst.checked: $(ROOT)/kernel/%.fst | $(CACHE) $(LOG)
-	cd $(ROOT) && $(FSTAR) -c --cache_dir $(CACHE) $(FSTAR_FLAGS) --quake 3 $< > $(LOG)/$(notdir $*).log 2>&1
+	cd $(ROOT) && $(LOGGED) $(LOG)/$(notdir $*).log fstar.exe -c --cache_dir $(CACHE) $(FSTAR_FLAGS) --quake 3 $<
 
 $(CACHE):
 	mkdir -p $(CACHE)
@@ -102,16 +104,16 @@ scans:
 
 extraction: $(CHK) | $(GEN_C) $(GEN_FS) $(LOG)
 	rm -f $(ROOT)/$(EXTRACTION_STAMP)
-	cd $(ROOT) && $(FSTAR) --cache_dir $(CACHE) --include $(ROOT)/kernel --codegen C \
+	cd $(ROOT) && $(LOGGED) $(LOG)/extract-c.log fstar.exe --cache_dir $(CACHE) --include $(ROOT)/kernel --codegen C \
 	  --custard_entry Leana.Entry.Pulse.verify_kcert_buffer \
 	  --custard_entry Leana.Entry.Pulse.required_scratch_words \
 	  --custard_entry Leana.SHA256.Pulse.digest \
-	  kernel/Leana.Entry.Pulse.fst -o $(GEN_C)/kernel.c > $(LOG)/extract-c.log 2>&1
-	cd $(ROOT) && $(FSTAR) --cache_dir $(CACHE) --include $(ROOT)/kernel --codegen FSharp \
+	  kernel/Leana.Entry.Pulse.fst -o $(GEN_C)/kernel.c
+	cd $(ROOT) && $(LOGGED) $(LOG)/extract-fs.log fstar.exe --cache_dir $(CACHE) --include $(ROOT)/kernel --codegen FSharp \
 	  --custard_entry Leana.Entry.Pulse.verify_kcert_buffer \
 	  --custard_entry Leana.Entry.Pulse.required_scratch_words \
 	  --custard_entry Leana.SHA256.Pulse.digest \
-	  kernel/Leana.Entry.Pulse.fst -o $(GEN_FS)/kernel.fs > $(LOG)/extract-fs.log 2>&1
+	  kernel/Leana.Entry.Pulse.fst -o $(GEN_FS)/kernel.fs
 	cd $(ROOT) && $(LIST_EXTRACTION) | xargs sha256sum > $(EXTRACTION_STAMP).tmp
 	mv $(ROOT)/$(EXTRACTION_STAMP).tmp $(ROOT)/$(EXTRACTION_STAMP)
 
@@ -137,7 +139,7 @@ selftest: c-builds fs-builds
 	  { cat $(LOG)/selfcheck-c11.log; echo "FAIL: C11 self-check"; exit 1; }
 	$(GEN_C)/build/selfcheck-asan > $(LOG)/selfcheck-c11-asan.log 2>&1 || \
 	  { cat $(LOG)/selfcheck-c11-asan.log; echo "FAIL: C11 ASan/UBSan self-check"; exit 1; }
-	cd $(ROOT) && $(NIX_DEV) -c dotnet run --project kernel/$(SELFC)/SelfCheck.fsproj -v q > $(LOG)/selfcheck-fsharp.log 2>&1 || \
+	cd $(ROOT) && $(LOGGED) $(LOG)/selfcheck-fsharp.log dotnet run --project kernel/$(SELFC)/SelfCheck.fsproj -v q || \
 	  { cat $(LOG)/selfcheck-fsharp.log; echo "FAIL: F# self-check"; exit 1; }
 	@tail -n 1 $(LOG)/selfcheck-c11.log $(LOG)/selfcheck-c11-asan.log | head -n 20
 	@echo "self-checks: C11, C11+ASan/UBSan and F# all passed"
