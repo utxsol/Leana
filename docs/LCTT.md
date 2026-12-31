@@ -6,7 +6,7 @@ Leana strictly separates human-facing ergonomics (untrusted F# frontend and elab
  * Definitional Equality & Conversion (NbE): Conversion checking uses a deterministic Normalization-by-Evaluation (NbE) engine operating over hash-consed arena indices:
    * Supported Reductions: \beta-reduction (function application), \zeta-reduction (let unfolding), \iota-reduction (inductive eliminator on a canonical constructor), and constant folding on BitVec literals.
    * \eta-Equality: Enabled strictly for dependent functions (Pi/Lambda) and proof-irrelevant propositions; disabled for general inductives to keep NbE fast and predictable.
-   * Decidability & Step Bound: Structural termination is enforced on all inductive recursion (strict positivity + decreasing structural argument). As an extra defense-in-depth guard inside the extracted Pulse kernel, conversion checking enforces a deterministic step ceiling; exceeding it halts with ERR_NBE_STEP_LIMIT (0x0309).
+   * Decidability & Step Bound: Structural termination is enforced on all inductive recursion (strict positivity + decreasing structural argument). As an extra defense-in-depth guard inside the extracted Pulse kernel, conversion checking enforces a deterministic step ceiling of 4,194,304 steps (section 9); exceeding it halts with ERR_NBE_STEP_LIMIT (0x0309).
 2. Quantitative Type Theory (QTT) & Multiplicity Rules
 Every binder in Leana carries an explicit usage grade \rho \in \{0, 1, \omega\} (encoded in Arena Word 0, bits 8..10), governing both runtime erasure and resource ownership.
 The Multiplicity Semiring (M, +, \cdot, 0, 1)
@@ -42,24 +42,25 @@ Universe Rules & Constraints
    * If A : \text{Type}_u and B : \text{Type}_v, then (\rho\ x : A) \to B : \text{Type}_{\max(u, v)}.
  * Strict Definitional Proof Irrelevance: For any proposition P : \text{Prop} and any two proofs p_1, p_2 : P, the NbE conversion checker treats p_1 \equiv p_2 automatically without normalizing either proof body. This keeps large LRAT-discharged proofs from slowing down dependent type equality.
  * Subsingleton Elimination Only: Eliminating a Prop into a computational Type u is forbidden in general (preventing proof-carrying values from leaking erased structure into sBPF machine code). Elimination into Type u is permitted only for empty propositions (False, enabling unreachable-branch pruning) and canonical equality (Eq, enabling zero-cost type casts that erase to the identity instruction).
- * No Implicit Cumulativity in the Kernel: To keep the Pulse kernel minimal and deterministic, the core arena does not perform implicit universe subsumption. The untrusted F# elaborator inserts explicit universe-lift markers where needed; the kernel checks exact level equality.
+ * No Implicit Cumulativity in the Kernel: To keep the Pulse kernel minimal and deterministic, the core arena does not perform implicit universe subsumption. The kernel checks exact level equality and has no lift marker. Where a lift is needed, the untrusted F# elaborator wraps the value in a one-constructor inductive declared at the higher level.
 4. Linear Buffers & Memory Safety for Solana sBPF v3
 To eliminate garbage collection and dynamic heap allocation while proving strict memory sandboxing against Solana's Sealevel runtime, Leana makes linear memory regions a first-class core construct (node_tag = 0x0A, paired with SBPF_REGION records in Section 2).
 The LinearRegion Type & Capability Model
-A linear memory region is parameterized by four compile-time (@0) indices and carries mandatory runtime multiplicity @1:
- * Region Parameters: LinearRegion (base : @0 BitVec 64) (len : @0 BitVec 32) (align : @0 BitVec 32) (perm : @0 PermMask)
-   * PermMask: Bitmask of R (1), W (2), X (4).
-   * Strict W^X Invariant: Setting both W and X simultaneously is illegal at both the type level and Section 2 validation (ERR_SBPF_MEMORY_SANDBOX, 0x0505).
+A linear memory region is parameterized by three compile-time (@0) indices and carries mandatory runtime multiplicity @1:
+ * Region Parameters: LinearRegion (base : @0 BitVec 64) (len : constant u32) (perm : constant PermMask)
+   * Alignment is not an index. It is a fact about base, stated when needed as the proposition urem base n = 0. The align field in LLIR is compiler metadata and proves nothing.
+   * PermMask: Bitmask of R (1), W (2), X (4). A region type allows only R (1) or RW (3).
+   * Strict W^X Invariant: Any other mask is rejected in a region type (0x0303), and W with X is rejected in an SBPF_REGION record (ERR_SBPF_MEMORY_SANDBOX, 0x0505).
  * Zero-Cost Runtime Representation: At runtime in sBPF v3, a LinearRegion erases down to a single 64-bit register holding the base pointer (or is completely eliminated for statically known stack slots relative to r10). Length, alignment, and permission invariants exist solely at @0.
 Primitive Memory Operations & Proof Obligations
 Every memory access lowers to a single unchecked sBPF load/store instruction only because the kernel enforces these static proof requirements first:
 | Operation | Linear Resource Flow (@1) | Required @0 Proof Obligations | sBPF v3 Lowering |
 |---|---|---|---|
-| load_u8 / u16 / u32 / u64 | Consumes LinearRegion, returns (value : @ω BitVec k, region : @1 LinearRegion) | R ∈ perm, offset + width ≤ len, and alignment divisibility (if strict alignment required) | Single ldxb / ldxh / ldxw / ldxdw instruction |
+| load_u8 / u16 / u32 / u64 | Consumes LinearRegion, returns (value : @ω BitVec k, region : @1 LinearRegion) | R ∈ perm, offset + width ≤ len | Single ldxb / ldxh / ldxw / ldxdw instruction |
 | store_u8 / u16 / u32 / u64 | Consumes LinearRegion, returns updated @1 LinearRegion | W ∈ perm, offset + width ≤ len | Single stxb / stxh / stxw / stxdw instruction |
 | split_at | Consumes one @1 LinearRegion(base, len), returns two disjoint @1 sub-regions | k ≤ len (proves non-overlapping partition) | Zero instructions (compile-time pointer arithmetic only) |
 | join | Consumes two adjacent @1 sub-regions, restores original @1 LinearRegion | base_2 == base_1 + len_1 and matching perm | Zero instructions |
-| downgrade_ro | Consumes @1 RW region, yields scoped read-only view | Preserves base and len; clears W bit | Zero instructions |
+| downgrade_ro | Consumes @1 RW region, returns a read-only region (permanent) | Preserves base and len; clears W bit | Zero instructions |
 | with_stack_frame | Allocates fixed-size @1 stack region relative to r10; must be returned at scope exit | Frame size multiple of 8 and within Solana sBPF v3 frame ceiling | Static r10-relative offset addressing (ERR_SBPF_STACK_FRAME_BREACH if exceeded) |
 Solana Sealevel & Compute-Unit (CU) Modeling
  * Zero-Copy Entrypoint Contract: A verified Solana program entrypoint receives a linear input-buffer token representing the serialized Sealevel account layout (SBPF_REGION mapped to the VM input region) plus a linear @1 CU Budget Token indexed by remaining compute units.
@@ -92,3 +93,131 @@ This mapping locks the language rules directly onto the .kcert v1.0 wire contrac
 | Bitvectors & LRAT Oracles | node_tag 0x07–0x09, 0x0C; Section 2 BV64_LIT; Section 3 Binary LRAT | 0x0208, 0x0305, 0x0401–0x0408 |
 | Linear Buffers & Solana sBPF v3 | node_tag 0x0A, 0x0D; Section 2 SBPF_REGION/SBPF_LOWER_MAP; Section 4 | 0x0501–0x0508 |
 | Sandboxed JIT Tactic Isolation | Host-only execution; defensive array clone before Pulse entry; leana-verify C11 re-check | 0x0601, 0x0602 (plus 0x0101–0x0108 framing rejections) |
+7. Stage 5 Term Encoding & Typing Rules (added in v1.0.1)
+This section fixes how every core term is encoded in the Arena and exactly when Stage 5 accepts it. It adds no node tag, record kind or Stage 1–4 check.
+Judgment & Order of Checking
+ * Two Modes: The kernel infers a type for every term, in runtime mode or erased mode. Types, motives, proofs, @0 arguments and @0 Let values are inferred in erased mode. Erased mode counts no usages and does no usage checks. Only runtime mode produces a usage (0, 1 or ω) for each variable in scope.
+ * What Is Checked: First the term root_theorem_id, then every 0x0D node in ascending index. Each is inferred in the empty context. A 0x0D node has the type of its payload_a, which must be closed and is always inferred in runtime mode. The root is inferred in runtime mode if LINEAR_QTT_STRICT is set and its type is not a proposition, otherwise in erased mode. The certified statement is the inferred type of the root.
+ * Order: Children are inferred before the node's own rule: payload_a, then payload_b, then the IND_DESC terms in order. A binder's usage is checked when its body is done. The first fault wins.
+ * Flags: PROOF_IRRELEVANT must be set on a Universe node exactly when its level is 0 (0x0302). On other nodes bits 11 and 12 are hints that the kernel ignores. Multiplicity is read only on Pi, Lambda, Let and Linear Region.
+ * Unlisted Faults: Any violation of this section with no code of its own is 0x0303.
+Core Rules
+| Term | Type | Usage in runtime mode | Conditions |
+|---|---|---|---|
+| Universe n | Universe (n + 1) | Erased only | n <= 63 to have a type; Universe 64 has none (0x0302) |
+| Var | Type of the binder | 1 for itself | In scope (0x0301); a variable bound at @0 is erased only (0x0308) |
+| Pi (ρ x : A) B | Universe 0 if B is in Universe 0, else the larger of the two levels | Erased only | A and B are types |
+| Lambda (ρ x : A) b | Pi (ρ x : A) B | Usage of b, less x | Usage of x fits ρ |
+| App f a | B with x := a | f + ρ · a | f has type Pi (ρ x : A) B (0x0304); a has type A (0x0303) |
+| Let (ρ x := v) b | Type of b with x := v | ρ · v + b | Usage of x in b fits ρ; x unfolds to v in conversion |
+| BitVec w | Universe 1 | Erased only | 1 <= w <= 64 (0x0305) |
+| BitVec Literal | BitVec w | 0 | 1 <= w <= 64 (0x0305) |
+| Linear Region | Universe 1 | Erased only | Base is a BitVec 64; mask is 1 or 3; multiplicity is 1 in strict mode (0x0307) |
+| LRAT Discharge | The goal, payload_a | Erased only | The goal is a proposition and matches its obligation (section 8, 0x0408) |
+ * Usage Arithmetic: Sums and products use the semiring of section 2. "Erased only" terms in runtime mode are 0x0308.
+ * Fit: @0 needs usage 0 (0x0308). @1 needs exactly 1: usage 0 is 0x0306 and usage ω is 0x0307. @ω fits any usage, but a runtime binder at @ω whose type reduces to a Linear Region is 0x0307.
+ * Branch Join: Branches of one term are joined per variable. Equal usages stay. If they differ, a @1 variable unused in some branch is 0x0306; otherwise the result is ω.
+BitVec Operations (0x09)
+All arithmetic is modulo 2^w, where w is the operand width. Both operands must have the same width. Every operation is total. An unknown op ID, a non-zero payload_b on a unary op, a bad or unexpected result width, or a wrong operand width is 0x0305.
+| ID | Op | Result | Meaning |
+|---|---|---|---|
+| 0x01, 0x02, 0x03 | add, sub, mul | BitVec w | Wrapping |
+| 0x04, 0x05 | udiv, urem | BitVec w | Unsigned; x udiv 0 = 2^w - 1 and x urem 0 = x |
+| 0x06, 0x07, 0x08 | and, or, xor | BitVec w | Bitwise |
+| 0x09, 0x0A, 0x0B | shl, lshr, ashr | BitVec w | Amount is the low L bits of the right operand, where L is the least number with 2^L >= w. An amount of w or more (possible only if w is not a power of 2) shifts every bit out |
+| 0x0C, 0x0D | not, neg | BitVec w | Unary |
+| 0x0E | bswap | BitVec w | Unary; w must be 16, 32 or 64 |
+| 0x10, 0x11, 0x12, 0x13, 0x14 | eq, ult, ule, slt, sle | BitVec 1 | 1 if true, 0 if false; slt and sle are signed two's complement |
+| 0x20, 0x21 | zext, sext | BitVec w' | Unary; w <= w' <= 64 |
+| 0x22 | trunc | BitVec w' | Unary; 1 <= w' <= w; keeps the low bits |
+ * Usage is the sum of the operands' usages. An op whose operands are all literals reduces to a literal; no other algebraic law is definitional.
+ * Trap-Free Division: In runtime mode udiv and urem need a right operand that reduces to a non-zero literal, or must sit directly inside a DIVNZ form. Otherwise 0x0303.
+Forms of Tag 0x0B
+IND_DESC.inductive_id holds the form in bits 24..31 and an index in bits 0..23. The index is 0 unless the table says otherwise. aux16 must equal arm_count. P is payload_a and t0, t1, ... are the IND_DESC terms.
+| Form | Name | P | Terms | Type |
+|---|---|---|---|---|
+| 0x01 | DECL | Former type T | One type per constructor | T |
+| 0x02 | CTOR (index = constructor number, from 0) | A DECL node | None | That constructor's type, with self := the DECL |
+| 0x03 | CASE | Scrutinee | Motive, then one arm per constructor | Motive applied to the scrutinee |
+| 0x04 | REC | Scrutinee | Motive, then one arm per constructor | Motive applied to the scrutinee |
+| 0x05 | EQ | Type A | x, y | Universe 0 |
+| 0x06 | REFL | Type A | x | EQ A x x |
+| 0x07 | CAST | Proof of EQ A x y | Motive, b | Motive applied to y |
+| 0x08 | IF | Condition c : BitVec 1 | Motive, arm for 0, arm for 1 | Motive applied to c |
+| 0x09 | DIVNZ | Proof of EQ (BitVec 1) (eq d 0) 0 | One udiv or urem node with right operand d | Type of that node |
+| 0x10 | LOAD (index = width in bytes: 1, 2, 4, 8) | Region | R, offset, bounds proof, continuation | R |
+| 0x11 | STORE (index = width in bytes: 1, 2, 4, 8) | Region | Offset, bounds proof, value | The same region type |
+| 0x12 | SPLIT | Region | R, k, continuation | R |
+| 0x13 | JOIN | Low region | High region | The joined region type |
+| 0x14 | DOWNGRADE | Region | None | The region type with mask 1 |
+| 0x15 | STACK | Size literal | R, body | R |
+DECL, EQ, REFL and any CTOR of a DECL in Universe 0 are erased only (0x0308). Any other CTOR has usage 0. An unknown form, a non-zero unused index or a wrong number of terms is 0x0303.
+Inductive Types
+ * Declaration: T is literally a chain of Pi nodes, all at @0, ending in a Universe s node. Its binders are the parameters. Each constructor type is a term in a context holding only self : T, and is literally a chain of Pi nodes: first the parameters, at @0 with types convertible to those of T, then the fields at any grade, ending in self applied to the parameters in order. A DECL and all its terms are closed.
+ * Universes: If s >= 1, each field type must live at a level <= s (0x0302). If s = 0 there is no limit.
+ * Positivity: A field is recursive if its type is literally self applied to the parameters in order. In every other field type self must not occur at all. Nested and function-valued recursion are not in v1.0. Self reached indirectly, through any subterm, counts as occurring.
+ * Identity: Two DECL nodes are the same type only if they are the same Arena node.
+ * No Indices: Indexed families are encoded with parameters plus EQ fields.
+ * CASE: The scrutinee's type must reduce to a DECL applied to parameter values. The motive has type Pi (@0 x : that type) Universe t. The arm for constructor c has the type Pi over c's fields, at their declared grades, of the motive applied to c of the parameters and fields. Usage: scrutinee + join of the arms.
+ * REC: As CASE, except that each recursive field of grade ρ is bound at @ω if ρ is ω and at @0 otherwise, and is followed directly by a binder at ρ for its induction hypothesis, the motive applied to that field. Usage: scrutinee + ω · join of the arms, because an arm may run many times.
+ * There is no other recursion, so structural decrease holds by construction.
+ * Reduction: CASE or REC on a CTOR applied to all its arguments reduces to the matching arm applied to the fields (and, for REC, the recursive results).
+Elimination of Propositions
+ * False is any DECL with T = Universe 0 and no constructors. Eliminating it into any universe is allowed: the scrutinee is inferred in erased mode, and t1, t2, ... are not arms but terms to discharge, whose usages are summed. This is how a dead branch gives up the linear variables it still holds.
+ * Every other DECL in Universe 0 may be eliminated only in erased mode (0x0308) and only with t = 0 (0x0302).
+ * CAST is the only elimination of equality. Its motive has type Pi (@0 y : A) Universe t for any t, and b has the motive applied to x. Usage: b. It reduces to b when x and y are convertible, whatever the proof is, and compiles to nothing.
+ * IF has a motive of type Pi (@0 x : BitVec 1) Universe t. The arm for bit v has type Pi (@0 h : EQ (BitVec 1) c v) (motive applied to v). Usage: c + join of the arms. It reduces when c is a literal.
+ * DIVNZ takes its usage from, and reduces to, the division node.
+Memory Primitives
+The region operand has type Region(b, len, perm). Region types convert when the bases convert and the constants are equal. All six forms are opaque: they never reduce.
+ * Bounds Proof: For an access of n bytes at offset o : BitVec 32, the proof has type EQ (BitVec 1) (ule (add (zext64 o) n) len) 1, with n and len as BitVec 64 literals. The 64-bit sum cannot wrap.
+ * LOAD: Continuation type Pi (@ω v : BitVec 8n) Pi (@1 r : Region(b, len, perm)) R. Little-endian. Usage: region + offset + continuation.
+ * STORE: Needs perm = 3 and a value of type BitVec 8n. Usage: region + offset + value.
+ * SPLIT: k : BitVec 32 must reduce to a literal <= len. Continuation type Pi (@1 r0 : Region(b, k, perm)) Pi (@1 r1 : Region(add b k, len - k, perm)) R, with k zero-extended to 64 bits in the new base. Usage: region + continuation.
+ * JOIN: Low Region(b, l0, perm) and high Region(b1, l1, perm) with the same perm, b1 convertible to add b l0 (l0 as a BitVec 64 literal), and l0 + l1 < 2^32. The result is Region(b, l0 + l1, perm). If the bases are equal only by proof, CAST the high region first. Usage: low + high.
+ * DOWNGRADE: Usage of the region.
+ * STACK: The size is a BitVec 32 literal, a multiple of 8 from 8 to 4,096. The body has type Pi (@0 b : BitVec 64) Pi (@1 r : Region(b, size, 3)) Pi (@1 done : Pi (@1 r' : Region(b, size, 3)) Pi (@1 x : R) R) R. The body must call done exactly once, which returns the frame whole; because b is a fresh variable, no other region can take its place. Usage: body. The contents start unspecified, and Stage 6 rejects a read before a write.
+ * In LOAD, SPLIT and STACK, R is a type that does not depend on the values bound by the continuation or body.
+ * Why This Is Sound: Reading a region as a plain byte string gives every form an ordinary total function, so the primitives cannot prove False. No form makes a region out of nothing except STACK, which takes it back, so every runtime region uses at least one @1 variable, and the semiring turns any attempt to copy it into 0x0307.
+8. Deterministic Bit-Blasting (added in v1.0.1)
+This section fixes the exact initial clauses for a 0x0C node. The kernel generates them and compares them, in order and literal by literal, with the obligation's initial clauses. Any difference, including the count, is 0x0408. The obligation's max_var_id must be at least the number of variables used here; higher variables are free for the solver.
+Goal Form
+ * The goal (payload_a) must be closed. Its type is inferred first, in the empty context, and must be Universe 0. It must then literally be a chain of Pi nodes, all at @0, ending in a conclusion. Any other shape is 0x0408.
+ * Each binder type is either a BitVec node (a variable) or an EQ form at a BitVec type (a hypothesis). The conclusion is an EQ form at a BitVec type, or False.
+ * Both sides of each EQ are built only from Var, BitVec Literal and BitVec Op nodes. The elaborator generalizes everything else to a variable and applies the proved goal to the real terms.
+Literals & Gates
+A literal is 2 * var_id, or 2 * var_id + 1 when negated. Variable 1 is the constant true, so T = 2 and F = 3. New variables are numbered in order of creation. Bits run from 0, the least significant. Each gate first tries its rules in the order listed; if none applies, it creates one variable g, emits its clauses and returns g.
+| Gate | Rules | Clauses |
+|---|---|---|
+| AND(a, b) | a or b is F: F. a is T: b. b is T: a. a = b: a. a = ¬b: F | [¬g, a], [¬g, b], [g, ¬a, ¬b] |
+| XOR(a, b) | a is F: b. b is F: a. a is T: ¬b. b is T: ¬a. a = b: F. a = ¬b: T | [¬g, a, b], [¬g, ¬a, ¬b], [g, ¬a, b], [g, a, ¬b] |
+| OR(a, b) | ¬AND(¬a, ¬b) | None of its own |
+| MUX(c, t, e) | p = AND(c, t); q = AND(¬c, e); result OR(p, q) | None of its own |
+Gates are never shared, reordered or otherwise simplified.
+Order of Emission
+ * Create variable 1 and emit [T].
+ * Walk the Pi chain from the outside in. A BitVec w binder creates w variables, bit 0 first. A hypothesis is blasted and asserted.
+ * To blast an EQ, blast its left side, then its right side. Within one EQ each node is blasted once, at its first visit (left operand, right operand, then the node), and later visits reuse the result. Nothing is reused between EQs.
+ * Assert a Hypothesis x = y: for each bit i in ascending order, e = XOR(x_i, y_i), then emit [¬e].
+ * Negate the Conclusion x = y: start with acc = F; for each bit i in ascending order, d = XOR(x_i, y_i), then acc = OR(acc, d). Emit [acc]. For the conclusion False, emit nothing.
+Circuits
+Loops run over ascending bits unless stated otherwise. Inputs are a and b, of width w.
+ * ADD(a, b, c): for each bit i: x = XOR(a_i, b_i); s_i = XOR(x, c); p = AND(a_i, b_i); q = AND(x, c); c = OR(p, q). Returns s and the final c. All gates are created at every bit, including the last carry.
+ * CARRY(a, b, c): the same, without creating s_i.
+ * add: s of ADD(a, b, F). sub: s of ADD(a, ¬b, T). neg: s of ADD(0, ¬a, T), where 0 is all F.
+ * mul: acc = all F. For i from 0 to w - 1: for each j, row_j = F if j < i, else AND(a_(j-i), b_i); then acc = s of ADD(acc, row, F).
+ * udiv, urem: R = w + 1 bits of F, and nb = ¬b extended with a top bit T. For i from w - 1 down to 0: S = [a_i, R_0, ..., R_(w-1)]; (D, q_i) = ADD(S, nb, T) over w + 1 bits; then for each j, R_j = MUX(q_i, D_j, S_j). udiv returns q, urem returns the low w bits of R. Each udiv or urem node builds its own circuit.
+ * and, or, xor: one gate per bit. not: ¬a_i. bswap, zext, sext, trunc: rewiring only; zext fills with F and sext with the top bit of a.
+ * shl, lshr, ashr: x = a. For s from 0 to L - 1, with d = 2^s: for each bit i, y_i = MUX(b_s, m_i, x_i), where m_i is x_(i-d) for shl and x_(i+d) for lshr and ashr; then x = y. An out-of-range m_i is F, or the top bit of a for ashr.
+ * eq: acc = F; for each bit i: d = XOR(a_i, b_i), then acc = OR(acc, d). Returns ¬acc.
+ * ult: ¬CARRY(a, ¬b, T). ule: ¬ult(b, a). slt: ult with the top bit of both inputs negated first. sle: ¬slt(b, a).
+A 64-bit mul uses about 12,000 variables and 40,000 clauses; a 64-bit udiv about 33,000 and 106,000. The 262,144-variable limit therefore allows only a few wide divisions per goal.
+9. Conversion & Step Ceiling (added in v1.0.1)
+ * Conversion is directed by type. At a Pi type, two terms are equal if they agree on a fresh variable. At a type in Universe 0, any two terms are equal. Otherwise both sides are reduced to weak head normal form and compared structurally. Grades on Pi and Lambda must match.
+ * One Counter: Stage 5 has one step counter. It starts at 0 and is never reset. It rises by 1 for each of these events:
+   * type inference visits a node;
+   * the evaluator enters a node in an environment;
+   * one reduction fires (β, ζ, ι, IF, CAST, DIVNZ, or one BitVec Op on literals);
+   * conversion compares one pair of values.
+ * Step 4,194,305 fails with 0x0309. Running out of scratch space during Stage 5 also fails with 0x0309. Bit-blasting adds no steps, because the obligation's own size bounds it.
+ * The exact count for a given term is whatever the verified kernel computes. Both extractions agree because they come from the same code. Producers must treat the ceiling as a limit, not predict the count.

@@ -26,9 +26,9 @@ Stages 2 & 3: Aux Pool Walk & Arena Structural Integrity (0x0201–0x0208)
 Stage 4 & Goal Binding: Binary LRAT Certificate Verification (0x0401–0x0408)
 | Code | Symbolic Name | Mandatory Adversarial Corpus Fixtures | Gate |
 |---|---|---|---|
-| 0x0401 | ERR_LRAT_TRUNCATED_STREAM | Obligation header cut mid-word; Add Clause step whose lit_count + hint_count exceeds remaining lrat_word_count; truncated Delete list | G1 |
+| 0x0401 | ERR_LRAT_TRUNCATED_STREAM | Obligation header cut mid-word; Add Clause step whose lit_count + hint_count exceeds remaining lrat_word_count; truncated initial clause; truncated Delete list | G1 |
 | 0x0402 | ERR_LRAT_BAD_OBLIGATION_ID | Obligation IDs starting at 1 instead of 0; skipped ID (0, 2); 0x0C node referencing non-existent obligation_id | G1 |
-| 0x0403 | ERR_LRAT_BAD_OP_OR_VAR | Step op_word set to 0, 3, or non-zero high 16 bits; max_var_id = 0 or 262,145; literal 2 * var_id exceeding max_var_id | G1 |
+| 0x0403 | ERR_LRAT_BAD_OP_OR_VAR | Step op_word set to 0, 3, or non-zero high 16 bits; max_var_id = 0 or 262,145; literal whose var_id exceeds max_var_id; literal words 0 and 1 (var_id = 0), each in an initial clause and in an Add Clause step | G1 |
 | 0x0404 | ERR_LRAT_CLAUSE_ID_ORDER | Non-increasing clause_id (duplicate or decreasing); hint referencing deleted clause_id; hint referencing future clause_id | G1 |
 | 0x0405 | ERR_LRAT_RUP_FAILED | Add Clause with missing propagation hint; hint chain terminating without falsifying all literals; hint_count = 0 | G1 |
 | 0x0406 | ERR_LRAT_RAT_FAILED | RAT witness (bit 31 = 1) missing resolution partner for negated pivot; valid-looking RAT hint on wrong pivot literal | G1 |
@@ -54,7 +54,7 @@ Stage 6: sBPF v3 Sandbox, CU & Lowering (0x0501–0x0508)
 | 0x0503 | ERR_SBPF_JUMP_OUT_OF_BOUNDS | ja targeting pc = -1 or pc = insn_count; branch targeting slot pc + 1 (middle) of a 128-bit lddw; entrypoint_pc >= insn_count | G2 |
 | 0x0504 | ERR_SBPF_STACK_FRAME_BREACH | stack_frame_bytes = 4,104 or 12 (non-multiple of 8); instruction writing to r10; load from [r10 - 4104]; static call chain depth 65 | G2 |
 | 0x0505 | ERR_SBPF_MEMORY_SANDBOX | .rodata SBPF_REGION with base_vaddr = 0 or 7 (address-zero null-guard breach); W+X region (perm = 6); store to read-only account; u64 base+len wraparound; overlapping writable regions | G2 |
-| 0x0506 | ERR_SBPF_CU_BOUND_EXCEEDED | Unannotated backward branch; loop whose K * body_cu + header_cu exceeds max_cu_budget; max_cu_budget = 1,400,001; u64 CU sum overflow | G2 |
+| 0x0506 | ERR_SBPF_CU_BOUND_EXCEEDED | Unannotated backward branch; loop whose K * body_cu + header_cu exceeds max_cu_budget; max_cu_budget = 1,400,001; u64 CU sum overflow; LOOP_BOUND with max_trips = 0 or witness_term_id = node_count | G2 |
 | 0x0507 | ERR_SBPF_FORBIDDEN_SYSCALL | Static syscall (0x85, src=0) for sol_invoke_signed_c with bit 7 cleared in mask; unknown Murmur32 hash; reserved bit 18 set in mask | G2 |
 | 0x0508 | ERR_SBPF_LOWERING_MISMATCH | Valid sBPF v3 program whose return behavior or instruction stream does not match the Stage 5 verified 0x0D Arena anchor | G2 |
 Host Firewall Only (0x0601–0x0602)
