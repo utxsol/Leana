@@ -7,10 +7,13 @@ namespace Leana.LLIR
 type ValidatedModule =
     private
         { Source: Module
-          FactsByFunction: Map<FunctionId, FunctionFacts> }
+          FactsByFunction: Map<FunctionId, FunctionFacts>
+          Ordered: Function list }
 
     member validated.Module: Module = validated.Source
     member validated.Facts(func: FunctionId) : FunctionFacts = validated.FactsByFunction[func]
+    /// Every callee before its callers.
+    member validated.CalleesFirst: Function list = validated.Ordered
 
 module Validator =
 
@@ -24,9 +27,8 @@ module Validator =
             return facts
         }
 
-    let private checkResources (llir: Module) (facts: Map<FunctionId, FunctionFacts>) =
+    let private checkResources (llir: Module) (ordered: Function list) (facts: Map<FunctionId, FunctionFacts>) =
         result {
-            let! ordered = Resources.bottomUp llir
             let claims = llir.Functions |> List.map (fun func -> func.Id, func.Claims.MaxCu) |> Map.ofList
             let stack = Resources.summarize Resources.stackUse ordered
             do! Results.iter Resources.checkFrame ordered
@@ -52,9 +54,11 @@ module Validator =
                 |> Results.map (fun func -> analyze llir func |> Result.map (fun facts -> func.Id, facts))
 
             let facts = Map.ofList facts
-            do! checkResources llir facts
+            let! ordered = Resources.bottomUp llir
+            do! checkResources llir ordered facts
 
             return
                 { Source = llir
-                  FactsByFunction = facts }
+                  FactsByFunction = facts
+                  Ordered = ordered }
         }
