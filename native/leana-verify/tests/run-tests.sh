@@ -181,14 +181,20 @@ pair_program() {
   } >"$path"
 }
 
-# expect_patched <certificate|program> <offset> <bytes as printf escapes> <text>: overwrites bytes of
-# one half of the two-segment pair and requires exit code 7
-expect_patched() {
-  local half=$1 offset=$2 bytes=$3 text=$4
+copy_pair() {
   cp "$work/two.kcert" "$work/patched.certificate"
   cp "$work/two.so" "$work/patched.program"
-  printf "$bytes" | dd of="$work/patched.$half" bs=1 seek="$offset" conv=notrunc status=none
-  expect "$half byte $offset: $text" 7 "$text" "$work/patched.certificate" "$work/patched.program"
+}
+
+# patch_half <certificate|program> <offset> <bytes as printf escapes>
+patch_half() { printf "$3" | dd of="$work/patched.$1" bs=1 seek="$2" conv=notrunc status=none; }
+
+# expect_patched <certificate|program> <offset> <bytes> <text>: overwrites bytes of one half of the
+# two-segment pair and requires exit code 7
+expect_patched() {
+  copy_pair
+  patch_half "$1" "$2" "$3"
+  expect "$1 byte $2: $4" 7 "$4" "$work/patched.certificate" "$work/patched.program"
 }
 
 test_elf_binding_accepts() {
@@ -223,7 +229,11 @@ test_elf_binding_rejects_programs() {
   expect_patched program 104 '\x20' "segment's size"
   expect_patched program 120 '\x02' "not PT_LOAD"
   expect_patched program 124 '\x05' "wrong permissions"
-  expect_patched program 183 '\x01' "null guard"
+  # The certificate gets the same byte, so that only the guard rule is broken.
+  copy_pair
+  patch_half certificate 115 '\x01'
+  patch_half program 183 '\x01'
+  expect "nonzero null guard" 7 "null guard" "$work/patched.certificate" "$work/patched.program"
   expect_patched program 184 '\x09' ".rodata differs"
   expect_patched program 199 '\x01' ".rodata differs"
   expect_patched program 200 '\x96' ".text differs"
@@ -247,13 +257,15 @@ test_elf_binding_rejects_certificates() {
 }
 
 test_elf_binding_sizes() {
-  local size
+  local size reason
   for size in 0 63 64 175 176 223; do
+    reason="too short for its headers"
+    ((size < 176)) || reason="the file's length does not match"
     head -c "$size" "$work/two.so" >"$work/short.so"
-    expect "program cut to $size bytes" 7 "ELF binding failed" "$work/two.kcert" "$work/short.so"
+    expect "program cut to $size bytes" 7 "$reason" "$work/two.kcert" "$work/short.so"
   done
   truncate -s 16G "$work/short.so"
-  expect "sparse 16 GiB program" 7 "ELF binding failed" "$work/two.kcert" "$work/short.so"
+  expect "sparse 16 GiB program" 7 "the file's length does not match" "$work/two.kcert" "$work/short.so"
   # Below the 16-byte minimum, and a length that is no multiple of 8.
   for size in 2 5; do
     pair_certificate "$work/odd.kcert" "$size" && pair_program "$work/odd.so" "$size"

@@ -48,4 +48,5 @@ while IFS=$'\t' read -r id kind expected masked later_stage source quote; do
 done < "$manifest"
 
 echo "$(basename "$tool") corpus: $passed passed, $failed failed (extracted C11 kernel, Stages 1 to 4)"
-[[ "$failed" -eq 0 ]]
+# A manifest that yields no fixture to run proves nothing.
+[[ "$failed" -eq 0 && "$passed" -gt 0 ]]
