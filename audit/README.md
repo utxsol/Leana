@@ -53,7 +53,8 @@ Accepting evidence never takes its requirements from the commit under test. `upl
   branch;
 - `approve` runs inside the commit's dev shell, where the tools are the ones the runs recorded.
 
-So a commit is merged before its evidence can be accepted. An accepted `archive.json` keeps the commit
+So a commit is merged before its evidence can be accepted, by a fast-forward or a merge commit: after a
+squash or a rebase the tested commit is not on the branch. An accepted `archive.json` keeps the commit
 of the branch whose requirements it met, and `audit` judges it by those.
 
 A bundle is identified by gate, full source commit and revision, for example `g1-<commit>-r1`. It is
