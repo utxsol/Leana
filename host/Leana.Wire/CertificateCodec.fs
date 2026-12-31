@@ -89,6 +89,9 @@ module CertificateCodec =
                   Sbpf = sbpf }
         }
 
+    /// Decodes Section 3 words on their own, with the record rules `decode` applies to that section.
+    let decodeObligations (words: uint32[]) : Result<Obligation[], DecodeError> = LratCodec.decode words
+
     let private confirm (certificate: Certificate) (bytes: byte[]) : Result<byte[], EncodeError> =
         match decode bytes with
         | Ok decoded when decoded = certificate -> Ok bytes
