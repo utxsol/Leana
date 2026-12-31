@@ -18,10 +18,10 @@ let currentIdentity () : Identity =
     { User = Environment.UserName
       Host = Environment.MachineName }
 
+/// `Find` gives the texts of a line that the rule objects to.
 type private Rule =
     { Name: string
-      Pattern: Regex
-      Accepts: string -> Match -> bool }
+      Find: string -> string seq }
 
 [<Literal>]
 let private MinimumEntropyBits = 3.0
@@ -30,9 +30,10 @@ let private pattern (expression: string) : Regex =
     Regex(expression, RegexOptions.NonBacktracking ||| RegexOptions.CultureInvariant)
 
 let private rule (name: string) (expression: string) : Rule =
+    let compiled = pattern expression
+
     { Name = name
-      Pattern = pattern expression
-      Accepts = fun _ _ -> true }
+      Find = fun line -> compiled.Matches line |> Seq.map _.Value }
 
 /// Shannon entropy per character. Words and placeholders score low, random keys high.
 let private entropy (text: string) : float =
@@ -42,50 +43,145 @@ let private entropy (text: string) : float =
         let share = float count / float text.Length
         -share * Math.Log2 share)
 
-let private isNameCharacter (character: char) : bool =
-    Char.IsAsciiLetterOrDigit character || character = '_' || character = ':'
+let private isIdentifierCharacter (character: char) : bool =
+    Char.IsAsciiLetterOrDigit character || character = '_'
 
-/// True when the match is not a part of a longer name such as `Leana::add`.
-let private standsAlone (line: string) (found: Match) : bool =
-    let finish = found.Index + found.Length
-
-    (found.Index = 0 || not (isNameCharacter line[found.Index - 1]))
-    && (finish = line.Length || not (isNameCharacter line[finish]))
-
-let private isAddress (family: AddressFamily) (line: string) (found: Match) : bool =
-    match IPAddress.TryParse found.Value with
+let private parses (family: AddressFamily) (text: string) : bool =
+    match IPAddress.TryParse text with
     | true, parsed ->
         parsed |> Option.ofObj |> Option.exists (fun address -> address.AddressFamily = family)
-        && standsAlone line found
     | false, _ -> false
+
+/// True when four numbers are not a part of a longer dotted number or of a `v1.2.3.4` version.
+let private isFreeStanding (line: string) (found: Match) : bool =
+    let finish = found.Index + found.Length
+    let isDigitAt index = index >= 0 && index < line.Length && Char.IsAsciiDigit line[index]
+    let isDotAt index = index >= 0 && index < line.Length && line[index] = '.'
+
+    let continuesBefore =
+        isDigitAt (found.Index - 1)
+        || (isDotAt (found.Index - 1) && isDigitAt (found.Index - 2))
+        || (found.Index > 0 && Char.ToLowerInvariant line[found.Index - 1] = 'v')
+
+    not (continuesBefore || isDigitAt finish || (isDotAt finish && isDigitAt (finish + 1)))
+
+let private ipv4Rule: Rule =
+    let compiled = pattern @"(?:[0-9]{1,3}\.){3}[0-9]{1,3}"
+
+    { Name = "ip-address"
+      Find =
+        fun line ->
+            compiled.Matches line
+            |> Seq.filter (fun found -> parses AddressFamily.InterNetwork found.Value && isFreeStanding line found)
+            |> Seq.map _.Value }
+
+/// A span of one line that holds hexadecimal digits and colons.
+[<Struct>]
+type private Span = { Start: int; Finish: int }
+
+/// Leaves out a group that is the tail or head of a longer word, such as the `e` of `IPv6e:...`.
+let private withoutFragments (line: string) (run: Span) : Span =
+    let isWordAt index = index >= 0 && index < line.Length && Char.IsAsciiLetterOrDigit line[index]
+
+    let start =
+        if isWordAt (run.Start - 1) && line[run.Start] <> ':' then
+            line.IndexOf(':', run.Start)
+        else
+            run.Start
+
+    let finish =
+        if isWordAt run.Finish && line[run.Finish - 1] <> ':' then
+            line.LastIndexOf(':', run.Finish - 1) + 1
+        else
+            run.Finish
+
+    { Start = start; Finish = max start finish }
+
+/// Leaves out colons of punctuation: an address starts or ends with none or with exactly two.
+let rec private withoutPunctuation (line: string) (span: Span) : Span =
+    let text = line.AsSpan(span.Start, span.Finish - span.Start)
+
+    if text.StartsWith ":::" || (text.StartsWith ":" && not (text.StartsWith "::")) then
+        withoutPunctuation line { span with Start = span.Start + 1 }
+    elif text.EndsWith ":::" || (text.EndsWith ":" && not (text.EndsWith "::")) then
+        withoutPunctuation line { span with Finish = span.Finish - 1 }
+    else
+        span
+
+/// `::` next to a name is the path separator of F# and Rust, as in `Leana::add`.
+let private isPathSeparator (line: string) (span: Span) : bool =
+    let text = line.AsSpan(span.Start, span.Finish - span.Start)
+    let isNameAt index = index >= 0 && index < line.Length && isIdentifierCharacter line[index]
+
+    (text.StartsWith "::" && (isNameAt (span.Start - 1) || isNameAt span.Finish))
+    || (text.EndsWith "::" && isNameAt span.Finish)
 
 /// A bare `::` is the unspecified address, which names no machine; in source and logs it is the
 /// F# list operator. Every other IPv6 address has a hexadecimal digit.
-let private isHostAddress (line: string) (found: Match) : bool =
-    Seq.exists Char.IsAsciiHexDigit found.Value && isAddress AddressFamily.InterNetworkV6 line found
+let private addressAt (line: string) (span: Span) : string option =
+    let trimmed = withoutPunctuation line span
+    let text = line.Substring(trimmed.Start, trimmed.Finish - trimmed.Start)
 
-let private secretName: string =
-    @"(?i)(?:secret|token|passw(?:or)?d|passphrase|credential|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key)"
+    let isAddress =
+        Seq.exists Char.IsAsciiHexDigit text
+        && parses AddressFamily.InterNetworkV6 text
+        && not (isPathSeparator line trimmed)
+
+    if isAddress then Some text else None
+
+/// The address in a run, on its own or after one label such as `bad:`.
+let private addressIn (line: string) (run: Span) : string option =
+    let whole = withoutFragments line run
+
+    let afterLabel () =
+        match line.IndexOf(':', whole.Start, whole.Finish - whole.Start) with
+        | -1 -> None
+        | colon -> addressAt line { whole with Start = colon }
+
+    addressAt line whole |> Option.orElseWith afterLabel
+
+let private ipv6Rule: Rule =
+    let compiled = pattern @"[0-9A-Fa-f]*:[0-9A-Fa-f]*:[0-9A-Fa-f:]*"
+
+    { Name = "ip-address"
+      Find =
+        fun line ->
+            compiled.Matches line
+            |> Seq.choose (fun found ->
+                addressIn line { Start = found.Index; Finish = found.Index + found.Length }) }
+
+let private secretWords: string =
+    @"(?:secret|token|passw(?:or)?d|passphrase|credential|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key)"
+
+/// A secret's name followed by a value that looks random; the value may hold any punctuation.
+let private secretRule (name: string) (before: string) : Rule =
+    let compiled = pattern (@"(?i)" + before + @"[""']?(?<value>[^\s""'`-][^\s""'`]{11,})")
+
+    { Name = name
+      Find =
+        fun line ->
+            compiled.Matches line
+            |> Seq.filter (fun found -> entropy found.Groups["value"].Value >= MinimumEntropyBits)
+            |> Seq.map _.Value }
 
 let private fixedRules: Rule list =
     [ rule "github-token" @"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{22,})"
       rule "aws-access-key" @"\b(?:AKIA|ASIA|ABIA|ACCA|AGPA|AIDA|ANPA|AROA)[A-Z0-9]{16}\b"
       rule "slack-token" @"\bxox[a-z]-[A-Za-z0-9-]{10,}|\bxapp-[A-Za-z0-9-]{10,}|hooks\.slack\.com/services/[A-Za-z0-9/]+"
+      rule
+          "api-key"
+          @"\b(?:sk-[A-Za-z0-9_-]{20,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|AIza[A-Za-z0-9_-]{35}|npm_[A-Za-z0-9]{36})"
       rule "json-web-token" @"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*"
       rule "authorization-header" @"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{16,}|\bauthorization:\s*basic\s+[A-Za-z0-9+/=]{8,}"
       rule "private-key" @"-----BEGIN [A-Z0-9 ]*PRIVATE KEY"
-      { Name = "secret-assignment"
-        Pattern = pattern (secretName + @"[A-Za-z0-9_-]*[""']?\s*[:=]\s*[""']?(?<value>[A-Za-z0-9+/=_.~-]{16,})")
-        Accepts = fun _ found -> entropy found.Groups["value"].Value >= MinimumEntropyBits }
+      secretRule "secret-assignment" (secretWords + @"[A-Za-z0-9_-]*[""']?\s*[:=]\s*")
+      secretRule "secret-option" (@"--[a-z0-9-]*" + secretWords + @"[a-z0-9-]*(?:\s+|=)")
       rule "email-address" @"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b"
-      { Name = "ip-address"
-        Pattern = pattern @"\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b"
-        Accepts = isAddress AddressFamily.InterNetwork }
-      { Name = "ip-address"
-        Pattern = pattern @"[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}"
-        Accepts = isHostAddress }
+      ipv4Rule
+      ipv6Rule
       rule "home-directory" @"(?:/home/|/Users/|/var/home/|\\Users\\)[A-Za-z0-9._-]+|/root(?:/|\b)"
-      rule "hostname" @"(?i)\b[a-z0-9-]+\.(?:internal|local|localdomain|lan|corp|home\.arpa)\b" ]
+      // The whole dotted name is the match, so an allowance excuses one name and no longer one.
+      rule "hostname" @"(?i)\b(?:[a-z0-9_-]+\.)+(?:internal|local|localdomain|lan|corp|home\.arpa)\b" ]
 
 let private identityRule (name: string) (value: string) : Rule list =
     if value = "" then [] else [ rule name $@"(?i)\b{Regex.Escape value}\b" ]
@@ -93,18 +189,16 @@ let private identityRule (name: string) (value: string) : Rule list =
 let private rulesFor (identity: Identity) : Rule list =
     fixedRules @ identityRule "username" identity.User @ identityRule "hostname" identity.Host
 
-let private isAllowed (allowances: ScanAllowance list) (file: string) (rule: Rule) (found: Match) : bool =
+let private isAllowed (allowances: ScanAllowance list) (file: string) (rule: Rule) (found: string) : bool =
     allowances
     |> List.exists (fun allowance ->
         allowance.Rule = rule.Name
-        && allowance.Text = found.Value
+        && allowance.Text = found
         && Policy.coveredBy file allowance.Path)
 
 let private judgeLine (rules: Rule list) (allowances: ScanAllowance list) (file: string) (line: string) : string list =
     rules
-    |> List.filter (fun rule ->
-        rule.Pattern.Matches line
-        |> Seq.exists (fun found -> rule.Accepts line found && not (isAllowed allowances file rule found)))
+    |> List.filter (fun rule -> rule.Find line |> Seq.exists (isAllowed allowances file rule >> not))
     |> List.map _.Name
     |> List.distinct
 

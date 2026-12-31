@@ -5,7 +5,7 @@
     {
       "rule": "hostname",
       "path": "audit/",
-      "text": "CompilerTests.internal",
+      "text": "Leana.Codegen.X64.Tests.CompilerTests.internal",
       "reason": "Part of the xUnit name of a Leana.Codegen.X64 test in the test logs, not a machine name."
     }
   ],

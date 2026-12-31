@@ -34,6 +34,23 @@ let private planted: (string * string) list =
       "ip-address", "listening on 2001:db8::" + "1"
       "ip-address", "peer fe80::" + " on the link"
       "ip-address", "bound to ::" + "1"
+      "ip-address", "from 2001:db8::" + "1: refused"
+      "ip-address", "addr:2001:db8:85a3::" + "8a2e:370:7334"
+      "ip-address", "IPv6:2a01:4f8:c17:" + "1234::1"
+      "ip-address", "host_2001:db8::" + "1"
+      "ip-address", "bad:2001:db8:85a3:1:" + "2:3:4:5"
+      "ip-address", "listening on [2001:db8::" + "1]:443"
+      "ip-address", "connected to 203.0.113." + "7:22"
+      "ip-address", "addr:203.0.113." + "7"
+      "ip-address", "host_203.0.113." + "7"
+      "secret-assignment", "DB_PASSWORD=Sup3r$ecret!" + "Passw0rd"
+      "secret-option", "login --token " + "9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c"
+      "secret-option", "run --api-key=" + random
+      "api-key", "using sk-ant-" + "api03-" + random
+      "api-key", "using sk_live_" + random
+      "api-key", "using AIza" + "SyA9f3Kq7Lp2Xv8Rt4Wm6Nc1Hb5Jd0Gz3Ue"
+      "hostname", "vault.prod.Leana.Codegen.X64.Tests.CompilerTests." + "internal"
+      "hostname", "my_host." + "internal"
       "home-directory", "/home/" + "someone/project"
       "home-directory", "/Users/" + "someone/project"
       "home-directory", "/root/" + ".cargo"
@@ -64,7 +81,12 @@ let ``ordinary log lines pass`` () =
           "\"startedAt\": \"2026-12-31T12:34:56.1234567+00:00\""
           "token: linear region; secret = xxxxxxxxxxxxxxxxxxxxxxxx"
           "999.999.999.999 is no address"
-          "row |> Result.map (fun entry -> entry :: parsed)" ]
+          "row |> Result.map (fun entry -> entry :: parsed)"
+          "use std::fs; Vec::new(); solana_sbpf::ebpf::ADD64; core::fmt::Debug"
+          "Leana.LRAT::add_one and <T>::add_x and Self::Add"
+          "version 1.2.3.4.5 and v1.2.3.4, MAC 0a:1b:2c:3d:4e:5f"
+          "SHA256 fingerprint AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01"
+          "usage: tool --token-file <path>; --password prompt" ]
 
     task { do! scan [] (String.Join("\n", lines)) |> Expect.ok }
 
