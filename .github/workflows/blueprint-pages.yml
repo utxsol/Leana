@@ -6,6 +6,7 @@ on:
     # README.md and docs/assets/** are generated, so listing them here would make the workflow trigger itself.
     paths:
       - docs/blueprint.html
+      - docs/Leana.html
       - tools/blueprint-sync/**
       - .github/workflows/blueprint-pages.yml
   workflow_dispatch:
@@ -49,8 +50,8 @@ jobs:
         env:
           PREVIEW_CLIP: ${{ inputs.generate_preview_clip && '--preview-clip' || '' }}
         run: bun run sync ${PREVIEW_CLIP:+"$PREVIEW_CLIP"}
-      - name: Assert the blueprint is untouched
-        run: git diff --exit-code -- docs/blueprint.html
+      - name: Assert the source diagrams are untouched
+        run: git diff --exit-code -- docs/blueprint.html docs/Leana.html
       - name: Commit generated changes
         run: |
           git add -- README.md docs/assets
@@ -60,7 +61,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "docs: sync README from blueprint [skip ci]"
+          git commit -m "docs: sync README from source diagrams [skip ci]"
           git pull --rebase origin main
           git push origin HEAD:main
 

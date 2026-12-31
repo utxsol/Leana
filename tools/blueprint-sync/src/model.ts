@@ -17,14 +17,15 @@ export interface ContractField {
   readonly value: string;
 }
 
-export interface BlueprintNode {
+export interface DiagramNode {
   readonly id: string;
   readonly title: string;
   readonly caption: string;
   readonly name: string;
-  readonly tier: string;
+  readonly subtitle: string;
   readonly trustZone: string;
   readonly contract: readonly ContractField[];
+  readonly flows: readonly string[];
 }
 
 export interface ZoneStyle {
@@ -34,9 +35,9 @@ export interface ZoneStyle {
   readonly text: string;
 }
 
-export interface Blueprint {
+export interface Diagram {
   readonly title: string;
-  readonly nodes: readonly BlueprintNode[];
+  readonly nodes: readonly DiagramNode[];
   readonly views: readonly View[];
   readonly zoneStyles: Readonly<Record<string, ZoneStyle>>;
 }

@@ -2,9 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { config } from "../src/config.ts";
+import { blueprintSource, leanaSource } from "../src/sources.ts";
 import { assertStaticSvg } from "../src/svg.ts";
 import { sync } from "../src/sync.ts";
-import { createWorkspace, replaceOnce, repoRoot } from "./fixture.ts";
+import { createWorkspace, type Edits, replaceOnce, repoRoot } from "./fixture.ts";
 
 const HANDWRITTEN = "# Leana\n\nIntro kept verbatim.\n\n## Usage\n\nAlso kept.\n";
 const TIMEOUT_MS = 60_000;
@@ -16,8 +17,8 @@ interface Outputs {
   readonly readme: string;
 }
 
-async function syncWith(edit: (html: string) => string): Promise<Outputs> {
-  const root = await createWorkspace(edit, HANDWRITTEN);
+async function syncWith(edits: Edits): Promise<Outputs> {
+  const root = await createWorkspace(edits, HANDWRITTEN);
   roots.push(root);
   await sync({ root, previewClip: false });
   return readOutputs(root);
@@ -46,13 +47,15 @@ function addView(html: string): string {
 
 afterAll(() => Promise.all(roots.map((root) => rm(root, { recursive: true }))));
 
-describe("sync of the committed blueprint", () => {
+describe("sync of the committed diagrams", () => {
   let html: string;
+  let leanaHtml: string;
   let baseline: Outputs;
 
   beforeAll(async () => {
-    html = await Bun.file(join(repoRoot, config.paths.blueprint)).text();
-    baseline = await syncWith((source) => source);
+    html = await Bun.file(join(repoRoot, blueprintSource.path)).text();
+    leanaHtml = await Bun.file(join(repoRoot, leanaSource.path)).text();
+    baseline = await syncWith({});
   }, TIMEOUT_MS);
 
   test("exports sanitized, themed SVGs", () => {
@@ -61,15 +64,27 @@ describe("sync of the committed blueprint", () => {
     expect(baseline.light).not.toBe(baseline.dark);
   });
 
-  test("covers every tab, node and edge of the source", () => {
+  test("covers every tab, node and edge of the blueprint", () => {
     const tabs = [...html.matchAll(/role="tab"[^>]*data-flow="[^"]+">([^<]+)</g)].map((match) => match[1]);
     const nodeCount = html.split('data-id="').length - 1;
     const edgeCount = html.split('class="arch-edge"').length - 1;
     expect(tabs.length).toBeGreaterThan(0);
     for (const tab of tabs) expect(baseline.readme).toContain(`<summary><strong>${tab}</strong>`);
-    expect(baseline.readme.split("```mermaid").length - 1).toBe(tabs.length);
     expect(baseline.readme).toContain(`(${nodeCount} components, ${edgeCount} connections)`);
-    expect(baseline.readme.match(/^\| \*\*/gm)).toHaveLength(nodeCount);
+    const leanaNodeCount = leanaHtml.split('data-id="').length - 1;
+    expect(baseline.readme.match(/^\| \*\*/gm)).toHaveLength(nodeCount + leanaNodeCount);
+    expect(baseline.readme.split("```mermaid").length - 1).toBe(tabs.length + 1);
+  });
+
+  test("covers every node and labelled edge of the Leana Architecture view", () => {
+    const nodeCount = leanaHtml.split('data-id="').length - 1;
+    const labels = [...leanaHtml.matchAll(/\{ from: '\w+', to: '\w+', label: '([^']+)'/g)].map((match) => match[1]!);
+    expect(labels.length).toBeGreaterThan(0);
+    expect(baseline.readme).toContain(
+      `<summary><strong>Leana Architecture</strong> (${nodeCount} components, ${labels.length} connections)`,
+    );
+    const decoded = baseline.readme.replaceAll(/#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)));
+    for (const label of labels) expect(decoded).toContain(`-->|"${label}"|`);
   });
 
   test("keeps handwritten README content", () => {
@@ -85,14 +100,20 @@ describe("sync of the committed blueprint", () => {
   }, TIMEOUT_MS);
 });
 
-describe("propagation of a blueprint edit", () => {
+describe("propagation of a source edit", () => {
   let edited: Outputs;
 
   beforeAll(async () => {
-    edited = await syncWith((html) => {
-      const renamed = replaceOnce(html, ">Custard C11 Backend</text>", ">Probe Backend</text>");
-      const regated = replaceOnce(renamed, "gate: 'Clang -Wall -Wextra -Werror compile gate'", "gate: 'Probe | gate'");
-      return addView(regated);
+    edited = await syncWith({
+      blueprint: (html) => {
+        const renamed = replaceOnce(html, ">Custard C11 Backend</text>", ">Probe Backend</text>");
+        const gate = "gate: 'Clang -Wall -Wextra -Werror compile gate'";
+        return addView(replaceOnce(renamed, gate, "gate: 'Probe | gate'"));
+      },
+      leana: (html) => {
+        const relabelled = replaceOnce(html, "label: 'Emits proof bundle'", "label: 'Probe flow'");
+        return replaceOnce(relabelled, "kind: 'F# .NET 10 Compiler CLI'", "kind: 'Probe kind'");
+      },
     });
   }, TIMEOUT_MS);
 
@@ -110,11 +131,18 @@ describe("propagation of a blueprint edit", () => {
   test("reaches the contract tables", () => {
     expect(edited.readme).toContain("| Probe \\| gate |");
   });
+
+  test("reaches the Leana Architecture view and contracts", () => {
+    expect(edited.readme).toContain('leanac -->|"Probe flow"| art_kcert');
+    expect(edited.readme).toContain("Shippable Executables · Probe kind");
+    expect(edited.readme).toContain("<br>IN leanac · Probe flow<br>");
+  });
 });
 
 test("rejects a view that shows an edge without both of its nodes", async () => {
-  const broken = syncWith((html) =>
-    replaceOnce(html, 'data-id="fstar_spec" data-flows="full tcb dual"', 'data-id="fstar_spec" data-flows="full"'),
-  );
+  const broken = syncWith({
+    blueprint: (html) =>
+      replaceOnce(html, 'data-id="fstar_spec" data-flows="full tcb dual"', 'data-id="fstar_spec" data-flows="full"'),
+  });
   await expect(broken).rejects.toThrow("without both nodes");
 }, TIMEOUT_MS);

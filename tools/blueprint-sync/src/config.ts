@@ -1,14 +1,13 @@
 export const config = {
   pagesUrl: "https://utxsol.github.io/Leana/",
   paths: {
-    blueprint: "docs/blueprint.html",
     readme: "README.md",
     lightSvg: "docs/assets/blueprint-light.svg",
     darkSvg: "docs/assets/blueprint-dark.svg",
     previewClip: "docs/assets/blueprint-preview.gif",
   },
   markers: {
-    start: "<!-- blueprint-sync:start (generated from docs/blueprint.html; do not edit) -->",
+    start: "<!-- blueprint-sync:start -->",
     end: "<!-- blueprint-sync:end -->",
   },
   viewport: { width: 740, height: 1250 },

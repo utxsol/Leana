@@ -1,6 +1,8 @@
 # Leana
 
-<!-- blueprint-sync:start (generated from docs/blueprint.html; do not edit) -->
+<!-- blueprint-sync:start -->
+
+<!-- Generated from docs/blueprint.html and docs/Leana.html. Edits here are overwritten. -->
 
 <p align="center">
   <a href="https://utxsol.github.io/Leana/">
@@ -195,6 +197,49 @@ flowchart TB
 
 </details>
 
+<details>
+<summary><strong>Leana Architecture</strong> (9 components, 12 connections)</summary>
+
+2 Dual-Extracted Kernel Libraries · 4 Shippable Executables · 3 Emitted Artifacts
+
+```mermaid
+flowchart TB
+  subgraph tier_0["Column 1: Kernel Libraries"]
+    kernel_dll(["Leana.Kernel.dll<br/>F#35; · Untrusted Host"]):::zone_0
+    kernel_so(["libleana_kernel.so<br/>C11 · Auth. TCB"]):::zone_1
+  end
+  subgraph tier_1["Column 2: Shippable Executables"]
+    leana_lsp(["leana-lsp<br/>LSP · Untrusted Host"]):::zone_0
+    leanac(["leanac<br/>CLI · Untrusted Host"]):::zone_0
+    leana_verify(["leana-verify<br/>C11 · Auth. TCB"]):::zone_1
+    leana_diff(["leana-diff<br/>Parity Harness"]):::zone_2
+  end
+  subgraph tier_2["Column 3: Emitted Artifacts"]
+    art_kcert(["*.kcert<br/>Serialized Boundary"]):::zone_3
+    art_sbpf(["*.so (sBPF v3)<br/>Certified Output"]):::zone_4
+    art_x64(["*.o / lib*.so<br/>x86-64 · Certified"]):::zone_4
+  end
+  kernel_dll -->|"Linked in-process"| leana_lsp
+  kernel_dll -->|"Linked in-process"| leanac
+  kernel_dll -->|"F#35; parity oracle"| leana_diff
+  kernel_so -->|"C11 P/Invoke oracle"| leana_diff
+  leanac -->|"Emits proof bundle"| art_kcert
+  leanac -->|"Emits sBPF v3 ELF"| art_sbpf
+  leanac -->|"Emits x86-64 ELF"| art_x64
+  art_kcert -->|"Audits Stages 1–6"| leana_verify
+  art_sbpf -->|"Audits SIMD-0189 + .text"| leana_verify
+  art_kcert -->|"Corpus #38; fuzz input"| leana_diff
+  art_sbpf -->|"Agave/LiteSVM diff"| leana_diff
+  art_x64 -->|"Cross-target diff"| leana_diff
+  classDef zone_0 fill:#f2f0f0,stroke:#e3e3e3,color:#000000
+  classDef zone_1 fill:#dcf1ff,stroke:#3186ff,color:#000000
+  classDef zone_2 fill:#f2f0f0,stroke:#727676,color:#000000
+  classDef zone_3 fill:#ffffff,stroke:#727676,color:#000000,stroke-dasharray:4 3
+  classDef zone_4 fill:#ffffff,stroke:#000000,color:#000000
+```
+
+</details>
+
 ### Component contracts by trust zone
 
 <details>
@@ -243,6 +288,25 @@ flowchart TB
 | **.kcert Binary Firewall**<br>Tier 2: Dual-Extraction and Firewall | Frozen host term arena, CaDiCaL LRAT stream, sBPF v3 bytecode<br><br><em>Upstream:</em> External Oracles, F# Frontend \& Elaborator | Fixed-endian, pointer-free .kcert bundle with 32-byte header and SHA-256 prefix | Defensive array copy on entry; no shared mutable state or object handles | Schema integrity and bounds rejection check |
 | **Pre-JIT ILVerify and Token Gate**<br>Tier 3: Untrusted F# Host and JIT Sandbox | Candidate tactic PE byte stream<br><br><em>Upstream:</em> Tactic DSL to Safe CIL | Approved PE stream or immediate rejection error | Full ILVerify type-safety pass plus strict TypeRef/MemberRef whitelist | Adversarial penetration test suite (IO, Unsafe, Reflection blocked) |
 | **Parity and Agave Diff Gates**<br>Tier 4: Endpoints and Verification Gates | Golden and fuzzed .kcert + sBPF corpus, libkestrel\_kernel.so, LiteSVM / Agave<br><br><em>Upstream:</em> Custard C11 Backend, Custard FSharp Backend, sBPF v3 \& x86-64 Codegen | Dual-extraction parity report and Agave consensus parity report | Custard F# verdict equals Custard C11 verdict 100%; bit-exact sBPF state and CU match | Zero-divergence CI gate on valid and corrupted fixtures |
+
+</details>
+
+### Leana Architecture contracts
+
+<details>
+<summary><strong>Leana Architecture</strong> (9 contracts)</summary>
+
+| Component | Consumes | Produces | Contract |
+| --- | --- | --- | --- |
+| **Leana.Kernel.Extracted.dll**<br>Column 1: Kernel Libraries · .NET 10 F# Assembly (Custard FSharp)<br><em>Trust zone:</em> Untrusted Host | Defensively cloned flat u32 payload arrays from .kcert buffers<br><br><em>Direct artifact flows:</em><br>OUT leana-lsp · Linked in-process<br>OUT leanac · Linked in-process<br>OUT leana-diff · F# parity oracle | Flat u32 verification status code (0x0000 to 0x0508) | Fast in-process kernel extracted from the exact same verified Pulse leaf as C11; never trusted as final release authority |
+| **leana-lsp**<br>Column 2: Shippable Executables · F# .NET 10 stdio JSON-RPC Server<br><em>Trust zone:</em> Untrusted Host | Live .kst editor edits; links Leana.Kernel.Extracted.dll in-process<br><br><em>Direct artifact flows:</em><br>IN Leana.Kernel.Extracted.dll · Linked in-process | Live interactive goal states, hover types, and fast IDE diagnostics | Runs sandboxed collectible-ALC JIT tactics and in-process F# kernel checking with zero ALC memory leaks |
+| **leanac**<br>Column 2: Shippable Executables · F# .NET 10 Compiler CLI<br><em>Trust zone:</em> Untrusted Host | .kst project workspaces; links Leana.Kernel.Extracted.dll in-process<br><br><em>Direct artifact flows:</em><br>IN Leana.Kernel.Extracted.dll · Linked in-process<br>OUT \*.kcert · Emits proof bundle<br>OUT \*.so (Solana sBPF v3) · Emits sBPF v3 ELF<br>OUT \*.o / lib\*.so (x86-64) · Emits x86-64 ELF | .kcert binary certificates, Solana sBPF v3 .so binaries, and Linux x86-64 .o / .so binaries | Runs elaborator, sandboxed JIT tactics, CaDiCaL/cvc5 oracles, and LLIR v1.0 dual-target codegen |
+| **libleana\_kernel.so**<br>Column 1: Kernel Libraries · Freestanding C11 Shared Library (Custard C11)<br><em>Trust zone:</em> Authoritative TCB | Flat u32 arena, LRAT, and sBPF buffers via C ABI<br><br><em>Direct artifact flows:</em><br>OUT leana-diff · C11 P/Invoke oracle | Flat uint32\_t verification status code (0x0000 to 0x0508) | Zero-CLR, zero-GC C11 shared library compiled with -Wall -Wextra -Werror for parity checking and external FFI |
+| **leana-verify**<br>Column 2: Shippable Executables · Standalone Zero-CLR C11 Executable<br><em>Trust zone:</em> Authoritative TCB | .kcert proof bundle and deployable sBPF v3 .so binary<br><br><em>Direct artifact flows:</em><br>IN \*.kcert · Audits Stages 1–6<br>IN \*.so (Solana sBPF v3) · Audits SIMD-0189 + .text | Authoritative OS exit code 0 (Proven) or non-zero hex status diagnostic on stderr | Final standalone TCB binary outside .NET CLR, tactics, and solvers; validates Stages 1 through 6 and SIMD-0189 ELF byte-exact parity |
+| **leana-diff**<br>Column 2: Shippable Executables · F# .NET 10 Differential Parity CLI<br><em>Trust zone:</em> Verification Harness | .kcert corpus, sBPF v3 .so, x86-64 .so; loads both Leana.Kernel.Extracted.dll and libleana\_kernel.so<br><br><em>Direct artifact flows:</em><br>IN Leana.Kernel.Extracted.dll · F# parity oracle<br>IN libleana\_kernel.so · C11 P/Invoke oracle<br>IN \*.kcert · Corpus \& fuzz input<br>IN \*.so (Solana sBPF v3) · Agave/LiteSVM diff<br>IN \*.o / lib\*.so (x86-64) · Cross-target diff | Dual-extraction parity report, Agave/LiteSVM CU soundness report, and cross-target parity report | Enforces zero 0x0602 F#-vs-C11 divergences, actual Agave CU at most proven max CU, and bit-exact sBPF-vs-x86-64 output parity |
+| **\*.kcert**<br>Column 3: Emitted Artifacts · v1.0 Binary Proof Certificate<br><em>Trust zone:</em> Serialized Boundary | Produced by leanac from frozen host arenas, binary LRAT streams, and sBPF blocks<br><br><em>Direct artifact flows:</em><br>IN leanac · Emits proof bundle<br>OUT leana-verify · Audits Stages 1–6<br>OUT leana-diff · Corpus \& fuzz input | Audited by leana-verify and replayed by leana-diff | 64-byte header with SHA-256, 16-byte DAG-ordered arena nodes, Aux Pool, word-aligned binary LRAT, and sBPF v3 metadata |
+| **\*.so (Solana sBPF v3)**<br>Column 3: Emitted Artifacts · Stripped SIMD-0189 ELF64 Binary<br><em>Trust zone:</em> Certified Output | Emitted by leanac from PORTABLE\_DUAL LLIR v1.0<br><br><em>Direct artifact flows:</em><br>IN leanac · Emits sBPF v3 ELF<br>OUT leana-verify · Audits SIMD-0189 + .text<br>OUT leana-diff · Agave/LiteSVM diff | Certified by leana-verify; executed on Solana Mainnet / Agave / LiteSVM | 1- or 2-segment ELF (e\_flags = 3, EM\_BPF), .rodata base at least 8 null-guard, SIMD-0178 static syscalls, zero-copy Sealevel ABI |
+| **\*.o / lib\*.so (x86-64)**<br>Column 3: Emitted Artifacts · System V AMD64 PIC ELF64<br><em>Trust zone:</em> Certified Output | Emitted by leanac from PORTABLE\_DUAL or NATIVE\_X64\_EXT LLIR v1.0<br><br><em>Direct artifact flows:</em><br>IN leanac · Emits x86-64 ELF<br>OUT leana-diff · Cross-target diff | Cross-checked by leana-diff; linked into native apps or F# LibraryImport hosts | Baseline x86-64 integer ISA, PC32/PLT32 relocations only, 4,096-byte static frame, no red zone, non-executable GNU stack |
 
 </details>
 

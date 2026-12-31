@@ -1,21 +1,26 @@
-import { type Blueprint, type BlueprintNode, type Edge, groupBy, type View } from "./model.ts";
+import { type Diagram, type DiagramNode, type Edge, groupBy, type View } from "./model.ts";
 
-export function renderMermaid(blueprint: Blueprint, view: View): string {
+export function renderMermaid(diagram: Diagram, view: View): string {
   const visible = new Set(view.nodeIds);
-  const nodes = blueprint.nodes.filter((node) => visible.has(node.id));
-  const tiers = [...groupBy(nodes, (node) => node.tier)];
-  const zones = Object.keys(blueprint.zoneStyles);
+  const nodes = diagram.nodes.filter((node) => visible.has(node.id));
+  const tiers = [...groupBy(nodes, (node) => tierOf(node.subtitle))];
+  const zones = Object.keys(diagram.zoneStyles);
   return [
     "flowchart TB",
     ...tiers.flatMap(([tier, members], index) => renderTier(tier, members, index, zones)),
     ...view.edges.map(renderEdge),
-    ...renderClasses(blueprint, new Set(nodes.map((node) => node.trustZone))),
+    ...renderClasses(diagram, new Set(nodes.map((node) => node.trustZone))),
   ].join("\n");
+}
+
+// Leana.html appends the artifact kind to the column name in the same inspector line.
+function tierOf(subtitle: string): string {
+  return subtitle.split(" · ")[0] ?? subtitle;
 }
 
 function renderTier(
   tier: string,
-  members: readonly BlueprintNode[],
+  members: readonly DiagramNode[],
   index: number,
   zones: readonly string[],
 ): string[] {
@@ -34,9 +39,9 @@ function renderEdge(edge: Edge): string {
   return `  ${edge.from} ${arrow} ${edge.to}`;
 }
 
-function renderClasses(blueprint: Blueprint, used: ReadonlySet<string>): string[] {
-  const zones = Object.keys(blueprint.zoneStyles);
-  return Object.entries(blueprint.zoneStyles)
+function renderClasses(diagram: Diagram, used: ReadonlySet<string>): string[] {
+  const zones = Object.keys(diagram.zoneStyles);
+  return Object.entries(diagram.zoneStyles)
     .filter(([zone]) => used.has(zone))
     .map(([zone, style]) => {
       const dash = style.strokeDasharray === "0" ? "" : `,stroke-dasharray:${style.strokeDasharray}`;
