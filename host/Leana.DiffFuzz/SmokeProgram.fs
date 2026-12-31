@@ -170,3 +170,6 @@ module SmokeProgram =
         let masked = first ^^^ Constant
         let mixed = masked / second * shifted + masked % second
         Array.concat [ bytes64 first; bytes64 second; bytes64 mixed; bytes64 shifted ]
+
+    let compile () : Result<ValidatedModule, ValidationError> =
+        Planner.plan source |> Result.bind Validator.validate

@@ -10,7 +10,8 @@ open Leana.DiffFuzz.Interop
 
 /// One PORTABLE_DUAL program, compiled by both backends into files.
 type DualBuild =
-    { Sbpf: SbpfProgram
+    { Constants: RodataSymbol list
+      Sbpf: SbpfProgram
       X64: X64Program
       SbpfFile: string
       NativeLibrary: string
@@ -18,14 +19,13 @@ type DualBuild =
       RegionBytes: uint32 }
 
 type DualError =
-    | InvalidModule of ValidationError
     | SbpfRefused of SbpfError
     | X64Refused of X64Error
     | NativeBuildFailed of NativeBuildError
     /// The entry must have the exported signature `Region -> Pair(bv64, Region)`: `LibraryImport`
     /// needs one fixed shape for every program.
     | EntryShapeUnsupported
-    /// The entry's region reaches past the end of an account this small.
+    /// The entry's region reaches past the end of the input of an account this small.
     | AccountTooSmall of dataBytes: int * regionBytes: uint32
     | RunnerFailed of RunnerError
     | LiteSvmRejected of reason: string
@@ -49,13 +49,14 @@ module DualTarget =
         | Some _
         | None -> Error EntryShapeUnsupported
 
-    /// Compiles a module, whose claims must already be filled in, and writes both programs into
-    /// `directory`.
-    let build (directory: string) (llir: Module) (cancel: CancellationToken) : Task<Result<DualBuild, DualError>> =
+    /// Compiles a module with both backends and writes the programs into
+    /// `directory`, named after the module.
+    let build (directory: string) (validated: ValidatedModule) (cancel: CancellationToken) : Task<Result<DualBuild, DualError>> =
+        let llir = validated.Module
+
         let compiled =
             result {
                 let! region = entryRegion llir
-                let! validated = Validator.validate llir |> Result.mapError InvalidModule
                 let! sbpf = SbpfCompiler.compile validated EntryPoint.Symbol |> Result.mapError SbpfRefused
                 let! x64 = X64Compiler.compile validated |> Result.mapError X64Refused
                 return region, sbpf, x64
@@ -73,16 +74,18 @@ module DualTarget =
                     library
                     |> Result.mapError NativeBuildFailed
                     |> Result.map (fun library ->
-                        { Sbpf = sbpf
+                        { Constants = llir.Rodata
+                          Sbpf = sbpf
                           X64 = x64
                           SbpfFile = sbpfFile
                           NativeLibrary = library
                           RegionBytes = region })
         }
 
-    let private requireCovered (build: DualBuild) (account: byte array) : Result<unit, DualError> =
-        let covered = uint64 build.RegionBytes <= uint64 (SealevelInput.DataOffset + account.Length)
-        Results.require covered (AccountTooSmall(account.Length, build.RegionBytes))
+    let private requireCovered (build: DualBuild) (account: byte array, input: byte array) : Result<unit, DualError> =
+        Results.require
+            (uint64 build.RegionBytes <= uint64 input.Length)
+            (AccountTooSmall(account.Length, build.RegionBytes))
 
     let private pairUp (build: DualBuild) accounts inputs svm native : DualRun list =
         List.zip3 accounts inputs (List.zip svm native)
@@ -100,10 +103,11 @@ module DualTarget =
         (cancel: CancellationToken)
         : Task<Result<DualRun list, DualError>> =
         task {
-            match Results.iter (requireCovered build) accounts with
+            let inputs = accounts |> List.map SealevelInput.build
+
+            match Results.iter (requireCovered build) (List.zip accounts inputs) with
             | Error error -> return Error error
             | Ok() ->
-                let inputs = accounts |> List.map SealevelInput.build
                 let! svm = Runners.runSvm config build.SbpfFile accounts cancel
                 let! native = Runners.runNative config build.NativeLibrary inputs cancel
 

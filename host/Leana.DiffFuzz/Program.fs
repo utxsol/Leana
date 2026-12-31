@@ -27,7 +27,7 @@ let private describe (run: DualRun) : string =
 /// Writes `smoke.kcert` next to the two programs.
 let private writeCertificate directory (build: DualBuild) cancel : Task<Result<unit, string>> =
     task {
-        match CertificateDraft.encode SmokeProgram.source.Rodata build.Sbpf build.X64 with
+        match CertificateDraft.encode build with
         | Error error -> return Error $"no certificate: {error}"
         | Ok bytes ->
             do! File.WriteAllBytesAsync(Path.Combine(directory, "smoke.kcert"), bytes, cancel)
@@ -57,12 +57,12 @@ let private smoke (config: RunnerConfig) (directory: string) (cancel: Cancellati
     task {
         Directory.CreateDirectory directory |> ignore
 
-        match Planner.plan SmokeProgram.source with
+        match SmokeProgram.compile () with
         | Error error ->
             eprintfn $"leana-diff: {error}"
             return ExitCode.NoResult
-        | Ok planned ->
-            match! DualTarget.build directory planned cancel with
+        | Ok validated ->
+            match! DualTarget.build directory validated cancel with
             | Error error ->
                 eprintfn $"leana-diff: {error}"
                 return ExitCode.NoResult

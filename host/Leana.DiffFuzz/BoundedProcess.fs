@@ -46,6 +46,18 @@ module BoundedProcess =
                     ValueSome(Text.Encoding.UTF8.GetString(collected.ToArray()))
         }
 
+    /// Reads one output stream, and stops a child that writes too much to it. Left alone, the child
+    /// would block on the full pipe and keep its other stream open.
+    let private readOrKill (child: Process) (limit: int) (stream: Stream) cancel : Task<string voption> =
+        task {
+            let! text = readUpTo limit stream cancel
+
+            if text.IsNone then
+                child.Kill true
+
+            return text
+        }
+
     /// A child that has heard enough may close its input early. Its reply shows whether that was right.
     let private writeInput (child: Process) (input: string) (cancel: CancellationToken) : Task<unit> =
         task {
@@ -58,14 +70,10 @@ module BoundedProcess =
 
     let private converse (child: Process) (tool: string) limits input cancel : Task<Result<ProcessReply, ProcessError>> =
         task {
-            let output = readUpTo limits.MaxOutputBytes child.StandardOutput.BaseStream cancel
-            let errors = readUpTo limits.MaxOutputBytes child.StandardError.BaseStream cancel
+            let output = readOrKill child limits.MaxOutputBytes child.StandardOutput.BaseStream cancel
+            let errors = readOrKill child limits.MaxOutputBytes child.StandardError.BaseStream cancel
             let written = writeInput child input cancel
             let! output = output
-
-            if output.IsNone then
-                child.Kill true
-
             let! errors = errors
             do! written
 

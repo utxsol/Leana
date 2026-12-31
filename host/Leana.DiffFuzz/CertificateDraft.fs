@@ -66,12 +66,14 @@ module CertificateDraft =
           SyscallMask = program.SyscallMask
           Instructions = program.Text |> Array.chunkBySize Isa.SlotBytes |> Array.map BitConverter.ToUInt64 }
 
-    let encode (constants: RodataSymbol list) (sbpf: SbpfProgram) (x64: X64Program) : Result<byte array, DraftError> =
+    let encode (build: DualBuild) : Result<byte array, DraftError> =
+        let sbpf = build.Sbpf
+
         let aux =
             Array.concat
-                [ constants |> List.map regionOf |> Array.ofList
+                [ build.Constants |> List.map regionOf |> Array.ofList
                   rodataRecords sbpf.Rodata
-                  Array.ofList (x64Records x64) ]
+                  Array.ofList (x64Records build.X64) ]
 
         if not sbpf.Loops.IsEmpty then
             Error(LoopWitnessUnavailable sbpf.Loops.Length)
