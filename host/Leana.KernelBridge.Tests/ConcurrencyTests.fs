@@ -11,7 +11,7 @@ open Leana.Wire.Tests
 open Xunit
 
 [<Literal>]
-let private RaceRounds = 2_000
+let RaceRounds = 2_000
 
 [<Literal>]
 let private ParallelRepeats = 8
@@ -19,10 +19,10 @@ let private ParallelRepeats = 8
 [<Literal>]
 let private Workers = 4
 
-let private timeout = TimeSpan.FromSeconds 30.
+let timeout = TimeSpan.FromSeconds 30.
 
 /// Arrays the test owns, so that it can keep writing to them after the call has started.
-let private ownSections () : uint32[] * Sections =
+let ownSections () : uint32[] * Sections =
     let sections = HostScenarios.everything.Sections
 
     Array.copy HostScenarios.everything.HeaderWords,
@@ -31,18 +31,18 @@ let private ownSections () : uint32[] * Sections =
       Lrat = Array.copy sections.Lrat
       Sbpf = Array.copy sections.Sbpf }
 
-let private corrupt (header: uint32[]) (sections: Sections) : unit =
+let corrupt (header: uint32[]) (sections: Sections) : unit =
     for words in [ header; sections.Arena; sections.AuxPool; sections.Lrat; sections.Sbpf ] do
         Array.Fill(words, 0xFFFFFFFFu)
 
-let private slicesOf (header: uint32[]) (sections: Sections) : CallerInput =
+let slicesOf (header: uint32[]) (sections: Sections) : CallerInput =
     { HeaderWords = header
       Sections = sections }
     |> CertificateSlices.ofContainer
     |> Slices
 
 /// Lets another thread change something exactly while the kernel is running.
-let private duringCall (change: unit -> unit) (verify: (unit -> unit) -> 'result) : 'result =
+let duringCall (change: unit -> unit) (verify: (unit -> unit) -> 'result) : 'result =
     use started = new ManualResetEventSlim(false)
     use changed = new ManualResetEventSlim(false)
 
@@ -123,11 +123,11 @@ let ``a caller that never stops writing cannot make the kernels diverge`` () =
         finished.Cancel()
         writer.Join()
 
-let private certificateFixtures: Fixture[] =
+let certificateFixtures: Fixture[] =
     Repository.fixtures |> List.filter _.Entry.Kind.IsCertificateFile |> Array.ofList
 
 /// Verifies the corpus several times over from many threads and compares with sequential calls.
-let private assertParallelMatchesSequential (kernels: KernelPair) : unit =
+let assertParallelMatchesSequential (kernels: KernelPair) : unit =
     let verify (fixture: Fixture) =
         KernelFirewall.verifyBoth kernels (FileBytes fixture.Bytes)
 
@@ -142,17 +142,44 @@ let private assertParallelMatchesSequential (kernels: KernelPair) : unit =
 
 [<Fact>]
 let ``concurrent calls give the sequential verdicts and never share scratch`` () =
-    KernelDoubles.pair (KernelDoubles.guardingScratch ()) (KernelDoubles.guardingScratch ())
+    KernelDoubles.pair
+        (KernelDoubles.guardingScratch (fun () -> Thread.Yield() |> ignore) ignore)
+        (KernelDoubles.guardingScratch (fun () -> Thread.Yield() |> ignore) ignore)
     |> assertParallelMatchesSequential
 
-/// Shows that the scratch guard can fail: two calls are made to share one buffer on purpose.
+/// Shows that the scratch guard can fail: two calls are made to share one buffer on purpose. The
+/// holder reaches its barrier only once it has claimed the buffer, and the probe waits on the far
+/// side of that barrier, so the second call always finds the buffer taken — on any runner,
+/// however much or little the thread pool overlaps work. If the guard stops detecting sharing,
+/// the holder reports success instead and this control fails.
 [<Fact>]
 let ``the scratch guard detects a shared buffer`` () =
-    let kernel = KernelDoubles.guardingScratch ()
     let bytes = Container.toBytes HostScenarios.everything
     let shared = Array.zeroCreate<uint32> 1_000_000
+    use holderIn = new ManualResetEventSlim(false)
+    use probeDone = new ManualResetEventSlim(false)
+    let probeStatus = ref None
 
-    let statuses =
-        Array.Parallel.init 64 (fun _ -> Invocation.runWithScratch kernel bytes shared)
+    let kernel =
+        KernelDoubles.guardingScratch
+            (fun () ->
+                holderIn.Set()
 
-    Assert.Contains(KernelStatus KernelDoubles.ContractBroken, statuses)
+                if not (probeDone.Wait timeout) then
+                    failwith "the probe call never ran inside the holder's window")
+            ignore
+
+    let runKernel () = Invocation.runWithScratch kernel bytes shared
+
+    let probe =
+        Thread(fun () ->
+            if holderIn.Wait timeout then
+                probeStatus := Some(runKernel ())
+                probeDone.Set())
+
+    probe.Start()
+    let holderStatus = runKernel ()
+    probe.Join()
+
+    Assert.Equal(KernelStatus KernelDoubles.ContractBroken, holderStatus)
+    Assert.Equal(Some(KernelStatus KernelDoubles.ContractBroken), !probeStatus)

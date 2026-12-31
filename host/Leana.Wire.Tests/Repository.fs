@@ -13,6 +13,10 @@ module Repository =
     let readSpec (fileName: string) : string =
         File.ReadAllText(Path.Combine(root, "docs", fileName))
 
+    /// The full path of a committed fixture file.
+    let fixturePath (fixture: Fixture) : string =
+        Path.Combine(corpusDirectory, "fixtures", Catalog.fileName fixture)
+
     let private orFail (result: Result<'a, string>) : 'a =
         match result with
         | Ok value -> value

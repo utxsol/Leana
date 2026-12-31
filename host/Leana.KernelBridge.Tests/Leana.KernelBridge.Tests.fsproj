@@ -18,12 +18,16 @@
     <Compile Include="../Leana.Wire.Tests/Repository.fs" Link="Repository.fs" />
     <Compile Include="KernelDoubles.fs" />
     <Compile Include="StubLibrary.fs" />
+    <Compile Include="KernelArtifacts.fs" />
+    <Compile Include="ToolHarness.fs" />
     <Compile Include="CorpusHarness.fs" />
     <Compile Include="HostScenarios.fs" />
     <Compile Include="FirewallTests.fs" />
     <Compile Include="CorpusTests.fs" />
     <Compile Include="ConcurrencyTests.fs" />
     <Compile Include="NativeKernelTests.fs" />
+    <Compile Include="ExtractedKernelTests.fs" />
+    <Compile Include="ParityTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -37,8 +41,8 @@
     <ProjectReference Include="../../corpus/generator/Leana.Corpus.fsproj" />
   </ItemGroup>
 
-  <Target Name="BuildStubKernel" AfterTargets="Build">
-    <Exec Command="make -C &quot;$(MSBuildProjectDirectory)/../../native/leana-verify&quot; stub-kernel OUT=&quot;$(MSBuildProjectDirectory)/$(OutputPath)native&quot;" />
+  <Target Name="BuildNativeArtifacts" AfterTargets="Build">
+    <Exec Command="make -C &quot;$(MSBuildProjectDirectory)/../../native/leana-verify&quot; stub-kernel kernel-library leana-verify OUT=&quot;$(MSBuildProjectDirectory)/$(OutputPath)native&quot;" />
   </Target>
 
 </Project>

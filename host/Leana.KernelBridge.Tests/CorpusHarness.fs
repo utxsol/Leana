@@ -1,4 +1,4 @@
-/// Runs any `IKernel` over the corpus. In Window 1B the two real kernels are passed in here.
+/// Runs any `IKernel` over the corpus. The real kernels of Window 1B are passed in here.
 module Leana.KernelBridge.Tests.CorpusHarness
 
 open Leana.Corpus
@@ -29,16 +29,29 @@ let statusWith (kernel: IKernel) (fill: uint32) (fixture: Fixture) : uint32 =
     let scratch = Array.create (scratchWords kernel fixture bytes) fill
     Invocation.runWithScratch kernel bytes scratch |> KernelStatus.value
 
+/// Runs a committed fixture with all the scratch the kernel asks for, ignoring the harness's
+/// short-scratch sizing. This is how a host that honors the scratch contract always runs.
+let statusSized (kernel: IKernel) (fill: uint32) (fixture: Fixture) : uint32 =
+    let bytes = Repository.committedBytes fixture
+    let required = Invocation.requiredScratchWords kernel bytes
+    let scratch = Array.create required fill
+    Invocation.runWithScratch kernel bytes scratch |> KernelStatus.value
+
+/// The status the manifest says this fixture must give under the harness's own scratch sizing:
+/// a short-scratch fixture runs with one word less than the kernel asks for, so it gives its
+/// `expected` column; a plain certificate runs with exactly what the kernel asks for.
+let expectedOf (fixture: Fixture) : uint32 = fixture.Entry.Expected
+
 /// Fixtures whose status differs from the manifest.
 let unexpected (kernel: IKernel) (fixtures: Fixture list) : Finding list =
     fixtures
     |> List.choose (fun fixture ->
         let actual = statusWith kernel scratchFills.Head fixture
 
-        if actual = fixture.Entry.Expected then
+        if actual = expectedOf fixture then
             None
         else
-            Some(fixture.Entry.Id, $"expected {hex fixture.Entry.Expected}, got {hex actual}"))
+            Some(fixture.Entry.Id, $"expected {hex (expectedOf fixture)}, got {hex actual}"))
 
 /// Fixtures whose status depends on what scratch held on entry.
 let fillDependent (kernel: IKernel) (fixtures: Fixture list) : Finding list =
