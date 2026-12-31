@@ -65,18 +65,13 @@ jobs:
           git pull --rebase origin main
           git push origin HEAD:main
 
-  deploy:
-    name: Deploy blueprint to GitHub Pages
+  package:
+    name: Package the Pages site
     if: github.ref == 'refs/heads/main' && github.actor != 'github-actions[bot]'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     env:
       SITE_DIR: ${{ github.workspace }}/.pages-site
     steps:
@@ -93,9 +88,23 @@ jobs:
           diff <(printf '%s\n' blueprint.html index.html) <(find "$SITE_DIR" -mindepth 1 -printf '%P\n' | LC_ALL=C sort)
           cmp docs/blueprint.html "$SITE_DIR/index.html"
           cmp docs/blueprint.html "$SITE_DIR/blueprint.html"
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: ${{ env.SITE_DIR }}
+
+  # A separate job, because deploying right after the upload can run before the artifact is listed.
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
