@@ -18,7 +18,7 @@ Value & Type Classification
 | Static Stack Capabilities | StackSlot(slot_id, size, align) | @1 (Linear) | Zero runtime registers (compiles to static negative offset from r10 or rbp) | Bound to a fixed slot inside the function's 4,096-byte frame; must be explicitly released via stack_free before ret |
 | Compute-Unit Token | CuToken(budget_remaining) | @1 (Linear) | Zero runtime registers (compile-time ghost resource) | Threaded linearly through every basic block, call, and syscall; guarantees deterministic static CU accounting for Stage 6 (LSBPF v1.0) and erases completely in LX64-ABI |
 | Constant References | RodataRef(sym_id, offset, len, align) | @ω (Immutable) | Materialized via lddw (sBPF) or lea [rip + sym] (x86-64) | Requires offset ≥ 8 in PORTABLE_DUAL mode to enforce sBPF v3's null-dereference guard |
-| Unboxed Linear Pairs | Pair(T_a, T_b) | @1 if either element is @1 | Two GPRs (returned directly in (rax, rdx) on x86-64 or register pair on sBPF) | Strictly non-nested; exists solely to return (scalar, Region) or (Region, Region) from memory loads and reg_split_at without touching memory |
+| Unboxed Linear Pairs | Pair(T_a, T_b) | @1 if either element is @1 | Two GPRs (returned directly in (rax, rdx) on x86-64 or (r0, r1) on sBPF) | Strictly non-nested; exists solely to return (scalar, Region) or (Region, Region) from memory loads and reg_split_at without touching memory |
 Explicit Non-Existence Rules
  * No First-Class Function Pointers: Function symbols are static compile-time IDs only, structurally eliminating indirect jumps and indirect calls (callx / call r64).
  * No Raw Untagged Pointers: Arbitrary integer-to-pointer casts are illegal in LLIR; every memory address originates from a Sealevel entrypoint input token, a verified stack_alloc, or a RodataRef.
@@ -73,7 +73,7 @@ Side-by-Side Lowering Contract
 | LLIR Construct | Leana.Codegen.SBPF (LSBPF v1.0 / LELF-ABI v1.0) | Leana.Codegen.X64 (LX64-ABI v1.0) |
 |---|---|---|
 | Function Params (1–5) | r1–r5 | rdi, rsi, rdx, rcx, r8 (plus r9 in NATIVE_X64_EXT) |
-| Return Value / Linear Pair | r0 (or r0 + caller-reserved stack slot for pairs) | rax (or (rax, rdx) two-register pair directly) |
+| Return Value / Linear Pair | r0 (or (r0, r1) two-register pair on internal calls; LSBPF v1.0 section 3) | rax (or (rax, rdx) two-register pair directly) |
 | Long-Lived Linear Tokens | Callee-saved r6–r9 | Callee-saved rbx, r12–r14 (plus r15) |
 | Lowering Scratch Regs | None needed (3-operand / regular encoding) | Dedicated r10, r11 (never allocated to LLIR SSA values) |
 | Static StackSlot Anchor | Read-only r10 ([r10 - offset], max 4,096 B) | Read-only rbp ([rbp - offset], max 4,096 B, no red zone, frozen 16-byte rsp) |
