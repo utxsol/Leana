@@ -1,4 +1,3 @@
-warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
 * Warning 274:
   - Implicitly opening namespace ‘leana.arena.’ shadows module ‘pulse’ in file
     ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’.

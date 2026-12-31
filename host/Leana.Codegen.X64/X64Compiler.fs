@@ -1,0 +1,52 @@
+namespace Leana.Codegen.X64
+
+open Leana.LLIR
+
+/// The facts one X64_LOWER_MAP record states about a function (docs/LX64-ABI.md section 6).
+type X64FunctionInfo =
+    { Name: string
+      Visibility: Visibility
+      TextOffset: int
+      TextLength: int
+      FrameBytes: uint32
+      /// Whether the function contains `trap_abort`, the only source of `ud2`.
+      CanTrap: bool
+      CallsExtern: bool }
+
+/// A relocatable object. Nothing about it is verified: it is outside the proof boundary (TCB-08) and
+/// rests on differential testing against the sBPF build.
+type X64Program =
+    { Object: byte array
+      Functions: X64FunctionInfo list }
+
+module X64Compiler =
+
+    let private callsExtern (code: Asm list) : bool =
+        code
+        |> List.exists (fun item ->
+            match Isa.roleOf item with
+            | ExternCall -> true
+            | LabelMark _
+            | PlainInstruction -> false)
+
+    let private describe (placed: PlacedFunction) (lowered: LoweredFunction) : X64FunctionInfo =
+        { Name = placed.Function.Name
+          Visibility = placed.Function.Visibility
+          TextOffset = placed.Offset
+          TextLength = placed.Length
+          FrameBytes = placed.Function.Frame.FrameBytes
+          CanTrap = List.contains Trap lowered.Code
+          CallsExtern = callsExtern lowered.Code }
+
+    let compile (validated: ValidatedModule) : Result<X64Program, X64Error> =
+        let llir = validated.Module
+
+        llir.Functions
+        |> Results.map (fun func -> FunctionLowering.lower (validated.Facts func.Id) func)
+        |> Result.map (fun lowered ->
+            let text = TextLayout.layOut lowered
+            let unwind = List.zip text.Functions (lowered |> List.map _.Saved) |> UnwindTable.build
+
+            // Constants keep their sBPF offsets, so both targets read the same layout.
+            { Object = ObjectFile.write llir (Rodata.image llir.Rodata) text unwind
+              Functions = List.map2 describe text.Functions lowered })

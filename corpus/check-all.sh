@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs every check of the wire codec, the corpus, the firewall, the parity suite, the LRAT
-# certificate route and leana-verify, and fails on the first problem. Works from a clean checkout;
-# the only requirement is Nix.
+# certificate route, LLIR, both code generators and leana-verify, and fails on the first problem.
+# Works from a clean checkout; the only requirement is Nix.
 #
 # The kernel is the extracted artifact of Agent 1's verified F* modules: the corpus is compared
 # against its verdict on all three execution paths (in-process F# extraction, C11 behind the
@@ -15,11 +15,12 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
 
 if [[ -z ${IN_NIX_SHELL:-} ]]; then
-  exec nix develop "$root" -c bash "${BASH_SOURCE[0]}"
+  exec nix develop --no-warn-dirty "$root" -c bash "${BASH_SOURCE[0]}"
 fi
 
 readonly GENERATOR=corpus/generator
-readonly TESTS=(host/Leana.Wire.Tests host/Leana.KernelBridge.Tests host/Leana.LratCertificate.Tests)
+readonly TESTS=(host/Leana.Wire.Tests host/Leana.KernelBridge.Tests host/Leana.LratCertificate.Tests
+  host/Leana.LLIR.Tests host/Leana.Codegen.SBPF.Tests host/Leana.Codegen.X64.Tests)
 readonly KERNEL_ARTIFACTS=(
   artifacts/kernel/c/kernel.c
   artifacts/kernel/c/kernel.h

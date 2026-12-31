@@ -1,0 +1,8 @@
+namespace Leana.Codegen.X64
+
+open Leana.LLIR
+
+type X64Error =
+    /// docs/LLIR.md section 5 lowers syscalls to a host shim that no document defines yet.
+    | SyscallWithoutHostShim of FunctionId * Syscall
+    | FrameBudgetExceeded of FunctionId * needed: uint32 * available: uint32

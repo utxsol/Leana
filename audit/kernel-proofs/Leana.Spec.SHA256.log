@@ -1,4 +1,3 @@
-warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
 Quake: query (Leana.Spec.SHA256.be32, 1) 	proved 6/6 goals
 Quake: query (Leana.Spec.SHA256.rotr, 1) 	proved 3/3 goals
 Quake: query (Leana.Spec.SHA256.round_constant, 1) 	proved 1/1 goals

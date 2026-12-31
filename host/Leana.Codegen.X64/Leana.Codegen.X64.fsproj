@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningLevel>5</WarningLevel>
+    <WarnOn>1182;3390</WarnOn>
+    <Nullable>enable</Nullable>
+    <Deterministic>true</Deterministic>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Errors.fs" />
+    <Compile Include="Isa.fs" />
+    <Compile Include="Encoder.fs" />
+    <Compile Include="Moves.fs" />
+    <Compile Include="Lowering.fs" />
+    <Compile Include="FunctionLowering.fs" />
+    <Compile Include="TextLayout.fs" />
+    <Compile Include="UnwindTable.fs" />
+    <Compile Include="ObjectFile.fs" />
+    <Compile Include="X64Compiler.fs" />
+    <Compile Include="CodeAudit.fs" />
+    <Compile Include="FileAudit.fs" />
+    <Compile Include="Toolchain.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Update="FSharp.Core" Version="10.1.405" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Leana.LLIR/Leana.LLIR.fsproj" />
+  </ItemGroup>
+
+</Project>
