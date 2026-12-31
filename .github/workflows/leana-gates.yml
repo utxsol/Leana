@@ -4,6 +4,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   # Agent 2's full three-path gate: the extracted kernel (restored by provenance, extracted on
@@ -26,7 +27,6 @@ jobs:
       - name: Full A2 gate (codec, corpus, firewall, parity, bridge, leana-verify)
         run: nix develop -c bash corpus/check-all.sh
       - name: Save the extracted kernel
-        if: success()
         uses: actions/cache/save@v4
         with:
           path: artifacts/kernel
