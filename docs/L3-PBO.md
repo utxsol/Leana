@@ -38,7 +38,7 @@ Convergence Window 2B (Full End-to-End Pipeline Closure)
  * Reference Solana Program: Author and compile a real multi-account Solana vault/escrow program exercising PDA verification, CPI (sol_invoke_signed_c), writable/read-only account separation, duplicate-account rejection, and static lamport conservation.
 Hard Go/No-Go Gate G2 ("Full Calculus & Sealevel Certified")
 Phase 3 cannot start until all four binary checks pass in CI:
- * Complete 6-Stage Zero-Admit Gate: F* verifies all 6 .kcert stages (0x0000–0x0508) with zero admits and deterministic .hints replay across clean rebuilds.
+ * Complete 6-Stage Zero-Admit Gate: F* verifies all 6 .kcert stages (0x0000–0x0508) with zero admits and every proof passing --quake 3 from an empty cache across clean rebuilds.
  * 100% Error-Registry Parity Gate: Every status code from 0x0101 through 0x0508 has a dedicated positive and negative corpus trigger where Custard F# == Custard C11 identically, including multi-fault payloads testing strict fail-fast stage precedence.
  * End-to-End Solana Certification Gate: The multi-account Solana vault/escrow program compiles via leanac, executes successfully on Agave/LiteSVM with zero runtime violations, and passes external zero-CLR leana-verify <vault.kcert> <vault.so> with exit code 0.
  * IDE Stability Gate: leana-lsp sustains at least 1,000 automated rapid edit/re-elaboration cycles with active JIT tactics showing zero AssemblyLoadContext retention leaks and bounded memory growth.

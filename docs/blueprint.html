@@ -1889,11 +1889,11 @@ button.lumi-sort-btn:focus-visible, .lumi-sort-btn:focus-visible {
       <g id="pills-layer">
         <g class="edge-pill-group" data-from="zero_admit_gate" data-to="custard_fs" data-flows="full dual">
           <rect class="edge-pill-rect" x="278" y="212" width="124" height="18" rx="9"/>
-          <text class="edge-pill-text" x="340" y="224">--custard_backend FSharp</text>
+          <text class="edge-pill-text" x="340" y="224">--codegen FSharp</text>
         </g>
         <g class="edge-pill-group" data-from="zero_admit_gate" data-to="custard_c11" data-flows="full tcb dual">
           <rect class="edge-pill-rect" x="498" y="212" width="108" height="18" rx="9"/>
-          <text class="edge-pill-text" x="552" y="224">--custard_backend C</text>
+          <text class="edge-pill-text" x="552" y="224">--codegen C</text>
         </g>
         <g class="edge-pill-group" data-from="frontend_elab" data-to="kcert_wire" data-flows="full sandbox dual">
           <rect class="edge-pill-rect" x="192" y="328" width="104" height="18" rx="9"/>
@@ -2080,9 +2080,9 @@ button.lumi-sort-btn:focus-visible, .lumi-sort-btn:focus-visible {
       label: 'Pinned Toolchain (Nix / Container)',
       tier: 'Tier 0: Step 0 Foundation',
       trustZone: 'Build Foundation',
-      inputs: 'Pinned F* (Custard+Pulse), Z3, .NET 10 SDK, Clang sbpfv3, sbpf-linker, CaDiCaL',
+      inputs: 'Pinned F* (Custard+Pulse), Z3, .NET 10 SDK, Clang sbpfv3, CaDiCaL',
       outputs: 'Deterministic build and proof-replay environment',
-      invariants: 'Zero floating tool versions; reproducible Z3 .hints replay',
+      invariants: 'Zero floating tool versions; proofs stable under --quake 3 from an empty cache',
       gate: 'Toolchain hash lock check'
     },
     fstar_spec: {

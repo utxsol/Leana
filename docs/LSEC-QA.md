@@ -70,7 +70,7 @@ To verify that Custard F# and Custard C11 enforce the exact same Stage 1 → Sta
  * Broken LRAT RUP (0x0405) + QTT dropped linear token (0x0306) → must return 0x0405 (Stage 4 precedes Stage 5).
  * Type mismatch (0x0303) + illegal sBPF opcode (0x0502) → must return 0x0303 (Stage 5 precedes Stage 6).
 2. Custard F# vs. C11 Dual-Extraction Parity & Fuzzing Suite
-This suite guarantees that the fast in-process .NET 10 kernel (--custard_backend FSharp) never drifts from the authoritative zero-CLR C11 binary (--custard_backend C).
+This suite guarantees that the fast in-process .NET 10 kernel (--codegen FSharp) never drifts from the authoritative zero-CLR C11 binary (--codegen C).
 Differential & Memory-Safety Assertions
  * Exact Verdict Identity: For every single golden, compound, and fuzzed .kcert payload, execute verifyInProcess (Custard F#), verifyNativeC11 (libleana_kernel.so via LibraryImport), and standalone leana-verify CLI. Assert identical 32-bit hex status codes across all three; any divergence triggers 0x0602 and immediately fails CI.
  * Defensive-Copy Concurrency Test (F# Firewall): Spawn an adversarial background thread in F# that mutates the caller's ArenaWords and SbpfWords arrays immediately after invoking KernelFirewall.verifyInProcess (attempting a TOCTOU race). Assert that because Leana.KernelBridge defensively clones before entering Pulse, verdicts remain 100% deterministic and uncorrupted.

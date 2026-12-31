@@ -30,8 +30,8 @@ Every component whose defect could cause leana-verify to falsely emit exit code 
 | ID | Build-Time Component | Exact Role | Isolation Boundary |
 |---|---|---|---|
 | ATCB-01 | F* Typechecker & Pulse Elaborator | Verifies Leana.Spec and Leana.Entry.Pulse under --admit_smt_queries false, --fuel 0 --ifuel 0 | Runs strictly at kernel build time; zero F* runtime ships in leana-verify |
-| ATCB-02 | Pinned Z3 SMT Solver | Discharges Pulse separation-logic and arithmetic verification conditions during make check | Never linked into leana-verify, leanac, or user proof verification; pinned exact binary with replayed .hints |
-| ATCB-03 | Custard C11 Extractor (--custard_backend C) | Translates verified Pulse ASTs into freestanding C11 source files | Output C11 is human-readable, diffable across releases, and validated by parity and sanitizer suites |
+| ATCB-02 | Pinned Z3 SMT Solver | Discharges Pulse separation-logic and arithmetic verification conditions during make check | Never linked into leana-verify, leanac, or user proof verification; pinned exact binary; proof stability checked with --quake 3 from an empty cache |
+| ATCB-03 | Custard C11 Extractor (--codegen C) | Translates verified Pulse ASTs into freestanding C11 source files | Output C11 is human-readable, diffable across releases, and validated by parity and sanitizer suites |
 3. Complete Enumeration of Untrusted Components (Explicitly Outside the Final TCB)
 A bug, logic flaw, or active compromise in any component below cannot forge a valid .kcert + .so pair accepted by standalone C11 leana-verify. At worst, a defect causes compilation failure, an incorrect IDE display, or a deterministic non-zero rejection code from leana-verify.
 | Untrusted Component | Role in Leana | Why It Cannot Compromise Final Soundness |
@@ -52,7 +52,7 @@ Every tagged v1.0.0 release publishes a self-contained, cryptographically signed
    * Clean-room rebuild attestation comparing output binary SHA-256 hashes across two independent build hosts.
  * Zero-Admit Kernel Source & Proof Transcript (audit/kernel-proofs/):
    * Complete kernel/*.fst files (Kestrel/Leana Types, Spec, Arena, LRAT, SBPF, Entry, CLI).
-   * Recorded deterministic Z3 .hints files and full make check verification log confirming --admit_smt_queries false, zero admit(), and bounded z3rlimit.
+   * Full make check verification log from an empty cache with --quake 3, confirming --admit_smt_queries false, zero admit(), and bounded z3rlimit.
  * Auditable C11 Source Drop & Metrics (audit/c11-tcb/):
    * Exact Custard-generated C11 sources (libleana_kernel.c/.h, leana_verify.c), non-comment SLOC count per file, zero-warning Clang build log (-Wall -Wextra -Werror), and clean ASan/UBSan execution transcripts.
  * Axiom, Syscall & Cost-Schedule Ledger (audit/axiom-ledger.md):
@@ -69,7 +69,7 @@ A. Toolchain & Clean-Room Reproducibility
  * [ ] Clean-room build from scratch on a fresh pinned Ubuntu/Nix host produces bit-for-bit identical SHA-256 digests for leana-verify, libleana_kernel.so, leanac, and leana-lsp.
  * [ ] All F# host .fsproj builds pass with warnings treated as errors and zero suppressed security analyzers.
 B. Kernel Proof Hygiene & TCB Minimization
- * [ ] make check passes cleanly across all kernel/*.fst modules with --admit_smt_queries false, --fuel 0 --ifuel 0, bounded z3rlimit, and 100% deterministic Z3 .hints replay.
+ * [ ] make check passes cleanly across all kernel/*.fst modules with --admit_smt_queries false, --fuel 0 --ifuel 0, bounded z3rlimit, and every proof passing --quake 3 from an empty cache.
  * [ ] Static scan of kernel/ confirms zero admit(), zero magic(), zero undocumented assume val, and zero F* stdlib option/tuple types crossing extracted Custard boundaries.
  * [ ] Standalone leana-verify binary inspection (ldd / readelf -d) confirms zero dependency on .NET, Z3, CaDiCaL, cvc5, or C++ standard libraries—linking only minimal system libc.
  * [ ] Generated C11 TCB SLOC count is recorded in audit/c11-tcb/ and reviewed for zero unexpected helper bloat or hidden dynamic allocators.
