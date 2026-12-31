@@ -1,4 +1,4 @@
-.PHONY: test-wire test-sandbox check
+.PHONY: test-wire test-sandbox test-evidence assert-clean check
 
 # Full Agent 2 gate: codec, corpus, firewall, bridge, leana-verify (plain + sanitizers).
 test-wire:
@@ -9,4 +9,13 @@ test-wire:
 test-sandbox:
 	nix develop -c bash host/Leana.TacticSandbox.Tests/test-sandbox.sh
 
-check: test-wire test-sandbox
+# Tests of the evidence archive tool. Archiving a gate is a separate, explicit step: see audit/README.md.
+test-evidence:
+	nix develop -c dotnet test tools/evidence/Leana.Evidence.Tests -c Release -p:RestoreLockedMode=true --nologo
+
+# Gates write only to ignored paths; CI runs this after each of them.
+assert-clean:
+	@git status --porcelain
+	@test -z "$$(git status --porcelain)"
+
+check: test-wire test-sandbox test-evidence

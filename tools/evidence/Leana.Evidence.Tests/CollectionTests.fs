@@ -1,0 +1,145 @@
+module Leana.Evidence.Tests.CollectionTests
+
+open System.IO
+open Leana.Evidence
+open Xunit
+
+[<Fact>]
+let ``the bundle holds logs at their audit paths, run records, specs and the manifest`` () =
+    task {
+        let! repository, collected = Sample.createCollected ()
+        use _ = repository
+        use stream = File.OpenRead(Sample.bundlePath collected)
+        let! inspected = Bundle.inspect Bundle.standardLimits stream Sample.none
+
+        let expected =
+            [ "audit/proofs/result.log"
+              "audit/qa-evidence/fuzz/result.log"
+              "audit/repro-manifest.json"
+              "audit/runs/fuzz/outputs/note.txt"
+              "audit/runs/fuzz/run.json"
+              "audit/runs/fuzz/stderr.log"
+              "audit/runs/fuzz/stdout.log"
+              "audit/runs/proofs/outputs/note.txt"
+              "audit/runs/proofs/run.json"
+              "audit/runs/proofs/stderr.log"
+              "audit/runs/proofs/stdout.log"
+              "audit/runs/review/attestation.json"
+              "audit/runs/review/report.md"
+              "audit/specs/spec.md" ]
+
+        Assert.Equal(Ok expected, inspected |> Result.map (List.map _.Path))
+        let manifest = collected.Record.Manifest
+        Assert.Equal("gate", manifest.Gate)
+        Assert.Equal(repository.Commit, manifest.Commit)
+        Assert.Equal("frozen", manifest.Specs.Tag)
+        Assert.Equal(repository.Commit, manifest.Specs.TagCommit)
+        Assert.Equal<string list>([ "docs/spec.md" ], manifest.Specs.Files |> List.map _.Path)
+        Assert.Equal<string list>([ "pins/lock" ], manifest.Pins |> List.map _.Path)
+        Assert.Equal<string list>([ "git" ], manifest.Toolchain |> List.map _.Name)
+    }
+
+[<Fact>]
+let ``collecting the same evidence twice gives identical bytes`` () =
+    task {
+        let! repository, first = Sample.createCollected ()
+        use _ = repository
+        let! second = Sample.collectAs repository "gate" "again" |> Expect.ok
+        Assert.Equal(first.Record.Reference, second.Record.Reference)
+
+        for file in [ first.Record.Reference.Bundle.Path; Verification.ManifestFile; Verification.ReferenceFile ] do
+            let read (collected: Collection.Collected) = File.ReadAllBytes(Path.Combine(collected.Directory, file))
+            Assert.Equal<byte[]>(read first, read second)
+    }
+
+[<Fact>]
+let ``collection lists every missing class at once`` () =
+    task {
+        use! repository = Sample.create ()
+        let! error = Sample.collectAs repository "gate" "collected" |> Expect.error
+
+        Assert.Equal(
+            MissingEvidence [ "proofs: no recorded run"; "fuzz: no recorded run"; "review: no attestation" ],
+            error
+        )
+    }
+
+[<Fact>]
+let ``collection refuses a dirty tree, another commit and an existing destination`` () =
+    task {
+        let! repository, _ = Sample.createCollected ()
+        use _ = repository
+        let! existing = Sample.collectAs repository "gate" "collected" |> Expect.error
+        Assert.True existing.IsAlreadyExists
+        Sample.writeFile repository.Root "untracked.txt" "x"
+        let! dirty = Sample.collectAs repository "gate" "other" |> Expect.error
+        Assert.True dirty.IsDirtyTree
+        let! moved = Sample.commitAll repository "Move on"
+        let! mismatch = Sample.collectAs repository "gate" "other" |> Expect.error
+        Assert.Equal(HeadMismatch(repository.Commit, moved.Commit), mismatch)
+        do! Sample.collectAs moved "gate" "other" |> Expect.finding "proofs: no recorded run"
+    }
+
+[<Fact>]
+let ``evidence recorded at another commit does not count`` () =
+    task {
+        use! repository = Sample.create ()
+        do! Sample.recordAll repository
+        Sample.writeFile repository.Root "new.txt" "x"
+        let! moved = Sample.commitAll repository "Move on"
+        let directory commit = Path.Combine(repository.Workspace.Evidence, "runs", commit)
+        Directory.Move(directory repository.Commit, directory moved.Commit)
+        do! Sample.collectAs moved "gate" "collected" |> Expect.finding $"recorded at commit {repository.Commit}"
+    }
+
+[<Fact>]
+let ``a failed command is recorded and blocks collection`` () =
+    task {
+        use! original = Sample.create ()
+        Sample.writeFile original.Root "exit-code" "3"
+        let! repository = Sample.commitAll original "Fail"
+        let! record = Sample.run repository "proofs" |> Expect.ok
+        Assert.Equal(3, record.ExitCode)
+        do! Sample.collectAs repository "rehearsal" "collected" |> Expect.finding "proofs: the command exited with 3"
+    }
+
+[<Fact>]
+let ``changed, added, removed and emptied logs block collection`` () =
+    let alterations: (string * (string -> unit)) list =
+        [ "stdout.log", (fun file -> File.AppendAllText(file, "x"))
+          "outputs/proofs/result.log", (fun file -> File.WriteAllText(file, "forged"))
+          "outputs/proofs/result.log", File.Delete
+          "outputs/extra.log", (fun file -> File.WriteAllText(file, "extra")) ]
+
+    task {
+        for file, alter in alterations do
+            use! repository = Sample.create ()
+            let! _ = Sample.run repository "proofs" |> Expect.ok
+            alter (Sample.classFile repository "proofs" file)
+            do! Sample.collectAs repository "rehearsal" "collected" |> Expect.finding "changed after it was recorded"
+    }
+
+[<Fact>]
+let ``a required output that was never written blocks collection`` () =
+    task {
+        use! repository = Sample.create ()
+        let! _ = Sample.run repository "proofs" |> Expect.ok
+        let proofs = Sample.policy.CommandClasses.Head
+        let demanding = { proofs with RequiredOutputs = [ "proofs/result.log"; "proofs/other.log" ] }
+        let policy = { Sample.policy with CommandClasses = [ demanding ] }
+        let destination = Path.Combine(repository.Scratch, "collected")
+
+        do!
+            Collection.collect repository.Workspace policy "rehearsal" repository.Commit destination Sample.none
+            |> Expect.finding "missing or empty output 'proofs/other.log'"
+    }
+
+[<Fact>]
+let ``a spec that differs from its frozen tag blocks collection`` () =
+    task {
+        use! original = Sample.create ()
+        Sample.writeFile original.Root "docs/spec.md" "changed\n"
+        let! repository = Sample.commitAll original "Change the spec"
+        let! _ = Sample.run repository "proofs" |> Expect.ok
+        do! Sample.collectAs repository "rehearsal" "collected" |> Expect.finding "'docs/spec.md' differs from frozen"
+    }

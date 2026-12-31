@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "specTag": "v1.0.1-frozen",
+  "specs": [
+    "docs/.kcert.md",
+    "docs/L3-PBO.md",
+    "docs/LCTT.md",
+    "docs/LELF-ABI.md",
+    "docs/LLIR.md",
+    "docs/LSBPF.md",
+    "docs/LSEC-QA.md",
+    "docs/LTCB-AUDIT.md",
+    "docs/LX64-ABI.md"
+  ],
+  "pins": ["flake.nix", "flake.lock", "global.json", "nix/"],
+  "tools": [
+    { "name": "fstar", "executable": "fstar.exe", "versionArguments": ["--version"] },
+    { "name": "z3", "executable": "z3", "versionArguments": ["--version"] },
+    { "name": "dotnet", "executable": "dotnet", "versionArguments": ["--version"] },
+    { "name": "clang", "executable": "clang", "versionArguments": ["--version"] },
+    { "name": "lld", "executable": "ld.lld", "versionArguments": ["--version"] },
+    { "name": "cadical", "executable": "cadical", "versionArguments": ["--version"] },
+    { "name": "cvc5", "executable": "cvc5", "versionArguments": ["--version"] },
+    { "name": "cargo", "executable": "cargo", "versionArguments": ["--version"] },
+    { "name": "rustc", "executable": "rustc", "versionArguments": ["--version"] },
+    { "name": "agave", "executable": "agave-ledger-tool", "versionArguments": ["--version"] },
+    { "name": "sbpf-clang", "executable": "sbpf-clang", "versionArguments": ["--version"] }
+  ],
+  "commandClasses": [
+    {
+      "name": "kernel",
+      "command": ["make", "-C", "kernel", "clean", "check"],
+      "bundleRoot": "audit",
+      "requiredOutputs": [
+        "kernel-proofs/Leana.Types.log",
+        "kernel-proofs/Leana.Layout.log",
+        "kernel-proofs/Leana.Spec.SHA256.log",
+        "kernel-proofs/Leana.Spec.Wire.log",
+        "kernel-proofs/Leana.Memory.Pulse.log",
+        "kernel-proofs/Leana.SHA256.Pulse.log",
+        "kernel-proofs/Leana.FNV1a.log",
+        "kernel-proofs/Leana.Spec.Aux.log",
+        "kernel-proofs/Leana.Aux.Pulse.log",
+        "kernel-proofs/Leana.Spec.Arena.log",
+        "kernel-proofs/Leana.Arena.Pulse.log",
+        "kernel-proofs/Leana.Spec.LRAT.log",
+        "kernel-proofs/Leana.LRAT.Unfold.log",
+        "kernel-proofs/Leana.Spec.Stage4.log",
+        "kernel-proofs/Leana.LRAT.Semantics.log",
+        "kernel-proofs/Leana.LRAT.Soundness.log",
+        "kernel-proofs/Leana.LRAT.Scan.Pulse.log",
+        "kernel-proofs/Leana.LRAT.Table.Pulse.log",
+        "kernel-proofs/Leana.LRAT.Marks.Pulse.log",
+        "kernel-proofs/Leana.LRAT.Propagate.Pulse.log",
+        "kernel-proofs/Leana.LRAT.Derive.Pulse.log",
+        "kernel-proofs/Leana.LRAT.Steps.Pulse.log",
+        "kernel-proofs/Leana.LRAT.Pulse.log",
+        "kernel-proofs/Leana.Spec.log",
+        "kernel-proofs/Leana.Framing.Pulse.log",
+        "kernel-proofs/Leana.Entry.Pulse.log",
+        "kernel-proofs/Leana.Soundness.log",
+        "kernel-proofs/extract-c.log",
+        "kernel-proofs/extract-fs.log",
+        "kernel-proofs/selfcheck-c11.log",
+        "kernel-proofs/selfcheck-c11-asan.log",
+        "kernel-proofs/selfcheck-fsharp.log",
+        "c11-tcb/build-log.txt",
+        "c11-tcb/kernel.c",
+        "c11-tcb/kernel.h",
+        "c11-tcb/selfcheck-c11.log",
+        "c11-tcb/selfcheck-c11-asan.log",
+        "c11-tcb/sloc.txt"
+      ]
+    },
+    {
+      "name": "parity-and-sanitizers",
+      "command": ["bash", "corpus/check-all.sh"],
+      "bundleRoot": "audit",
+      "requiredOutputs": [
+        "qa-evidence/parity/parity-table.txt",
+        "qa-evidence/parity/leana-verify-transcript.txt",
+        "qa-evidence/tests/",
+        "c11-tcb/leana-verify-check.log"
+      ]
+    },
+    {
+      "name": "sandbox-red-team",
+      "command": ["bash", "host/Leana.TacticSandbox.Tests/test-sandbox.sh"],
+      "bundleRoot": "audit",
+      "requiredOutputs": [
+        "qa-evidence/sandbox/Leana.TacticContracts.Tests.log",
+        "qa-evidence/sandbox/Leana.TacticSandbox.Tests.log",
+        "qa-evidence/sandbox/Leana.Solvers.Tests.log"
+      ]
+    },
+    {
+      "name": "dual-target",
+      "command": ["bash", "host/Leana.DiffFuzz/gate.sh"],
+      "bundleRoot": "audit/qa-evidence",
+      "requiredOutputs": ["dual-target/"]
+    },
+    {
+      "name": "reproducibility",
+      "command": ["bash", "tools/evidence/reproduce.sh"],
+      "bundleRoot": "audit",
+      "requiredOutputs": ["reproducibility/digests.txt"]
+    }
+  ],
+  "attestedClasses": [{ "name": "independent-review" }],
+  "trackedFiles": [
+    { "source": "kernel/", "suffix": ".fst", "destination": "audit/kernel-proofs/" },
+    { "source": "native/leana-verify/src/", "suffix": "", "destination": "audit/c11-tcb/leana-verify/" },
+    { "source": "audit/axiom-ledger.md", "suffix": "", "destination": "audit/" },
+    { "source": "corpus/", "suffix": "", "destination": "audit/qa-evidence/corpus/" },
+    { "source": "docs/.kcert.md", "suffix": "", "destination": "audit/specs/" },
+    { "source": "docs/L", "suffix": "", "destination": "audit/specs/" }
+  ],
+  "gates": [
+    {
+      "name": "g1",
+      "approvable": true,
+      "classes": [
+        "kernel",
+        "parity-and-sanitizers",
+        "sandbox-red-team",
+        "dual-target",
+        "reproducibility",
+        "independent-review"
+      ]
+    },
+    {
+      "name": "rehearsal",
+      "approvable": false,
+      "classes": ["kernel", "parity-and-sanitizers", "sandbox-red-team", "reproducibility"]
+    }
+  ]
+}
