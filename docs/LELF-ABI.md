@@ -104,5 +104,6 @@ When the program executes exit with r0 == 0, Agave reads modified state back fro
 Binding Between Emitted .so and .kcert Section 4
 To ensure leana-verify certifies the exact deployable .so binary rather than a detached bytecode array:
  * Exact .text Byte Identity: The raw instruction stream stored in .kcert Section 4 (words 8..end) must be byte-for-byte identical to the .text segment (Phdr[1] or Phdr[0] in 1-segment mode) of the emitted .so.
+ * Exact .rodata Byte Identity: In 2-segment mode, the concatenated RODATA_DATA records in .kcert Section 2 must be byte-for-byte identical to the .rodata segment (Phdr[0]). In 1-segment mode, no RODATA_DATA record may be present.
  * Header & Metadata Consistency: e_entry in Elf64_Ehdr must equal 0x1_0000_0000 + (Section4.entrypoint_pc * 8); Phdr[0].p_filesz (when present) must equal Section4.rodata_byte_len; and Phdr[.text].p_filesz must equal Section4.insn_count * 8.
  * Final Certification Gate (leana-verify <file.kcert> <program.so>): The standalone C11 verifier validates .kcert Stages 1–6, parses the .so against every SIMD-0189 rule in Sections 2–3 above, confirms byte-exact .text and .rodata parity, and exits 0 only when both the mathematical proof and the deployable Solana ELF binary match identically.
