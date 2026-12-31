@@ -29,6 +29,13 @@ let required_scratch_words (node_count aux_pool_words lrat_word_count sbpf_word_
 let framed (s: bytes) (h: header) (n: nat) : prop =
   sized s /\ h == parse_header s /\ U32.v (needed_scratch h) <= n
 
+/// Stages 2 and 3 of `Spec.verify_payload`.
+let structure_status (s: bytes{sized s}) : GTot U32.t =
+  let h = parse_header s in
+  let aux_result = Leana.Spec.Aux.stage2 h.flags (Spec.aux_section s) in
+  if aux_result <> ok then aux_result
+  else Leana.Spec.Arena.stage3 h.flags h.root h.node_count (Spec.arena_section s) (Spec.aux_section s)
+
 fn check_framing (input: A.array U8.t) (input_len: SZ.t) (scratch: A.array U32.t) (scratch_len: SZ.t)
     (h: header) (#pm: perm) (#s: erased bytes) (#t0: erased words)
   preserves A.pts_to input #pm s
@@ -54,7 +61,25 @@ fn check_framing (input: A.array U8.t) (input_len: SZ.t) (scratch: A.array U32.t
   }
 }
 
-/// Stages 2 and 3, which share the table of record kinds.
+/// Stages 2 and 3, on scratch narrowed to the table of record kinds that they share.
+fn check_records (input: A.array U8.t) (scratch: A.array U32.t)
+    (h: header{not (exceeds_ceiling h)}) (#pm: perm) (#s: erased bytes) (#k0: erased words)
+  preserves A.pts_to input #pm s
+  requires region scratch kinds_base h.aux_words k0
+  requires pure (sized s /\ h == parse_header s)
+  returns r: U32.t
+  ensures exists* k. region scratch kinds_base h.aux_words k
+  ensures pure (sized s /\ r == structure_status s)
+{
+  let base = Framing.aux_base h;
+  let walked = Aux.walk_pool input base h.aux_words h.flags scratch;
+  if (walked <> ok) {
+    walked
+  } else {
+    Arena.check_arena input header_words h.node_count base h.aux_words h.flags h.root scratch
+  }
+}
+
 fn check_structure (input: A.array U8.t) (scratch: A.array U32.t)
     (h: header{not (exceeds_ceiling h)}) (#pm: perm) (#s: erased bytes) (#t0: erased words)
   preserves A.pts_to input #pm s
@@ -62,26 +87,17 @@ fn check_structure (input: A.array U8.t) (scratch: A.array U32.t)
   requires pure (framed s h (Seq.length t0))
   returns r: U32.t
   ensures exists* t. A.pts_to scratch t ** pure (Seq.length t == Seq.length t0)
-  ensures pure (sized s /\
-    r == (let aux_result = Leana.Spec.Aux.stage2 h.flags (Spec.aux_section s) in
-          if aux_result <> ok then aux_result
-          else Leana.Spec.Arena.stage3 h.flags h.root h.node_count (Spec.arena_section s) (Spec.aux_section s)))
+  ensures pure (sized s /\ r == structure_status s)
 {
-  let base = Framing.aux_base h;
   A.pts_to_len scratch;
   open_prefix scratch h.aux_words;
   with k0. assert (region scratch 0ul h.aux_words k0);
   rewrite (region scratch 0ul h.aux_words k0) as (region scratch kinds_base h.aux_words k0);
-  let walked = Aux.walk_pool input base h.aux_words h.flags scratch;
-  let mut result = walked;
-  if (walked = ok) {
-    let checked = Arena.check_arena input header_words h.node_count base h.aux_words h.flags h.root scratch;
-    result := checked;
-  };
+  let r = check_records input scratch h;
   with k. assert (region scratch kinds_base h.aux_words k);
   rewrite (region scratch kinds_base h.aux_words k) as (region scratch 0ul h.aux_words k);
   close_prefix scratch h.aux_words;
-  !result
+  r
 }
 
 /// The obligations of Stage 4. An empty section needs no scratch and has no obligations.
