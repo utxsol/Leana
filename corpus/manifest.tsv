@@ -58,7 +58,7 @@ valid-sha256-payload-64	kcert	0x0000	-	-	.kcert.md	Full SHA-256 digest computed 
 0108-zero-digest	kcert	0x0108	-	-	LSEC-QA.md	valid payload with zeroed payload_sha256 field
 0108-bit-flip-in-first-digest-byte	kcert	0x0108	-	-	.kcert.md	does not match payload_sha256
 0108-bit-flip-in-last-digest-byte	kcert	0x0108	-	-	.kcert.md	does not match payload_sha256
-0206-kind-0	kcert	0x0206	-	-	LSEC-QA.md	Unknown record_kind = 0x0000 or 0x0008
+0206-kind-0	kcert	0x0206	-	-	LSEC-QA.md	Unknown record_kind = 0x0000
 0206-kind-9	kcert	0x0206	-	-	ruling:R7	the unknown-kind fixture moves from 0x0008 to 0x0009
 0206-lockstep-witness-empty	kcert	0x0206	-	-	ruling:R7	flag off, or payload length 0, is 0x0206
 0206-lockstep-witness-without-flag	kcert	0x0206	-	-	ruling:R7	flag off, or payload length 0, is 0x0206
@@ -70,11 +70,11 @@ valid-sha256-payload-64	kcert	0x0000	-	-	.kcert.md	Full SHA-256 digest computed 
 0206-x64-map-three-words	kcert	0x0206	-	-	.kcert.md	A record whose payload_word_len differs from its listed length is ERR_AUX_MALFORMED_RECORD (0x0206).
 0206-loop-bound-three-words	kcert	0x0206	-	-	ruling:R2	Stages 1-4 check only the record's kind, flag gating and length
 0206-loop-bound-five-words	kcert	0x0206	-	-	ruling:R2	Stages 1-4 check only the record's kind, flag gating and length
-0206-descriptor-empty	kcert	0x0206	-	-	.kcert.md	2 + N words | inductive_id, arm_count (N), followed by N Arena term_ids
-0206-descriptor-without-arm-count	kcert	0x0206	-	-	.kcert.md	2 + N words | inductive_id, arm_count (N), followed by N Arena term_ids
-0206-descriptor-too-few-arms	kcert	0x0206	-	-	.kcert.md	2 + N words | inductive_id, arm_count (N), followed by N Arena term_ids
-0206-descriptor-too-many-arms	kcert	0x0206	-	-	.kcert.md	2 + N words | inductive_id, arm_count (N), followed by N Arena term_ids
-0206-descriptor-arm-count-wraps	kcert	0x0206	-	-	.kcert.md	2 + N words | inductive_id, arm_count (N), followed by N Arena term_ids
+0206-descriptor-empty	kcert	0x0206	-	-	.kcert.md	A record whose payload_word_len differs from its listed length is ERR_AUX_MALFORMED_RECORD (0x0206).
+0206-descriptor-without-arm-count	kcert	0x0206	-	-	.kcert.md	A record whose payload_word_len differs from its listed length is ERR_AUX_MALFORMED_RECORD (0x0206).
+0206-descriptor-too-few-arms	kcert	0x0206	-	-	.kcert.md	A record whose payload_word_len differs from its listed length is ERR_AUX_MALFORMED_RECORD (0x0206).
+0206-descriptor-too-many-arms	kcert	0x0206	-	-	.kcert.md	A record whose payload_word_len differs from its listed length is ERR_AUX_MALFORMED_RECORD (0x0206).
+0206-descriptor-arm-count-wraps	kcert	0x0206	-	-	.kcert.md	A record whose payload_word_len differs from its listed length is ERR_AUX_MALFORMED_RECORD (0x0206).
 0206-rodata-empty	kcert	0x0206	-	-	.kcert.md	RODATA_DATA | 1..65,535 words
 0206-x64-map-without-flag	kcert	0x0206	-	-	.kcert.md	(requires HAS_X64_METADATA)
 0206-loop-bound-without-flag	kcert	0x0206	-	-	.kcert.md	One record per backward jump in Section 4 (requires HAS_SBPF_V3)
@@ -169,8 +169,8 @@ valid-sha256-payload-64	kcert	0x0000	-	-	.kcert.md	Full SHA-256 digest computed 
 0403-delete-with-high-bits	kcert	0x0403	-	-	LSEC-QA.md	Step op_word set to 0, 3, or non-zero high 16 bits
 0403-max-var-0	kcert	0x0403	-	-	LSEC-QA.md	max_var_id = 0 or 262,145
 0403-max-var-262145	kcert	0x0403	-	-	LSEC-QA.md	max_var_id = 0 or 262,145
-0403-positive-literal-above-max-var	kcert	0x0403	-	-	LSEC-QA.md	literal 2 * var_id exceeding max_var_id
-0403-negative-literal-above-max-var	kcert	0x0403	-	-	.kcert.md	literal exceeds max_var_id
+0403-positive-literal-above-max-var	kcert	0x0403	-	-	ruling:R1	1 <= var_id <= max_var_id
+0403-negative-literal-above-max-var	kcert	0x0403	-	-	ruling:R1	1 <= var_id <= max_var_id
 0403-literal-word-0	kcert	0x0403	-	-	ruling:R1	Literal words 0 and 1 are invalid
 0403-literal-word-1	kcert	0x0403	-	-	ruling:R1	Literal words 0 and 1 are invalid
 0403-initial-literal-above-max-var	kcert	0x0403	-	-	ruling:R1	Initial clauses are checked like Add Clause records
@@ -213,13 +213,13 @@ later-bitvec-type-width-0	kcert	0x0000	-	0x0305	LSEC-QA.md	BitVec width 0 or 65
 later-bitvec-type-width-65	kcert	0x0000	-	0x0305	LSEC-QA.md	BitVec width 0 or 65
 later-literal-width-0	kcert	0x0000	-	0x0305	.kcert.md	A literal whose width is outside 1..64 skips the 0x0208 check and is rejected in Stage 5 (0x0305)
 later-literal-width-65	kcert	0x0000	-	0x0305	.kcert.md	A literal whose width is outside 1..64 skips the 0x0208 check and is rejected in Stage 5 (0x0305)
-order-0101-over-0102	kcert	0x0101	0x0102	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106), exact size (0x0105), flag/section conflict (0x0107), SHA-256 (0x0108)
-order-0102-over-0103	kcert	0x0102	0x0103	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106), exact size (0x0105), flag/section conflict (0x0107), SHA-256 (0x0108)
-order-0103-over-0104	kcert	0x0103	0x0104	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106), exact size (0x0105), flag/section conflict (0x0107), SHA-256 (0x0108)
-order-0104-over-0106	kcert	0x0104	0x0106	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106), exact size (0x0105), flag/section conflict (0x0107), SHA-256 (0x0108)
-order-0106-over-0105	kcert	0x0106	0x0105	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106), exact size (0x0105), flag/section conflict (0x0107), SHA-256 (0x0108)
-order-0105-over-0107	kcert	0x0105	0x0107	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106), exact size (0x0105), flag/section conflict (0x0107), SHA-256 (0x0108)
-order-0107-over-0108	kcert	0x0107	0x0108	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106), exact size (0x0105), flag/section conflict (0x0107), SHA-256 (0x0108)
+order-0101-over-0102	kcert	0x0101	0x0102	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106)
+order-0102-over-0103	kcert	0x0102	0x0103	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106)
+order-0103-over-0104	kcert	0x0103	0x0104	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106)
+order-0104-over-0106	kcert	0x0104	0x0106	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106)
+order-0106-over-0105	kcert	0x0106	0x0105	-	.kcert.md	Ceilings run before exact size
+order-0105-over-0107	kcert	0x0105	0x0107	-	.kcert.md	exact size (0x0105), flag/section conflict (0x0107), SHA-256 (0x0108)
+order-0107-over-0108	kcert	0x0107	0x0108	-	.kcert.md	exact size (0x0105), flag/section conflict (0x0107), SHA-256 (0x0108)
 order-0108-over-0204	kcert	0x0108	0x0204	-	LSEC-QA.md	Bad SHA-256 (0x0108) + cyclic Arena (0x0204) → must return 0x0108.
 order-0108-over-0206	kcert	0x0108	0x0206	-	.kcert.md	Stage 2 — Aux Pool Walk (0x0206): Linear scan validating every Section 2 record before the Arena indexes into it.
 order-0206-over-0201	kcert	0x0206	0x0201	-	.kcert.md	Stage 2 — Aux Pool Walk (0x0206): Linear scan validating every Section 2 record before the Arena indexes into it.

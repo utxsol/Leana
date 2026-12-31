@@ -75,7 +75,8 @@ module AuxPoolFixtures =
         let literal = Baselines.Term.literal
 
         [ "0207-literal-mid-record", onTerms literal 1 (Baselines.TermAux.literal + 1u)
-          "0207-literal-at-region", onTerms literal 1 Baselines.TermAux.region
+          "0207-literal-at-region",
+          SingleFault(Baselines.programWithLiteral, Edit.nodeWord 2 1 (fun _ -> uint32 Baselines.ProgramAux.region))
           "0207-literal-at-descriptor", onTerms literal 1 Baselines.TermAux.descriptor
           "0207-literal-at-pool-end", onTerms literal 1 (auxLength Baselines.terms)
           "0207-literal-ffffffff", onTerms literal 1 0xFFFFFFFFu

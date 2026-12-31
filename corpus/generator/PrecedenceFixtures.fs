@@ -43,7 +43,7 @@ module PrecedenceFixtures =
         let index = node * Layout.NodeWords + 3
         AfterHashing(fun arena -> Array.updateAt index (arena[index] ^^^ 1u) arena)
 
-    let private badLiteralOffset: Edit = Edit.nodeWord Term.literal 1 (fun _ -> TermAux.region)
+    let private badLiteralOffset: Edit = Edit.nodeWord Term.literal 1 (fun _ -> TermAux.descriptor)
 
     let private wideLiteral: Edit = Edit.auxWord (int TermAux.literal + 1) 0x100u
 

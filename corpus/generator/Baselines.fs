@@ -51,7 +51,6 @@ module Baselines =
     module TermAux =
         let literal = 0u
         let descriptor = 3u
-        let region = 7u
 
     /// One node of every tag that needs no feature flag.
     let termsCertificate: Certificate =
@@ -73,11 +72,7 @@ module Baselines =
             RootTheorem = TermId(uint32 Term.app)
             AuxPool =
                 [| Bv64Literal 0xFFUL
-                   InductiveDescriptor(0u, [| literal |])
-                   Region
-                       { BaseVaddr = 0x4_0000_0000UL
-                         ByteLength = 8u
-                         Permissions = 1u } |] }
+                   InductiveDescriptor(0u, [| literal |]) |] }
 
     let terms: Draft = Draft.ofCertificate termsCertificate
 
@@ -162,6 +157,15 @@ module Baselines =
             Sbpf = ValueSome { sbpfBlock with RodataByteLength = 16u } }
 
     let program: Draft = Draft.ofCertificate programCertificate
+
+    /// `program` with a literal node after its two nodes, and that literal's record at the end of the pool.
+    let programWithLiteral: Draft =
+        let literalOffset = uint32 program.Sections.AuxPool.Length
+
+        Draft.ofCertificate
+            { programCertificate with
+                Nodes = Array.append programCertificate.Nodes [| node (BitVecLiteral(8us, AuxOffset literalOffset)) |]
+                AuxPool = Array.append programCertificate.AuxPool [| Bv64Literal 1UL |] }
 
     let x64Certificate: Certificate =
         { minimalCertificate with
