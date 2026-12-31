@@ -37,6 +37,8 @@ mkdir -p "$LOGS" "$BASELINE/logs/kernel-proofs" "$NATIVE" "$CARGO_OUTPUT"
 chmod 600 "$ENVIRONMENT"
 : > "$ENGINE_RECORD"
 export CARGO_BUILD_JOBS=2
+# An idle MSBuild worker or compiler server would inherit a gate lock and keep holding it.
+export MSBUILDDISABLENODEREUSE=1 UseSharedCompilation=false
 : "${LITESVM_SRC:?The pinned toolchain must supply LITESVM_SRC.}"
 [[ -f $LITESVM_SRC/crates/litesvm/Cargo.toml ]]
 
@@ -49,7 +51,7 @@ run() {
     local name=$1
     shift
     printf '%s: ' "$name" | tee -a "$ENVIRONMENT"
-    if "$@" > "$LOGS/$name.log" 2>&1; then
+    if "$@" > "$LOGS/$name.log" 2>&1 9>&-; then
         printf 'exit 0\n' | tee -a "$ENVIRONMENT"
     else
         local status=$?
