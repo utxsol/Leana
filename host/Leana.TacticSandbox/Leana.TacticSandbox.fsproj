@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarnOn>1182;3390</WarnOn>
+    <Deterministic>true</Deterministic>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Limits.fs" />
+    <Compile Include="TacticIr.fs" />
+    <Compile Include="ProgramValidation.fs" />
+    <Compile Include="CilEmitter.fs" />
+    <Compile Include="GateTypes.fs" />
+    <Compile Include="Allowlist.fs" />
+    <Compile Include="PeFraming.fs" />
+    <Compile Include="SignatureScan.fs" />
+    <Compile Include="IlScan.fs" />
+    <Compile Include="MetadataScan.fs" />
+    <Compile Include="IlVerifyLayer.fs" />
+    <Compile Include="SandboxGate.fs" />
+    <Compile Include="TacticLoadContext.fs" />
+    <Compile Include="TacticMeter.fs" />
+    <Compile Include="TacticEngine.fs" />
+
+    <InternalsVisibleTo Include="Leana.TacticSandbox.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FSharp.Core" Version="[10.1.405]" />
+    <PackageReference Include="Microsoft.ILVerification" Version="[10.0.16]" />
+    <ProjectReference Include="../Leana.TacticContracts/Leana.TacticContracts.fsproj" />
+  </ItemGroup>
+
+</Project>
