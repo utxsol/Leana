@@ -24,9 +24,10 @@ GEN_FS  := $(ROOT)/artifacts/kernel/fsharp
 CACHE   := $(ROOT)/.fstar-cache
 SELFC   := selfcheck
 
-# Pin the flake by absolute path. Nix's git-tree discovery is local to the supplied
-# flake, so its dirty-tree warning cannot embed this worktree's running path in logs.
-FSTAR      := nix develop path:$(ROOT) -c fstar.exe
+# Nix reads the flake from git, so untracked files never reach the store. The dirty-tree
+# warning is off because it would embed this checkout's path in the proof logs.
+NIX_DEV    := nix develop --no-warn-dirty $(ROOT)
+FSTAR      := $(NIX_DEV) -c fstar.exe
 # Bottom-up order: a module only caches when every dependency is already cached.
 MODULES := \
   Leana.Types \
@@ -109,14 +110,14 @@ c-builds: extraction
 	  -I$(GEN_C) $(SELFC)/selfcheck.c $(GEN_C)/kernel.c -o $(GEN_C)/build/selfcheck-asan
 
 fs-builds: extraction
-	cd $(ROOT) && nix develop path:$(ROOT) -c dotnet build $(GEN_FS)/kernel.fsproj -v q -nologo
+	cd $(ROOT) && $(NIX_DEV) -c dotnet build $(GEN_FS)/kernel.fsproj -v q -nologo
 
 selftest: c-builds fs-builds
 	$(GEN_C)/build/selfcheck > $(LOG)/selfcheck-c11.log 2>&1 || \
 	  { cat $(LOG)/selfcheck-c11.log; echo "FAIL: C11 self-check"; exit 1; }
 	$(GEN_C)/build/selfcheck-asan > $(LOG)/selfcheck-c11-asan.log 2>&1 || \
 	  { cat $(LOG)/selfcheck-c11-asan.log; echo "FAIL: C11 ASan/UBSan self-check"; exit 1; }
-	cd $(ROOT) && nix develop path:$(ROOT) -c dotnet run --project kernel/$(SELFC)/SelfCheck.fsproj -v q > $(LOG)/selfcheck-fsharp.log 2>&1 || \
+	cd $(ROOT) && $(NIX_DEV) -c dotnet run --project kernel/$(SELFC)/SelfCheck.fsproj -v q > $(LOG)/selfcheck-fsharp.log 2>&1 || \
 	  { cat $(LOG)/selfcheck-fsharp.log; echo "FAIL: F# self-check"; exit 1; }
 	@tail -n 1 $(LOG)/selfcheck-c11.log $(LOG)/selfcheck-c11-asan.log | head -n 20
 	@echo "self-checks: C11, C11+ASan/UBSan and F# all passed"
