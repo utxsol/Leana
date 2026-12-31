@@ -23,6 +23,7 @@
     <Compile Include="ProvenanceTests.fs" />
     <Compile Include="RandomProgramTests.fs" />
     <Compile Include="RodataProgram.fs" />
+    <Compile Include="PairReturnTests.fs" />
     <Compile Include="SmokeTests.fs" />
     <Compile Include="ElfTests.fs" />
   </ItemGroup>

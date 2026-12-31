@@ -178,13 +178,9 @@ module internal Lowering =
         @ write home work
 
     let private lowerCall context (call: CallOperation) : Asm list =
-        let results =
-            call.Results
-            |> List.collect (fun value -> write (homeOf context value) R0)
-
         passArguments (call.Arguments |> List.map (sourceOf context))
         @ [ CallFunction call.Callee ]
-        @ results
+        @ receiveResults (List.map (homeOf context) call.Results)
 
     let private lowerSyscall (context: FunctionContext) (call: SyscallOperation) : Asm list =
         let parameters = Syscalls.contract call.Syscall |> ValueOption.defaultValue []

@@ -15,9 +15,13 @@ type SvmReply =
     /// Any other failure, such as an access violation. No correct program causes one.
     | SvmFaulted of cu: uint64 * reason: string
 
+/// The same run on both engines of the pinned solana-sbpf. The runner fails unless Agave itself
+/// counted one run by each.
+type SvmRun = { Interpreter: SvmReply; Jit: SvmReply }
+
 type SvmSession =
     | ProgramRejected of reason: string
-    | ProgramRan of SvmReply list
+    | ProgramRan of SvmRun list
 
 /// How one run ended natively.
 type NativeReply =
@@ -45,6 +49,15 @@ module Replies =
 
     [<Literal>]
     let Overran = "overran"
+
+    [<Literal>]
+    let private EnginesPerInput = 2
+
+    [<Literal>]
+    let private InterpreterEngine = "interpreter"
+
+    [<Literal>]
+    let private JitEngine = "jit"
 
     [<Literal>]
     let private ReturnedCode = "code"
@@ -99,7 +112,16 @@ module Replies =
         | Faulted, ValueSome cu -> ValueSome(SvmFaulted(cu, detail))
         | _ -> ValueNone
 
-    let private tryAll (parse: 'I -> string -> 'T voption) (expected: 'I list) (lines: string list) : 'T list voption =
+    /// One input's two lines, in this order.
+    let private trySvmRun (dataLength: int) (lines: string list) : SvmRun voption =
+        match lines |> List.map splitOnce with
+        | [ InterpreterEngine, interpreter; JitEngine, jit ] ->
+            match trySvmReply dataLength interpreter, trySvmReply dataLength jit with
+            | ValueSome interpreter, ValueSome jit -> ValueSome { Interpreter = interpreter; Jit = jit }
+            | _ -> ValueNone
+        | _ -> ValueNone
+
+    let private tryAll (parse: 'I -> 'L -> 'T voption) (expected: 'I list) (lines: 'L list) : 'T list voption =
         if expected.Length <> lines.Length then
             ValueNone
         else
@@ -114,7 +136,9 @@ module Replies =
     let trySvmSession (dataLengths: int list) (output: string) : SvmSession voption =
         match completeLines output with
         | ValueSome [ line ] when fst (splitOnce line) = Rejected -> ValueSome(ProgramRejected(snd (splitOnce line)))
-        | ValueSome(Loaded :: replies) -> tryAll trySvmReply dataLengths replies |> ValueOption.map ProgramRan
+        | ValueSome(Loaded :: replies) -> 
+            tryAll trySvmRun dataLengths (List.chunkBySize EnginesPerInput replies)
+            |> ValueOption.map ProgramRan
         | ValueSome _
         | ValueNone -> ValueNone
 

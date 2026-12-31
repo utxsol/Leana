@@ -97,20 +97,44 @@ let ``a missing tool and an ignored input are no exceptions`` () : Task =
 [<InlineData("loaded\nsuccess 5 0102\n")>]
 [<InlineData("returned 5 0102\n")>]
 let ``malformed LiteSVM output is refused`` (output: string) =
-    Assert.StrictEqual(ValueNone, Replies.trySvmSession [ 2 ] output)
+    let lines = output.Split '\n'
+    let both = [ for line in lines[1..] do if line <> "" then yield! [ "interpreter " + line; "jit " + line ] ]
+    let ending = if output.EndsWith '\n' then "\n" else ""
+    let paired = String.concat "\n" (lines[0] :: both) + ending
+    Assert.StrictEqual(ValueNone, Replies.trySvmSession [ 2 ] paired)
+
+/// Neither engine may be missing, doubled or out of order.
+[<Theory>]
+[<InlineData("interpreter aborted 7\n")>]
+[<InlineData("jit aborted 7\n")>]
+[<InlineData("jit aborted 7\ninterpreter aborted 7\n")>]
+[<InlineData("jit aborted 7\njit aborted 7\n")>]
+[<InlineData("interpreter aborted 7\ninterpreter aborted 7\n")>]
+[<InlineData("aborted 7\naborted 7\n")>]
+[<InlineData("interpreter aborted 7\njit aborted 7\njit aborted 7\n")>]
+let ``a session without one reply per engine is refused`` (replies: string) =
+    Assert.StrictEqual(ValueNone, Replies.trySvmSession [ 2 ] ("loaded\n" + replies))
 
 [<Fact>]
 let ``every LiteSVM reply is read`` () =
-    let output = "loaded\nreturned 5 0aFF\ncode 6 4294967296\naborted 7\nfaulted 8 some text\n"
+    let replies = [ "returned 5 0aFF"; "code 6 4294967296"; "aborted 7"; "faulted 8 some text" ]
+
+    let parsed =
+        [ SvmReturnedZero(5UL, [| 0x0Auy; 0xFFuy |])
+          SvmReturnedCode(6UL, 0x100000000UL)
+          SvmAborted 7UL
+          SvmFaulted(8UL, "some text") ]
+
+    // The JIT gives them in the opposite order, so a mix-up of the engines shows.
+    let output =
+        List.map2 (fun one other -> $"interpreter {one}\njit {other}\n") replies (List.rev replies)
+        |> String.concat ""
 
     let expected =
-        ProgramRan
-            [ SvmReturnedZero(5UL, [| 0x0Auy; 0xFFuy |])
-              SvmReturnedCode(6UL, 0x100000000UL)
-              SvmAborted 7UL
-              SvmFaulted(8UL, "some text") ]
+        List.map2 (fun one other -> { Interpreter = one; Jit = other }) parsed (List.rev parsed)
+        |> ProgramRan
 
-    Assert.StrictEqual(ValueSome expected, Replies.trySvmSession [ 2; 2; 2; 2 ] output)
+    Assert.StrictEqual(ValueSome expected, Replies.trySvmSession [ 2; 2; 2; 2 ] ("loaded\n" + output))
     Assert.StrictEqual(ValueSome(ProgramRejected "bad file"), Replies.trySvmSession [ 2 ] "rejected bad file\n")
 
 [<Theory>]
@@ -135,7 +159,8 @@ let private changedAt (offset: int) : byte array =
     changed[offset] <- changed[offset] ^^^ 0xFFuy
     changed
 
-let private divergences svm native = Comparison.compare 10UL input svm native
+let private divergences svm native =
+    Comparison.compare 10UL input { Interpreter = svm; Jit = svm } native
 let private returnedZero = SvmReturnedZero(10UL, account)
 
 let private is (expected: Divergence list) (actual: Divergence list) : unit = Assert.StrictEqual(expected, actual)
@@ -177,6 +202,16 @@ let ``different outcomes never agree`` () =
     differs (SvmFaulted(1UL, "access violation")) NativeTrapped
     differs (SvmFaulted(1UL, "access violation")) zero
 
+[<Fact>]
+let ``engines that disagree are reported, and each is compared`` () =
+    let native = NativeReturned(0UL, 0L, input)
+    let compare interpreter jit = Comparison.compare 10UL input { Interpreter = interpreter; Jit = jit } native
+    let cheaper = SvmReturnedZero(9UL, account)
+    compare returnedZero cheaper |> is [ EnginesDiffer(returnedZero, cheaper) ]
+    let wrong = SvmReturnedCode(10UL, 7UL)
+    compare wrong returnedZero |> is [ EnginesDiffer(wrong, returnedZero); OutcomeDiffers(wrong, native) ]
+    compare returnedZero wrong |> is [ EnginesDiffer(returnedZero, wrong); OutcomeDiffers(wrong, native) ]
+
 // ---- Whole runs that must fail ----
 
 let private adding (literal: uint64) : Module =
@@ -215,7 +250,7 @@ let ``a claim one unit too low is caught, and the true cost is exact`` () : Task
                     let! exact = runBuild built accounts
                     let run = Assert.Single(orFail exact)
                     Assert.Empty run.Divergences
-                    Assert.Equal(cost, Comparison.cuOf run.Svm)
+                    Assert.Equal(cost, Comparison.cuOf run.Svm.Interpreter)
                     let! low = runBuild (claiming (cost - 1UL)) accounts
                     let run = Assert.Single(orFail low)
                     run.Divergences |> is [ CuAboveClaim(cost, cost - 1UL) ]

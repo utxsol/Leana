@@ -141,7 +141,7 @@ let private emit (mixer: int) (id: int) (plan: Plan) : Function =
 [<Literal>]
 let private FunctionsPerProgram = 8
 
-let private usesSpillSlots (program: SbpfProgram) : bool =
+let usesSpillSlots (program: SbpfProgram) : bool =
     program.Text
     |> Array.chunkBySize Isa.SlotBytes
     |> Array.map (BitConverter.ToUInt64 >> Isa.decode)

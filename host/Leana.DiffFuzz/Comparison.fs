@@ -4,6 +4,7 @@ open System
 
 /// One way in which the two builds of a program, or a run and its claims, disagree.
 type Divergence =
+    | EnginesDiffer of interpreter: SvmReply * jit: SvmReply
     | OutcomeDiffers of svm: SvmReply * native: NativeReply
     /// The account data differs, first at this offset.
     | OutputDiffers of offset: int * svm: byte * native: byte
@@ -56,9 +57,17 @@ module Comparison =
         | SvmAborted _, NativeTrapped -> []
         | (SvmReturnedZero _ | SvmReturnedCode _ | SvmAborted _ | SvmFaulted _), _ -> [ OutcomeDiffers(svm, native) ]
 
-    /// Everything that differs between two runs over the input buffer `before`.
-    let compare (claimedCu: uint64) (before: byte array) (svm: SvmReply) (native: NativeReply) : Divergence list =
+    let private compareReply claimedCu before (native: NativeReply) (svm: SvmReply) : Divergence list =
         let actual = cuOf svm
 
         compareOutcomes before svm native
         @ (if actual <= claimedCu then [] else [ CuAboveClaim(actual, claimedCu) ])
+
+    /// Everything that differs between the runs over the input buffer `before`. The two engines must
+    /// agree in every detail, the compute units included.
+    let compare (claimedCu: uint64) (before: byte array) (svm: SvmRun) (native: NativeReply) : Divergence list =
+        if svm.Interpreter = svm.Jit then
+            compareReply claimedCu before native svm.Jit
+        else
+            EnginesDiffer(svm.Interpreter, svm.Jit)
+            :: List.collect (compareReply claimedCu before native) [ svm.Interpreter; svm.Jit ]
