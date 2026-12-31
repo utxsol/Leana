@@ -1,23 +1,5 @@
 namespace Leana.LLIR
 
-/// Hard ceilings both targets share.
-module Limits =
-    [<Literal>]
-    let MaxFrameBytes = 4096u
-
-    [<Literal>]
-    let FrameAlign = 16u
-
-    [<Literal>]
-    let MaxCu = 1_400_000UL
-
-    /// Frames on the stack at once, counting the entrypoint's own.
-    [<Literal>]
-    let MaxCallDepth = 64u
-
-    [<Literal>]
-    let MaxCumulativeStack = 262_144u
-
 /// Where things sit in a frame, measured downward from its top: first the spill area, then the
 /// slots from the most to the least aligned. Sizes are multiples of alignments, so nothing is padded.
 module FrameLayout =
@@ -44,9 +26,11 @@ module internal Resources =
         func.Blocks
         |> List.collect _.Instructions
         |> List.choose (fun instruction ->
-            match instruction with
-            | CallDirect call -> Some call.Callee
-            | _ -> None)
+            match Operations.effect instruction with
+            | DirectCall callee -> Some callee
+            | StaticSyscall _
+            | SlotReset _
+            | NoEffect -> None)
         |> List.distinct
 
     /// Functions ordered so that every callee comes before its callers.
@@ -78,12 +62,25 @@ module internal Resources =
 
         Results.require wellFormed (Violation.at (Location.inFunction func.Id) (InvalidSlot slot.Id))
 
+    /// Unique, well-formed slots that fit in a frame. Runs before any pass walks a slot's bytes.
+    let checkSlots (func: Function) : Result<unit, ValidationError> =
+        let fail violation = Violation.at (Location.inFunction func.Id) violation
+        let slots = func.Frame.Slots
+        let total = FrameLayout.frameBytes slots 0u
+        let reported = uint32 (min total (uint64 System.UInt32.MaxValue))
+
+        result {
+            do! slots |> Results.unique _.Id (DuplicateSlot >> fail)
+            do! Results.iter (checkSlot func) slots
+            do! Results.require (total <= uint64 Limits.MaxFrameBytes) (fail (FrameTooLarge reported))
+        }
+
+    /// The declared frame size, spill area included. Requires `checkSlots`.
     let checkFrame (func: Function) : Result<unit, ValidationError> =
         let fail violation = Violation.at (Location.inFunction func.Id) violation
         let frame = func.Frame
 
         result {
-            do! Results.iter (checkSlot func) frame.Slots
             do! Results.require (frame.SpillBytes % Limits.FrameAlign = 0u) (fail (InvalidAlignment frame.SpillBytes))
             do! Results.require (frame.FrameBytes <= Limits.MaxFrameBytes) (fail (FrameTooLarge frame.FrameBytes))
             let computed = FrameLayout.frameBytes frame.Slots frame.SpillBytes
@@ -94,9 +91,11 @@ module internal Resources =
     /// The dearest path through a function, using its callees' claims.
     let worstCaseCu (claims: Map<FunctionId, uint64>) (flow: ControlFlow) : uint64 =
         let calleeCost instruction =
-            match instruction with
-            | CallDirect call -> claims[call.Callee]
-            | _ -> 0UL
+            match Operations.effect instruction with
+            | DirectCall callee -> claims[callee]
+            | StaticSyscall _
+            | SlotReset _
+            | NoEffect -> 0UL
 
         let cost (block: Block) =
             block.Instructions
@@ -104,18 +103,11 @@ module internal Resources =
             |> List.fold WorstCase.add block.CuCharge
 
         let loops =
-            flow.Order
-            |> List.choose (fun block ->
-                match block.Terminator with
-                | BranchLoopBack loop ->
-                    Some
-                        { LoopSpan.Header = loop.Header.Target
-                          Latch = block.Id
-                          MaxTrips = uint64 loop.MaxTrips }
-                | Branch _
-                | BranchIf _
-                | Return _
-                | TrapAbort _ -> None)
+            ControlFlow.latches flow
+            |> List.map (fun (latch, loop) ->
+                { LoopSpan.Header = loop.Header.Target
+                  Latch = latch
+                  MaxTrips = uint64 loop.MaxTrips })
 
         WorstCase.cost
             { Order = flow.Order |> List.map _.Id
@@ -175,9 +167,11 @@ module internal Resources =
     /// Every syscall the function's own code can make on sBPF.
     let private ownSyscalls (func: Function) : Syscall list =
         let fromInstruction instruction =
-            match instruction with
-            | SyscallStatic call -> [ call.Syscall ]
-            | _ -> Operations.impliedSyscall instruction |> ValueOption.map fst |> ValueOption.toList
+            match Operations.effect instruction with
+            | StaticSyscall call -> [ call.Syscall ]
+            | DirectCall _
+            | SlotReset _
+            | NoEffect -> Operations.impliedSyscall instruction |> ValueOption.map fst |> ValueOption.toList
 
         let fromTerminator terminator =
             match terminator with

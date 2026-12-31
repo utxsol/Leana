@@ -62,18 +62,22 @@ module internal Ranges =
         | Eq, Value left, Literal exact when left = value -> exact
         | _ -> System.UInt64.MaxValue
 
-    /// An upper bound on an unsigned value where `block` runs.
-    let rec upperBound (ranges: Ranges) (block: BlockId) (operand: Operand) : uint64 =
+    let rec private boundWithin depth (ranges: Ranges) (block: BlockId) (operand: Operand) : uint64 =
         match operand with
         | Literal value -> value
         | Value value ->
             let fromGuards = guards ranges block |> List.map (guardedBound value)
             let fromCounter = ranges.Counters.TryFind value |> Option.toList
-            let fromDefinition = definitionBound ranges block value
+            let fromDefinition =
+                if depth < Limits.MaxRangeDepth then
+                    definitionBound (depth + 1) ranges block value
+                else
+                    System.UInt64.MaxValue
+
             List.min (fromDefinition :: fromCounter @ fromGuards)
 
-    and private definitionBound ranges block value : uint64 =
-        let bound = upperBound ranges block
+    and private definitionBound depth ranges block value : uint64 =
+        let bound = boundWithin depth ranges block
 
         match ranges.Definitions.TryFind value with
         | Some(Binary(_, width, operator, left, Literal literal)) ->
@@ -103,6 +107,9 @@ module internal Ranges =
         | UDivNz
         | URemNz -> largest
 
+    /// An upper bound on an unsigned value where `block` runs.
+    let upperBound (ranges: Ranges) (block: BlockId) (operand: Operand) : uint64 = boundWithin 0 ranges block operand
+
     let private guardExcludesZero (value: ValueId) (guard: Condition) : bool =
         match guard.Comparison, guard.Left, guard.Right with
         | Ne, Value left, Literal 0UL
@@ -122,12 +129,6 @@ module internal Ranges =
         WorstCase.add (upperBound ranges block offset) (uint64 width) <= uint64 length
 
     let build (flow: ControlFlow) (counters: Induction list) : Ranges =
-        let definitions =
-            flow.Order
-            |> List.collect _.Instructions
-            |> List.collect (fun instruction ->
-                Operations.definitions instruction |> List.map (fun value -> value, instruction))
-
-        { Definitions = Map.ofList definitions
+        { Definitions = ControlFlow.definitions flow
           Counters = counters |> List.map (fun c -> c.Counter, c.Largest) |> Map.ofList
           Flow = flow }

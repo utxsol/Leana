@@ -21,6 +21,7 @@ module Validator =
     let internal analyze (llir: Module) (func: Function) : Result<FunctionFacts, ValidationError> =
         result {
             let! flow = Structure.check func
+            do! Resources.checkSlots func
             let! counters = LoopBounds.check func.Id flow
             let! facts = Typing.check llir func flow counters
             do! StackInit.check func.Id facts
@@ -45,7 +46,7 @@ module Validator =
     /// Runs every rule in a fixed order and reports the first violation.
     let validate (llir: Module) : Result<ValidatedModule, ValidationError> =
         result {
-            do! Structure.checkFunctionNames llir
+            do! Structure.checkModule llir
             do! Profile.checkRodata llir
             do! Results.iter (Profile.checkFunction llir) llir.Functions
 

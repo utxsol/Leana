@@ -6,7 +6,8 @@ type LoopSpan<'Node> =
       MaxTrips: uint64 }
 
 /// A control-flow graph with a cost per node. `Order` is topological once the loops' backward
-/// edges are left out, and `Forward` lists only the other edges.
+/// edges are left out, and `Forward` lists only the other edges. Every header dominates its latch,
+/// and no two loops share a header.
 [<NoEquality; NoComparison>]
 type CostGraph<'Node when 'Node: comparison> =
     { Order: 'Node list
@@ -51,16 +52,30 @@ module WorstCase =
         |> List.fold visit (Map.ofList [ start, 0UL ], Map.empty)
         |> snd
 
-    /// The nodes that can reach the latch without leaving through the header.
-    let private loopBody graph (loop: LoopSpan<'Node>) : Set<'Node> =
-        let include' (body: Set<'Node>) node =
-            let reaches = node <> loop.Latch && List.exists body.Contains (graph.Forward node)
-            if reaches then body.Add node else body
+    /// Every predecessor of every node, the loops' backward edges included.
+    let private predecessorsOf graph : Map<'Node, 'Node list> =
+        let forward =
+            graph.Order
+            |> List.collect (fun node -> graph.Forward node |> List.map (fun next -> next, node))
 
-        graph.Order
-        |> List.skipWhile (fun node -> node <> loop.Header)
-        |> List.rev
-        |> List.fold include' (Set.ofList [ loop.Latch ])
+        forward @ (graph.Loops |> List.map (fun loop -> loop.Header, loop.Latch))
+        |> List.groupBy fst
+        |> List.map (fun (node, edges) -> node, List.map snd edges)
+        |> Map.ofList
+
+    /// The natural loop: the header, and every node that reaches the latch without passing it.
+    /// Inner loops' backward edges are followed, or a block that leads to the latch only by
+    /// going round an inner loop would be missed.
+    let private loopBody (predecessors: Map<'Node, 'Node list>) (loop: LoopSpan<'Node>) : Set<'Node> =
+        let rec walk (body: Set<'Node>) pending =
+            match pending with
+            | [] -> body
+            | node :: rest when body.Contains node -> walk body rest
+            | node :: rest ->
+                let before = predecessors.TryFind node |> Option.defaultValue []
+                walk (body.Add node) (before @ rest)
+
+        walk (Set.singleton loop.Header) [ loop.Latch ]
 
     /// What each loop adds to its header, inner loops first so that outer passes include them.
     let private loopSurcharges graph : Map<'Node, uint64> =
@@ -71,8 +86,10 @@ module WorstCase =
             let repeats = add (multiply (loop.MaxTrips - 1UL) pass) (graph.Cost loop.Header)
             surcharges.Add(loop.Header, add (extra loop.Header) repeats)
 
+        let predecessors = predecessorsOf graph
+
         graph.Loops
-        |> List.map (fun loop -> loop, loopBody graph loop)
+        |> List.map (fun loop -> loop, loopBody predecessors loop)
         |> List.sortBy (fun (_, body) -> body.Count)
         |> List.fold charge Map.empty
 

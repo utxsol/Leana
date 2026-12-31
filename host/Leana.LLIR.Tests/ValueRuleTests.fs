@@ -50,7 +50,7 @@ let ``the entry block takes the parameters and nothing jumps to it`` () =
     |> rejectsFunction EntryBlockHasPredecessor
 
 [<Fact>]
-let ``tokens and stack regions cannot appear in a signature`` () =
+let ``a compute-unit token cannot be returned`` () =
     rejectsFunction (NotASignatureType CuToken) { identity with Returns = Single CuToken }
 
 // ---- SSA dominance and types ----

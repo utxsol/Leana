@@ -32,6 +32,14 @@ module Results =
     let iter (check: 'T -> Result<unit, 'E>) (items: 'T list) : Result<unit, 'E> =
         fold (fun () item -> check item) () items
 
+    /// Fails on the first item whose key an earlier item already had.
+    let unique (key: 'T -> 'K) (error: 'K -> 'E) (items: 'T list) : Result<unit, 'E> =
+        let record (seen: Set<'K>) (item: 'T) =
+            let found = key item
+            if seen.Contains found then Error(error found) else Ok(seen.Add found)
+
+        items |> fold record Set.empty |> Result.map ignore
+
     let map (convert: 'T -> Result<'U, 'E>) (items: 'T list) : Result<'U list, 'E> =
         items
         |> fold (fun converted item -> convert item |> Result.map (fun value -> value :: converted)) []

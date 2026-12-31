@@ -18,6 +18,7 @@
     <Compile Include="LinearRuleTests.fs" />
     <Compile Include="ResourceRuleTests.fs" />
     <Compile Include="AnalysisTests.fs" />
+    <Compile Include="HardeningTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

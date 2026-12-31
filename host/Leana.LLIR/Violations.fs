@@ -3,6 +3,12 @@ namespace Leana.LLIR
 /// Every reason the validator can reject a module.
 type Violation =
     // Structure
+    | EmptyModule
+    | TooManyFunctions of int
+    | TooManyBlocks of int
+    | TooManyInstructions of int
+    | TooManyValues of int
+    | InvalidExternSymbol of string
     | DuplicateFunction of FunctionId
     | DuplicateFunctionName of string
     | InvalidFunctionName of string
@@ -48,11 +54,13 @@ type Violation =
     | StackFreeNeedsWholeSlot of SlotId
     | UninitializedStackRead of SlotId
     | InvalidSlot of SlotId
+    | DuplicateSlot of SlotId
     | FrameBytesMismatch of declared: uint32 * computed: uint64
     | FrameTooLarge of uint32
     // Loops
     | UnannotatedBackEdge of BlockId
     | LoopHeaderDoesNotDominate of BlockId
+    | LoopHeaderShared of BlockId
     | LoopTripsZero
     | LoopBoundNotJustified
     | LoopBoundUnderstated of claimed: uint32 * needed: uint64
@@ -80,6 +88,7 @@ type Violation =
     | RodataMisaligned
     | RodataOverlap
     | RodataEmpty
+    | RodataTooLarge of bytes: uint64
 
 [<Struct>]
 type Location =

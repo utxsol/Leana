@@ -15,6 +15,8 @@
     <Compile Include="Results.fs" />
     <Compile Include="LittleEndian.fs" />
     <Compile Include="Types.fs" />
+    <Compile Include="Limits.fs" />
+    <Compile Include="Rodata.fs" />
     <Compile Include="Syscalls.fs" />
     <Compile Include="Violations.fs" />
     <Compile Include="Operations.fs" />

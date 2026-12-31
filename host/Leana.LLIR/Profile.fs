@@ -58,21 +58,21 @@ module Profile =
             do! Results.require aligned RodataMisaligned
             do! Results.require (not symbol.Bytes.IsEmpty) RodataEmpty
             do! Results.require (symbol.Offset >= free) RodataOverlap
-            return symbol.Offset + uint32 symbol.Bytes.Length
+            let finish = uint64 symbol.Offset + uint64 symbol.Bytes.Length
+            do! Results.require (finish <= uint64 Limits.MaxRodataBytes) (RodataTooLarge finish)
+            return uint32 finish
         }
 
     /// Checks that constants avoid the null guard, are aligned, and do not overlap.
     let internal checkRodata (llir: Module) : Result<unit, ValidationError> =
-        let ids = llir.Rodata |> List.map _.Id
-        let repeated = ids |> List.countBy id |> List.tryFind (fun (_, count) -> count > 1)
+        result {
+            do! llir.Rodata |> Results.unique _.Id DuplicateRodata
 
-        let placed () =
-            llir.Rodata
-            |> List.sortBy _.Offset
-            |> Results.fold (checkSymbol llir.Profile) 0u
-            |> Result.map ignore
+            let! _ =
+                llir.Rodata
+                |> List.sortBy _.Offset
+                |> Results.fold (checkSymbol llir.Profile) 0u
 
-        match repeated with
-        | Some(id, _) -> Error(DuplicateRodata id)
-        | None -> placed ()
+            return ()
+        }
         |> Result.mapError (Violation.at Location.wholeModule)

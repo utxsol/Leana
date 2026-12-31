@@ -592,15 +592,31 @@ module internal Typing =
             return finished
         }
 
+    /// Parameters and returns are scalars or regions outside the frame, and the second half of a
+    /// pair is a region (docs/LLIR.md section 2).
     let private checkSignature (func: Function) : Result<unit, ValidationError> =
-        func.Parameters @ returnTypes func.Returns
-        |> Results.iter (fun valueType ->
+        let reject valueType =
+            Error(Violation.at (Location.inFunction func.Id) (NotASignatureType valueType))
+
+        let passable valueType =
             match valueType with
             | Scalar _
             | Region { Window = ValueNone } -> Ok()
             | Region { Window = ValueSome _ }
             | StackToken _
-            | CuToken -> Error(Violation.at (Location.inFunction func.Id) (NotASignatureType valueType)))
+            | CuToken -> reject valueType
+
+        let pairedRegion () =
+            match func.Returns with
+            | Pair(_, (Scalar _ as second))
+            | Pair(_, (StackToken _ as second))
+            | Pair(_, (CuToken as second)) -> reject second
+            | Pair(_, Region _)
+            | Single _ -> Ok()
+
+        func.Parameters @ returnTypes func.Returns
+        |> Results.iter passable
+        |> Result.bind pairedRegion
 
     let check (llir: Module) (func: Function) (flow: ControlFlow) (counters: Induction list) =
         let parameters = flow.Order |> List.collect (fun block -> block.Parameters |> List.map _.Id)

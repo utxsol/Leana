@@ -104,9 +104,11 @@ module internal StackInit =
         | ExternCCall _ -> []
 
     let private transfer facts (written: Written) (instruction: Instruction) : Written =
-        match instruction with
-        | StackAlloc(_, slot) -> written |> Set.filter (fun struct (owner, _) -> owner <> slot)
-        | _ -> writes facts instruction |> Seq.collect bytesOf |> Set.ofSeq |> Set.union written
+        match Operations.effect instruction with
+        | SlotReset slot -> written |> Set.filter (fun struct (owner, _) -> owner <> slot)
+        | DirectCall _
+        | StaticSyscall _
+        | NoEffect -> writes facts instruction |> Seq.collect bytesOf |> Set.ofSeq |> Set.union written
 
     /// Bytes written on every path into each block. Loops need repeating until nothing changes.
     let private solve (facts: FunctionFacts) : Map<BlockId, Written> =

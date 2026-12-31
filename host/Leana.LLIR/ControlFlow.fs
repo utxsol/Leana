@@ -97,5 +97,24 @@ module ControlFlow =
     let dominates (flow: ControlFlow) (dominator: BlockId) (block: BlockId) : bool =
         dominatorChain flow block |> List.contains dominator
 
+    /// Each `br_loop_back`, with the block it ends.
+    let latches (flow: ControlFlow) : (BlockId * LoopBack) list =
+        flow.Order
+        |> List.choose (fun block ->
+            match block.Terminator with
+            | BranchLoopBack loop -> Some(block.Id, loop)
+            | Branch _
+            | BranchIf _
+            | Return _
+            | TrapAbort _ -> None)
+
+    /// The instruction that defines each value that is not a block parameter.
+    let definitions (flow: ControlFlow) : Map<ValueId, Instruction> =
+        flow.Order
+        |> List.collect _.Instructions
+        |> List.collect (fun instruction ->
+            Operations.definitions instruction |> List.map (fun value -> value, instruction))
+        |> Map.ofList
+
     /// True for an edge that goes back to the same block or an earlier one.
     let isBackward (flow: ControlFlow) (source: BlockId) (target: BlockId) : bool = flow.Index[target] <= flow.Index[source]

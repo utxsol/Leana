@@ -50,9 +50,11 @@ module CuCharge =
         let cost (syscall, length) =
             Syscalls.worstCaseCost syscall length |> ValueOption.defaultValue 0UL
 
-        match instruction with
-        | SyscallStatic call -> cost (call.Syscall, sizedLength types call)
-        | _ -> Operations.impliedSyscall instruction |> ValueOption.map cost |> ValueOption.defaultValue 0UL
+        match Operations.effect instruction with
+        | StaticSyscall call -> cost (call.Syscall, sizedLength types call)
+        | DirectCall _
+        | SlotReset _
+        | NoEffect -> Operations.impliedSyscall instruction |> ValueOption.map cost |> ValueOption.defaultValue 0UL
 
     /// The metered cost of the syscalls a block makes, beyond the instructions that make them.
     let syscallCost (types: Map<ValueId, ValueType>) (block: Block) : uint64 =

@@ -52,6 +52,7 @@ module Planner =
     /// Functions come back ordered callees first.
     let plan (llir: Module) : Result<Module, ValidationError> =
         result {
+            do! Structure.checkModule llir
             let! ordered = Resources.bottomUp llir
 
             let! facts =
@@ -76,9 +77,3 @@ module Planner =
         { Slots = slots
           SpillBytes = 0u
           FrameBytes = 0u }
-
-    /// Passes a counted loop makes when the counter starts at `start`, steps by `step`, and repeats
-    /// while strictly below `limit`. `ValueNone` if the counter could wrap around. Producers use this
-    /// so a claimed `MaxTrips` and the checked trip count cannot drift apart.
-    let countedTrips (width: AluWidth) (start: uint64) (step: uint64) (limit: uint64) : uint64 voption =
-        LoopBounds.passes width start step limit

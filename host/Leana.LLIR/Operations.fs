@@ -1,5 +1,12 @@
 namespace Leana.LLIR
 
+/// What an instruction does beyond computing its results from its operands.
+type Effect =
+    | DirectCall of callee: FunctionId
+    | StaticSyscall of call: SyscallOperation
+    | SlotReset of slot: SlotId
+    | NoEffect
+
 /// Which values each construct defines and uses.
 module Operations =
 
@@ -80,7 +87,31 @@ module Operations =
         | BranchLoopBack loop -> conditionUses loop.Condition @ edgeUses
         | Return(values, cu) -> valuesOf values @ [ cu ]
 
-    /// The syscall a bulk memory operation or terminator lowers to on sBPF, if any.
+    let effect (instruction: Instruction) : Effect =
+        match instruction with
+        | CallDirect call -> DirectCall call.Callee
+        | SyscallStatic call -> StaticSyscall call
+        | StackAlloc(_, slot) -> SlotReset slot
+        | Binary _
+        | Unary _
+        | ByteSwap _
+        | ZeroExtend _
+        | Truncate _
+        | RegionLoad _
+        | RegionStore _
+        | RegionSplit _
+        | RegionJoin _
+        | RegionDowngrade _
+        | RegionFromRodata _
+        | RodataRelease _
+        | StackAsRegion _
+        | StackFree _
+        | MemCopyDisjoint _
+        | MemSet _
+        | MemCompare _
+        | ExternCCall _ -> NoEffect
+
+    /// The syscall a bulk memory operation lowers to on sBPF, if it is one.
     let impliedSyscall (instruction: Instruction) : (Syscall * uint32) voption =
         match instruction with
         | MemCopyDisjoint copy -> ValueSome(SolMemcpy, copy.Length)
