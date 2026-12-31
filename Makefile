@@ -9,9 +9,11 @@ test-wire:
 test-sandbox:
 	nix develop -c bash host/Leana.TacticSandbox.Tests/test-sandbox.sh
 
-# Tests of the evidence archive tool. Archiving a gate is a separate, explicit step: see audit/README.md.
+# Tests of the evidence archive tool and of what the kernel gate logs. Archiving a gate is a
+# separate, explicit step: see audit/README.md.
 test-evidence:
 	nix develop -c dotnet test tools/evidence/Leana.Evidence.Tests -c Release -p:RestoreLockedMode=true --nologo
+	bash tools/evidence/test-kernel-logs.sh
 
 # Gates write only to ignored paths; CI runs this after each of them.
 assert-clean:

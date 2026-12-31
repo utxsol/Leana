@@ -22,6 +22,9 @@ type BundleFault =
     | FailedResult of evidenceClass: string
     | ForeignCommit of evidenceClass: string * commit: string
 
+/// Where a scan rule matched. It never carries the matched text.
+type SensitiveFinding = { File: string; Line: int; Rule: string }
+
 type EvidenceError =
     | InvalidArgument of reason: string
     | InvalidDocument of name: string * reason: string
@@ -31,8 +34,10 @@ type EvidenceError =
     | CommandUnavailable of command: string * reason: string
     | MissingEvidence of findings: string list
     | RejectedBundle of source: string * BundleFault
+    | SensitiveData of findings: SensitiveFinding list
     | AlreadyExists of location: string
     | StoreUnavailable of store: string * reason: string
+    | WrongBundleState of store: string * reason: string
     | GateNotApprovable of gate: string
 
 module EvidenceError =
@@ -70,8 +75,12 @@ module EvidenceError =
         | CommandUnavailable(command, reason) -> $"'{command}' could not be started: {reason}"
         | MissingEvidence findings -> $"the evidence is incomplete:{bullets findings}"
         | RejectedBundle(source, fault) -> $"bundle from {source} rejected: {describeFault fault}"
+        | SensitiveData findings ->
+            let lines = findings |> List.map (fun item -> $"{item.File}:{item.Line}: {item.Rule}")
+            $"the evidence holds sensitive data:{bullets lines}"
         | AlreadyExists location -> $"refusing to overwrite {location}"
         | StoreUnavailable(store, reason) -> $"store '{store}' failed: {reason}"
+        | WrongBundleState(store, reason) -> $"store '{store}': {reason}"
         | GateNotApprovable gate -> $"gate '{gate}' is a rehearsal and can never be approved"
 
 type TaskResult<'T> = Task<Result<'T, EvidenceError>>
@@ -96,6 +105,17 @@ type TaskResultBuilder() =
         match step with
         | Ok value -> next value
         | Error error -> Task.FromResult(Error error)
+
+    member _.Using(resource: 'R, body: 'R -> TaskResult<'T>) : TaskResult<'T> when 'R :> System.IDisposable =
+        task {
+            use _ = resource
+            return! body resource
+        }
+
+    member this.For(items: 'T list, body: 'T -> TaskResult<unit>) : TaskResult<unit> =
+        match items with
+        | [] -> this.Zero()
+        | item :: rest -> this.Bind(body item, (fun () -> this.For(rest, body)))
 
     member this.Combine(first: TaskResult<unit>, second: unit -> TaskResult<'T>) : TaskResult<'T> =
         this.Bind(first, second)

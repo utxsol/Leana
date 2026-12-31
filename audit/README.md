@@ -7,10 +7,10 @@ This directory holds what is tracked in Git. Logs of routine runs are not writte
 | Class | Where | What |
 |---|---|---|
 | Tracked | `audit/` | The axiom ledger, the historical logs listed below, and for each accepted gate its manifest and archive reference in `audit/gates/` |
-| Archived at accepted gates | Two independent stores outside this repository | One bundle per gate and commit, with every log and the paths of `docs/LTCB-AUDIT.md` section 4 inside it |
+| Archived at accepted gates | The private repository `utxsol/leana-evidence` and `/srv/leana-evidence` on the VPS | One bundle per gate, commit and revision, with every log and the paths of `docs/LTCB-AUDIT.md` section 4 inside it |
 | Temporary | `${LEANA_EVIDENCE_DIR:-artifacts/evidence}/` | The logs of any routine run. Git ignores them, and the next run may replace them |
 
-This repository is public. Do not commit bundles, and publish them only to private stores.
+This repository is public. It tracks manifests, digests, validations and approvals, never bundles or bulky transcripts.
 
 ## Historical logs
 
@@ -27,48 +27,60 @@ evidence for any later commit:
 
 ## Archiving a gate
 
-The tool is `tools/evidence/Leana.Evidence`. `tools/evidence/policy.json` names, for each gate, the
-evidence classes it needs, the command behind each class and the outputs that command must leave.
-Run everything inside `nix develop`, in a clean checkout of the commit under test:
+The tool is `tools/evidence/Leana.Evidence`; run it without arguments for its options.
+`tools/evidence/policy.json` names, for each gate, the evidence classes it needs, the command behind
+each class and the outputs that command must leave. It also names the stores that must hold the
+evidence, and any allowance for the scan below. `tools/evidence/stores.json` says where they are.
+
+A bundle is identified by gate, full source commit and revision, for example `g1-<commit>-r1`. It is
+first a *candidate*, then *accepted*. Nothing ever replaces it: a correction is a higher revision
+whose manifest names the revision and digest it corrects, and why.
+
+Work inside `nix develop`, in a clean checkout of the commit under test that is **not below a home
+directory**, because tool output names the checkout path and the scan rejects home directories.
 
 ```sh
 evidence() { dotnet run --project tools/evidence/Leana.Evidence -c Release -- "$@"; }
 commit=$(git rev-parse HEAD)
+record=artifacts/evidence/collected/g1-r1
+stores=tools/evidence/stores.json
 
 # 1. Run every command class of the gate. Command, exit code, times, tools and log digests are recorded.
 evidence run --class kernel --commit "$commit"
 
-# 2. Import the independent review: a statement (see below) and the report it names.
+# 2. Import the independent code review: a statement (see below) and the report it names.
 evidence attest --class independent-review --statement statement.json --report review.md
 
-# 3. Bundle. This fails with a list of whatever is missing, failed or changed since it was recorded.
-evidence collect --gate g1 --commit "$commit" --out artifacts/evidence/collected/g1
+# 3. Bundle and scan. This fails and lists whatever is missing, failed, changed or sensitive.
+evidence collect --gate g1 --commit "$commit" --revision 1 --out "$record"
 
-# 4. Publish to each store. An existing bundle is never overwritten.
-evidence publish --record artifacts/evidence/collected/g1 --stores stores.json --store primary
-evidence publish --record artifacts/evidence/collected/g1 --stores stores.json --store backup
+# 4. Upload a candidate to each store (`github` is a draft release, `vps` a candidates/ directory).
+evidence upload --record "$record" --stores "$stores" --store github
 
-# 5. Fetch every copy back, verify it, and write audit/gates/g1/<commit>/ for review and commit.
-evidence approve --gate g1 --commit "$commit" --record artifacts/evidence/collected/g1 --stores stores.json
+# 5. An independent reviewer fetches and checks each copy; the result is recorded.
+evidence validate --record "$record" --stores "$stores" --store github --reviewer NAME
+
+# 6. Record the project owner's approval and where it was given.
+evidence record-approval --record "$record" --by NAME --reference TEXT
+
+# 7. Publish each candidate. From here on it is accepted and immutable.
+evidence publish --record "$record" --stores "$stores" --store github
+
+# 8. Check everything again and write audit/gates/g1/<commit>/r1/ for review and commit.
+evidence approve --record "$record" --stores "$stores"
 ```
 
-Step 5 fails, and writes nothing, if a class is missing or failed, or if any store cannot return an
-intact copy. It shows that the evidence is complete and recoverable. Accepting the gate remains the
-project owner's decision, and no gate may be tagged before this step has succeeded.
+Steps 4, 5 and 7 are repeated for each store. Publishing needs a passing validation of every required
+store and the approval. Step 8 fails, and writes nothing, unless every required store returns an
+intact copy that is accepted and immutable. No gate may be tagged before it has succeeded.
 
-`stores.json` follows `tools/evidence/stores.example.json`. Keep it outside the repository. The tool
-refuses two stores at the same location, but it cannot tell whether two directories share a disk:
-choose stores that do not fail together.
+A failed validation stays on record. Collect a new revision with
+`--revision 2 --corrects <earlier record> --reason TEXT`.
 
-To recover or re-check an accepted gate later:
+`audit` repeats every check of step 8 for a record in `audit/gates/`. `fetch` recovers the copy in one
+store, and `verify` checks a recovered bundle offline.
 
-```sh
-evidence audit --record audit/gates/g1/<commit> --stores stores.json
-evidence fetch --record audit/gates/g1/<commit> --stores stores.json --store backup --out g1.tar.gz
-evidence verify --record audit/gates/g1/<commit> --bundle g1.tar.gz
-```
-
-A review statement looks like this. `report` names the report file, its size and its SHA-256:
+A code review statement looks like this. `report` names the report file, its size and its SHA-256:
 
 ```json
 {
@@ -82,5 +94,29 @@ A review statement looks like this. `report` names the report file, its size and
 }
 ```
 
-The `rehearsal` gate exercises these steps without the classes that need other work. The tool never
-approves it.
+The `rehearsal` gate exercises these steps without the classes that need other work. The stores in
+`stores.json` refuse it, and the tool never approves it.
+
+## Scan for sensitive data
+
+Bundles, manifests and every record written to `audit/gates/` are scanned for credentials, secret
+assignments, private keys, email and IP addresses, home directories, and the name of the user and
+machine. A finding stops the operation and is reported by file, line and rule, never with its text.
+Remove the cause and run the gate again; logs are not redacted. An exception for a harmless text is a
+reviewed entry with a reason under `scanAllowances` in `policy.json`.
+
+The scan knows patterns, not meaning. It lowers the risk of a leak and does not rule one out. It
+knows the user and machine names only on the machine it runs on, so collect where the gate ran.
+
+## What immutability does not cover
+
+- An administrator of the GitHub account can still delete a release, or the whole repository.
+- Root on the VPS can clear the immutable attribute and then change or delete a file.
+- The names of reviewers and approvers are recorded, not authenticated.
+
+The tool cannot prevent these. `approve` and `audit` detect a missing or altered copy in either store,
+and the bundle can then be recovered from the other one. Run `audit` before relying on old evidence.
+
+Another store, such as an off-site one, needs an implementation of `IEvidenceStore` or an entry in
+`stores.json`, and its name under `requiredStores` in `policy.json`. Each gate keeps the requirements
+of its own commit.

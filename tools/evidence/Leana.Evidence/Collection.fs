@@ -1,8 +1,17 @@
 /// Turns the recorded evidence of one commit into a bundle, its manifest and an archive reference.
 module Leana.Evidence.Collection
 
+open System
 open System.IO
 open System.Threading
+
+/// What to bundle. A revision above 1 must say what it corrects.
+type Request =
+    { Gate: string
+      Commit: string
+      Revision: int
+      Corrects: Correction option
+      Destination: string }
 
 type private Records =
     { Runs: RunRecord list
@@ -147,7 +156,7 @@ let private trackedEntries
     : TaskResult<Bundle.Entry list> =
     taskResult {
         let! files = Git.trackedUnder root tracked.Source cancel
-        let selected = files |> List.filter _.EndsWith(tracked.Suffix, System.StringComparison.Ordinal)
+        let selected = files |> List.filter _.EndsWith(tracked.Suffix, StringComparison.Ordinal)
         do! Check.require (not selected.IsEmpty) (MissingEvidence [ $"no tracked file matches '{tracked.Source}'" ])
         let linked = selected |> List.filter (fun file -> Files.isLink (Path.Combine(root, file)))
         do! Check.require linked.IsEmpty (MissingEvidence(linked |> List.map (fun file -> $"'{file}' is a link")))
@@ -234,11 +243,24 @@ let private gatherEntries
         return entries
     }
 
+let private requireRevision (request: Request) : Result<unit, EvidenceError> =
+    let isValid =
+        match request.Corrects with
+        | None -> request.Revision = Schema.FirstRevision
+        | Some correction ->
+            correction.Revision >= Schema.FirstRevision
+            && request.Revision > correction.Revision
+            && not (String.IsNullOrWhiteSpace correction.Reason)
+
+    Check.require
+        isValid
+        (InvalidArgument "revision 1 corrects nothing; a higher one must name an earlier revision and a reason")
+
 let private buildManifest
     (workspace: Runs.Workspace)
     (policy: Policy)
     (gate: GatePolicy)
-    (commit: string)
+    (request: Request)
     (records: Records)
     (entries: Bundle.Entry list)
     (cancel: CancellationToken)
@@ -254,13 +276,15 @@ let private buildManifest
 
         let! files =
             entries
-            |> List.sortWith (fun left right -> System.String.CompareOrdinal(left.Path, right.Path))
+            |> List.sortWith (fun left right -> String.CompareOrdinal(left.Path, right.Path))
             |> TaskResult.traverse (Bundle.digestEntry cancel >> TaskResult.ofTask)
 
         return
             { SchemaVersion = Schema.Version
               Gate = gate.Name
-              Commit = commit
+              Commit = request.Commit
+              Revision = request.Revision
+              Corrects = request.Corrects
               BundleFormat = Schema.BundleFormat
               Policy = policyDigest
               Specs = specs
@@ -280,7 +304,7 @@ let private writeCollected
     : TaskResult<Verification.GateRecord> =
     taskResult {
         let manifestBytes = Json.serialize manifest
-        let name = $"leana-evidence-{manifest.Gate}-{manifest.Commit}.tar.gz"
+        let name = $"{Schema.identity manifest.Gate manifest.Commit manifest.Revision}.tar.gz"
         let bundlePath = Path.Combine(directory, name)
 
         let manifestEntry: Bundle.Entry =
@@ -301,6 +325,7 @@ let private writeCollected
             { SchemaVersion = Schema.Version
               Gate = manifest.Gate
               Commit = manifest.Commit
+              Revision = manifest.Revision
               ManifestSha256 = (Files.digestBytes Verification.ManifestFile manifestBytes).Sha256
               Bundle = bundle
               Copies = [] }
@@ -316,27 +341,51 @@ let private writeCollected
         return record
     }
 
-/// Bundles the evidence of a gate at the checked-out commit into a new directory, then verifies
-/// the result the same way an approval will.
+/// Checks a freshly written bundle the way an upload and an approval will.
+let private checkCollected
+    (identity: Scan.Identity)
+    (policy: Policy)
+    (directory: string)
+    (record: Verification.GateRecord)
+    (cancel: CancellationToken)
+    : TaskResult<unit> =
+    taskResult {
+        let bundlePath = Path.Combine(directory, record.Reference.Bundle.Path)
+        do! Verification.verify Bundle.standardLimits record "the new bundle" bundlePath cancel
+        do! Scan.bundle identity policy.ScanAllowances Bundle.standardLimits bundlePath cancel
+    }
+
+/// Bundles the evidence of a gate at the checked-out commit into a new directory. A bundle that
+/// fails verification or the scan for sensitive data is removed again; the recorded runs stay.
 let collect
     (workspace: Runs.Workspace)
     (policy: Policy)
-    (gateName: string)
-    (commit: string)
-    (destination: string)
+    (identity: Scan.Identity)
+    (request: Request)
     (cancel: CancellationToken)
     : TaskResult<Collected> =
     taskResult {
-        let! gate = Policy.gate gateName policy
+        let destination, commit = request.Destination, request.Commit
+        let! gate = Policy.gate request.Gate policy
+        do! requireRevision request
         do! Git.requireAt workspace.Root commit cancel
         do! Check.require (not (Directory.Exists destination)) (AlreadyExists destination)
         let! records = readRecords workspace policy gate commit cancel
         do! Check.require records.Findings.IsEmpty (MissingEvidence records.Findings)
         let! entries = gatherEntries workspace policy commit records cancel
-        let! manifest = buildManifest workspace policy gate commit records entries cancel
+        let! manifest = buildManifest workspace policy gate request records entries cancel
         Directory.CreateDirectory destination |> ignore
         let! record = writeCollected destination manifest entries cancel
-        let bundlePath = Path.Combine(destination, record.Reference.Bundle.Path)
-        do! Verification.verify Bundle.standardLimits record "the new bundle" bundlePath cancel
+
+        do!
+            task {
+                let! result = checkCollected identity policy destination record cancel
+
+                if Result.isError result then
+                    Directory.Delete(destination, true)
+
+                return result
+            }
+
         return { Directory = destination; Record = record }
     }

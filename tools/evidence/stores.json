@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "acceptsRehearsals": false,
+  "filesystem": [
+    {
+      "name": "vps",
+      "directory": "/srv/leana-evidence",
+      "lock": ["sudo", "-n", "chattr", "+i"],
+      "inspect": ["lsattr"]
+    }
+  ],
+  "githubRelease": [
+    { "name": "github", "repository": "utxsol/leana-evidence", "executable": "gh" }
+  ]
+}

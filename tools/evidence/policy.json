@@ -1,5 +1,7 @@
 {
   "schemaVersion": 1,
+  "requiredStores": ["github", "vps"],
+  "scanAllowances": [],
   "specTag": "v1.0.1-frozen",
   "specs": [
     "docs/.kcert.md",

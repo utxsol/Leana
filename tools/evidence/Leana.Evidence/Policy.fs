@@ -29,8 +29,18 @@ type GatePolicy =
       Approvable: bool
       Classes: string list }
 
+/// A reviewed exception to one scan rule: exactly this text in this file, or below this directory
+/// when the path ends with a slash. The text must not be a secret, because this file is public.
+type ScanAllowance =
+    { Rule: string
+      Path: string
+      Text: string
+      Reason: string }
+
 type Policy =
     { SchemaVersion: int
+      RequiredStores: string list
+      ScanAllowances: ScanAllowance list
       SpecTag: string
       Specs: string list
       Pins: string list
@@ -58,7 +68,14 @@ module Policy =
         let known = classNames policy
         let gates = policy.Gates |> List.map _.Name
 
-        [ for name in known @ gates do
+        [ if policy.RequiredStores.IsEmpty then
+              "no store is required"
+          for allowance in policy.ScanAllowances do
+              if String.IsNullOrWhiteSpace allowance.Reason || allowance.Text = "" then
+                  $"the allowance for '{allowance.Path}' needs a text and a reason"
+          for name in repeated policy.RequiredStores do
+              $"store '{name}' is required twice"
+          for name in known @ gates @ policy.RequiredStores do
               if not (Files.isName name) then
                   $"'{name}' is not a valid name"
           for name in repeated known @ repeated gates do

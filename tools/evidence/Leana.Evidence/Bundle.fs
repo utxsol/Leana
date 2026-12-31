@@ -87,27 +87,33 @@ let private expand
         return if count > 0 then Error(ExpandedTooLarge limits.MaxExpandedBytes) else Ok()
     }
 
-let private entryFault (limits: Limits) (seen: IReadOnlyDictionary<string, FileDigest>) (entry: TarEntry) =
+let private entryFault (limits: Limits) (seen: IReadOnlySet<string>) (entry: TarEntry) =
     if not (Files.isSafeRelativePath entry.Name) then Some(UnsafePath entry.Name)
     elif entry.EntryType <> TarEntryType.RegularFile then Some(NotRegularFile entry.Name)
-    elif seen.ContainsKey entry.Name then Some(DuplicateEntry entry.Name)
+    elif seen.Contains entry.Name then Some(DuplicateEntry entry.Name)
     elif entry.Length > limits.MaxEntryBytes then Some(OversizedEntry(entry.Name, limits.MaxEntryBytes))
     elif seen.Count >= limits.MaxEntries then Some(TooManyEntries limits.MaxEntries)
     else None
 
-let private digestTarEntry (entry: TarEntry) (cancel: CancellationToken) : Task<FileDigest> =
-    match entry.DataStream |> Option.ofObj with
-    | Some data -> Files.digestStream entry.Name data cancel
-    | None -> Task.FromResult(Files.digestBytes entry.Name [||])
+let private visitEntry (visitor: string -> Stream -> Task<'T>) (entry: TarEntry) : Task<'T> =
+    task {
+        match entry.DataStream |> Option.ofObj with
+        | Some data -> return! visitor entry.Name data
+        | None ->
+            use empty = new MemoryStream()
+            return! visitor entry.Name empty
+    }
 
-let private readEntries
+let private visitEntries
     (limits: Limits)
     (archive: Stream)
+    (visitor: string -> Stream -> Task<'T>)
     (cancel: CancellationToken)
-    : Task<Result<FileDigest list, BundleFault>> =
+    : Task<Result<'T list, BundleFault>> =
     task {
         use reader = new TarReader(archive, true)
-        let seen = Dictionary<string, FileDigest>(StringComparer.Ordinal)
+        let seen = HashSet<string>(StringComparer.Ordinal)
+        let results = ResizeArray<'T>()
         let! first = reader.GetNextEntryAsync(false, cancel)
         let mutable current = Option.ofObj first
         let mutable fault = None
@@ -115,8 +121,9 @@ let private readEntries
         while current.IsSome && fault.IsNone do
             match current |> Option.bind (entryFault limits seen), current with
             | None, Some entry ->
-                let! digest = digestTarEntry entry cancel
-                seen.Add(entry.Name, digest)
+                let! result = visitEntry visitor entry
+                results.Add result
+                seen.Add entry.Name |> ignore
                 let! next = reader.GetNextEntryAsync(false, cancel)
                 current <- Option.ofObj next
             | found, _ -> fault <- found
@@ -124,31 +131,41 @@ let private readEntries
         return
             match fault with
             | Some reason -> Error reason
-            | None -> Ok(List.ofSeq seen.Values)
+            | None -> Ok(List.ofSeq results)
     }
 
-let private inspectStream
+let private visitStream
     (limits: Limits)
     (source: Stream)
+    (visitor: string -> Stream -> Task<'T>)
     (cancel: CancellationToken)
-    : Task<Result<FileDigest list, BundleFault>> =
+    : Task<Result<'T list, BundleFault>> =
     Files.withTemporaryDirectory (fun directory ->
         task {
             use expanded = File.Create(Path.Combine(directory, "expanded.tar"))
 
             match! expand limits source expanded cancel with
             | Error fault -> return Error fault
-            | Ok() -> return! readEntries limits expanded cancel
+            | Ok() -> return! visitEntries limits expanded visitor cancel
         })
 
-/// Digests every entry without extracting any. Any archive this tool would not write is a fault.
-let inspect (limits: Limits) (source: Stream) (cancel: CancellationToken) : Task<Result<FileDigest list, BundleFault>> =
+/// Gives each entry's path and content to the visitor, in archive order, without extracting any.
+/// Any archive this tool would not write is a fault.
+let visit
+    (limits: Limits)
+    (source: Stream)
+    (visitor: string -> Stream -> Task<'T>)
+    (cancel: CancellationToken)
+    : Task<Result<'T list, BundleFault>> =
     task {
         try
-            return! inspectStream limits source cancel
+            return! visitStream limits source visitor cancel
         with
         | :? InvalidDataException
         | :? EndOfStreamException
         | :? FormatException
         | :? ArgumentException as error -> return Error(CorruptArchive error.Message)
     }
+
+let inspect (limits: Limits) (source: Stream) (cancel: CancellationToken) : Task<Result<FileDigest list, BundleFault>> =
+    visit limits source (fun path content -> Files.digestStream path content cancel) cancel

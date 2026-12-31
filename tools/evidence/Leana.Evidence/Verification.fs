@@ -40,8 +40,11 @@ let private referenceFault (record: GateRecord) : BundleFault option =
 
     if reference.ManifestSha256 <> (Files.digestBytes ManifestFile record.ManifestBytes).Sha256 then
         Some(ReferenceMismatch "the archive reference names a different manifest")
-    elif reference.Gate <> manifest.Gate || reference.Commit <> manifest.Commit then
-        Some(ReferenceMismatch "the archive reference and the manifest name different gates or commits")
+    elif
+        (reference.Gate, reference.Commit, reference.Revision)
+        <> (manifest.Gate, manifest.Commit, manifest.Revision)
+    then
+        Some(ReferenceMismatch "the archive reference and the manifest name different gates, commits or revisions")
     elif manifest.BundleFormat <> Schema.BundleFormat then
         Some(ReferenceMismatch $"unsupported bundle format '{manifest.BundleFormat}'")
     else

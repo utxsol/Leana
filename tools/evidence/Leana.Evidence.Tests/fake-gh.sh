@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Stands in for `gh` in the tests: releases are directories next to this script's copy.
-# The files `visibility` and `failure` there set the reported visibility and force an error.
+# Files there set its behaviour: `visibility` and `immutable` hold the repository settings, and
+# `failure` holds an error message that every call then fails with.
 set -euo pipefail
 
 state=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-echo "$*" >> "$state/calls"
 
 if [[ -f $state/failure ]]; then
   cat "$state/failure" >&2
@@ -19,16 +19,32 @@ require_release() {
 }
 
 case "$1 $2" in
-  "repo view")
+  "api repos/someone/evidence")
     cat "$state/visibility"
+    ;;
+  "api repos/someone/evidence/immutable-releases")
+    cat "$state/immutable"
     ;;
   "release view")
     require_release "$3"
+    draft=true
+    locked=false
+    if [[ -f $state/releases/$3/published ]]; then
+      draft=false
+      locked=$(cat "$state/immutable")
+    fi
+    echo "{\"isDraft\":$draft,\"isImmutable\":$locked}"
     ;;
   "release create")
+    [[ $5 == --draft ]]
     mkdir -p "$state/releases"
     mkdir "$state/releases/$3"
     cp "$4" "$state/releases/$3/"
+    ;;
+  "release edit")
+    require_release "$3"
+    [[ $4 == --draft=false ]]
+    touch "$state/releases/$3/published"
     ;;
   "release download")
     require_release "$3"

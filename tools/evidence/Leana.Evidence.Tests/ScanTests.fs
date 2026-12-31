@@ -1,0 +1,123 @@
+/// The planted values are fakes, put together at run time so that no scanner trips over this file.
+module Leana.Evidence.Tests.ScanTests
+
+open System
+open System.Text
+open System.Threading.Tasks
+open Leana.Evidence
+open Xunit
+
+let private scanBytes (allowances: ScanAllowance list) (bytes: byte[]) : TaskResult<unit> =
+    Scan.document Sample.identity allowances "audit/sample.log" bytes Sample.none
+
+let private scan (allowances: ScanAllowance list) (text: string) : TaskResult<unit> =
+    scanBytes allowances (Encoding.UTF8.GetBytes text)
+
+let private random: string = "q7Zp2LxV9aTf4RkW8sYb3NcD6mHg1JuE5oQi"
+
+let private planted: (string * string) list =
+    [ "github-token", "ghp_" + random
+      "github-token", "github_pat_" + random
+      "aws-access-key", "AKIA" + "Q7ZP2LXV9ATF4RKW"
+      "slack-token", "xoxb-" + "123456789012-abcdefABCDEF"
+      "slack-token", "https://hooks.slack.com" + "/services/T000/B000/x"
+      "json-web-token", "eyJ" + "hbGciOiJIUzI1NiJ9" + ".eyJ" + "zdWIiOiIxMjM0In0" + ".c2lnbmF0dXJl"
+      "authorization-header", "Authorization: Bearer " + random
+      "authorization-header", "authorization: Basic " + "dXNlcjpwYXNz"
+      "private-key", "-----BEGIN OPENSSH " + "PRIVATE KEY-----"
+      "private-key", "-----BEGIN " + "PRIVATE KEY-----"
+      "secret-assignment", "aws_secret_access_key = " + random
+      "secret-assignment", "\"apiKey\": \"" + random + "\""
+      "secret-assignment", "DB_PASSWORD=" + random
+      "email-address", "someone@" + "example.com"
+      "ip-address", "connected to 203.0.113." + "7 port 22"
+      "ip-address", "listening on 2001:db8::" + "1"
+      "home-directory", "/home/" + "someone/project"
+      "home-directory", "/Users/" + "someone/project"
+      "home-directory", "/root/" + ".cargo"
+      "username", "built by Planted-User today"
+      "hostname", "on planted-host at noon"
+      "hostname", "db1.corp." + "internal" ]
+
+[<Fact>]
+let ``every rule finds its planted value and reports file, line and rule but not the value`` () =
+    task {
+        for rule, value in planted do
+            let! error = scan [] $"first line\nprefix {value}\nlast line\n" |> Expect.error
+
+            match error with
+            | SensitiveData findings ->
+                Assert.Contains({ File = "audit/sample.log"; Line = 2; Rule = rule }, findings)
+                Assert.DoesNotContain(value, EvidenceError.describe error)
+            | other -> failwith $"{rule}: {EvidenceError.describe other}"
+    }
+
+[<Fact>]
+let ``ordinary log lines pass`` () =
+    let lines =
+        [ "Verified module: Leana.LRAT.Pulse"
+          "/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar"
+          "0c97adce60b09185c5053efc408c3381aced05b3727723ffeab68d1046075030  kernel.c"
+          "elapsed 12:34:56.789, version 10.0.405, Leana::add, section 1.2.3"
+          "\"startedAt\": \"2026-12-31T12:34:56.1234567+00:00\""
+          "token: linear region; secret = xxxxxxxxxxxxxxxxxxxxxxxx"
+          "999.999.999.999 is no address" ]
+
+    task { do! scan [] (String.Join("\n", lines)) |> Expect.ok }
+
+[<Fact>]
+let ``values in UTF-16 text and in binary data are found`` () =
+    task {
+        let value = "ghp_" + random
+        let binary = Array.concat [ [| 0uy; 255uy; 10uy; 200uy |]; Encoding.ASCII.GetBytes $" {value} "; [| 1uy; 254uy |] ]
+
+        for bytes in [ Encoding.Unicode.GetBytes $"text {value}"; binary ] do
+            let! error = scanBytes [] bytes |> Expect.error
+            Assert.True error.IsSensitiveData
+    }
+
+[<Fact>]
+let ``an allowance covers only its own rule, file and text`` () =
+    task {
+        let text = "127.0.0." + "1"
+
+        let allowance =
+            { Rule = "ip-address"
+              Path = "audit/"
+              Text = text
+              Reason = "The loopback address names no machine." }
+
+        do! scan [ allowance ] $"bound to {text}" |> Expect.ok
+
+        let insufficient =
+            [ { allowance with Rule = "hostname" }
+              { allowance with Path = "audit/other.log" }
+              { allowance with Text = "127.0.0." + "2" } ]
+
+        for other in insufficient do
+            let! error = scan [ other ] $"bound to {text}" |> Expect.error
+            Assert.True error.IsSensitiveData
+
+        let! second = scan [ allowance ] $"{text} and 127.0.0.{2}" |> Expect.error
+        Assert.True second.IsSensitiveData
+    }
+
+[<Fact>]
+let ``a bundle is scanned in its paths and in its manifest too`` () =
+    task {
+        let! repository, collected = Sample.createCollected ()
+        use _ = repository
+
+        let scanFor (identity: Scan.Identity) =
+            Scan.bundle identity [] Bundle.standardLimits (Sample.bundlePath collected) Sample.none |> Expect.error
+
+        let findingsOf (error: EvidenceError) =
+            match error with
+            | SensitiveData findings -> findings
+            | other -> failwith (EvidenceError.describe other)
+
+        let! inPath = scanFor { Sample.identity with User = "attestation" }
+        Assert.Contains({ File = "(a file path)"; Line = 0; Rule = "username" }, findingsOf inPath)
+        let! inManifest = scanFor { Sample.identity with User = "frozen" }
+        Assert.Contains(findingsOf inManifest, fun finding -> finding.File = Schema.ManifestEntry)
+    }

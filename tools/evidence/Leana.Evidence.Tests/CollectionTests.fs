@@ -127,11 +127,69 @@ let ``a required output that was never written blocks collection`` () =
         let proofs = Sample.policy.CommandClasses.Head
         let demanding = { proofs with RequiredOutputs = [ "proofs/result.log"; "proofs/other.log" ] }
         let policy = { Sample.policy with CommandClasses = [ demanding ] }
-        let destination = Path.Combine(repository.Scratch, "collected")
+        let request = Sample.request repository "rehearsal" "collected"
 
         do!
-            Collection.collect repository.Workspace policy "rehearsal" repository.Commit destination Sample.none
+            Collection.collect repository.Workspace policy Sample.identity request Sample.none
             |> Expect.finding "missing or empty output 'proofs/other.log'"
+    }
+
+[<Fact>]
+let ``only a revision above 1 is a correction, and it names the earlier bundle and a reason`` () =
+    task {
+        let! repository, first = Sample.createCollected ()
+        use _ = repository
+
+        let correction =
+            { Revision = 1
+              BundleSha256 = first.Record.Reference.Bundle.Sha256
+              Reason = "The review report was incomplete." }
+
+        let collect revision corrects =
+            let request = Sample.request repository "gate" "corrected"
+
+            Collection.collect
+                repository.Workspace
+                Sample.policy
+                Sample.identity
+                { request with Revision = revision; Corrects = corrects }
+                Sample.none
+
+        let refused =
+            [ 0, None
+              2, None
+              1, Some correction
+              2, Some { correction with Reason = " " }
+              2, Some { correction with Revision = 2 }
+              2, Some { correction with Revision = 0 } ]
+
+        for revision, corrects in refused do
+            let! error = collect revision corrects |> Expect.error
+            Assert.True error.IsInvalidArgument
+
+        let! second = collect 2 (Some correction) |> Expect.ok
+        let! stored = Verification.readRecord second.Directory Sample.none |> Expect.ok
+        Assert.Equal(Some correction, stored.Manifest.Corrects)
+        Assert.Equal($"gate-{repository.Commit}-r2.tar.gz", stored.Reference.Bundle.Path)
+        Assert.Equal($"gate-{repository.Commit}-r1.tar.gz", first.Record.Reference.Bundle.Path)
+    }
+
+[<Fact>]
+let ``sensitive data in a log blocks collection and leaves no bundle`` () =
+    task {
+        use! original = Sample.create ()
+        let script = File.ReadAllText(Path.Combine(original.Root, "gate.sh"))
+        Sample.writeFile original.Root "gate.sh" (script.Replace("echo \"running $1\"", "echo \"as planted-user\""))
+        let! repository = Sample.commitAll original "Leak"
+        let! _ = Sample.run repository "proofs" |> Expect.ok
+        let! error = Sample.collectAs repository "rehearsal" "collected" |> Expect.error
+
+        Assert.Equal(
+            SensitiveData [ { File = "audit/runs/proofs/stdout.log"; Line = 1; Rule = "username" } ],
+            error
+        )
+
+        Assert.False(Directory.Exists(Path.Combine(repository.Scratch, "collected")))
     }
 
 [<Fact>]

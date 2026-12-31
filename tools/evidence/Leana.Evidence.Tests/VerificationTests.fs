@@ -301,13 +301,13 @@ let ``a tracked manifest other than the bundled one is rejected`` () =
     }
 
 [<Fact>]
-let ``a reference to another gate or commit is rejected`` () =
+let ``a reference to another gate, commit or revision is rejected`` () =
     task {
         let! repository, collected = Sample.createCollected ()
         use _ = repository
         let reference = collected.Record.Reference
 
-        for other in [ { reference with Gate = "other" }; { reference with Commit = "other" } ] do
+        for other in [ { reference with Gate = "other" }; { reference with Commit = "other" }; { reference with Revision = 2 } ] do
             let! fault = verify { collected.Record with Reference = other } (Sample.bundlePath collected) |> Expect.fault
             Assert.True fault.IsReferenceMismatch
     }

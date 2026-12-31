@@ -39,10 +39,18 @@ type SpecRevision =
       TagCommit: string
       Files: FileDigest list }
 
+/// The earlier revision that a corrected bundle supersedes. The earlier one stays where it is.
+type Correction =
+    { Revision: int
+      BundleSha256: string
+      Reason: string }
+
 type Manifest =
     { SchemaVersion: int
       Gate: string
       Commit: string
+      Revision: int
+      Corrects: Correction option
       BundleFormat: string
       Policy: FileDigest
       Specs: SpecRevision
@@ -60,14 +68,47 @@ type ArchiveReference =
     { SchemaVersion: int
       Gate: string
       Commit: string
+      Revision: int
       ManifestSha256: string
       Bundle: FileDigest
       Copies: StoredCopy list }
+
+/// What an independent reviewer found after fetching one store's copy. The bundle digest is that of
+/// the fetched copy, so a failed validation shows what the store returned.
+type StoreValidation =
+    { SchemaVersion: int
+      Reviewer: string
+      Store: string
+      Location: string
+      Gate: string
+      Commit: string
+      Revision: int
+      BundleSha256: string
+      ManifestSha256: string
+      ToolCommit: string
+      ValidatedAt: DateTimeOffset
+      Passed: bool
+      Detail: string }
+
+/// The project owner's decision; the reference says where it was given.
+type UserApproval =
+    { SchemaVersion: int
+      Gate: string
+      Commit: string
+      Revision: int
+      BundleSha256: string
+      ManifestSha256: string
+      ApprovedBy: string
+      ApprovedOn: DateOnly
+      Reference: string }
 
 module Schema =
 
     [<Literal>]
     let Version = 1
+
+    [<Literal>]
+    let FirstRevision = 1
 
     [<Literal>]
     let BundleFormat = "ustar+gzip"
@@ -92,6 +133,9 @@ module Schema =
     let OutputsDirectory = "outputs"
 
     let classEntry (evidenceClass: string) (file: string) : string = $"audit/runs/{evidenceClass}/{file}"
+
+    /// The one name of a bundle, in every store and in every file name.
+    let identity (gate: string) (commit: string) (revision: int) : string = $"{gate}-{commit}-r{revision}"
 
     let requireVersion (name: string) (version: int) : Result<unit, EvidenceError> =
         Check.require (version = Version) (InvalidDocument(name, $"unsupported schema version {version}"))

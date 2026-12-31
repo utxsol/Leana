@@ -13,18 +13,26 @@ let private CancelledExitCode = 130
 let private usage: string =
     """usage: leana-evidence <command> [--option value]...
 
+Collecting, in a clean checkout of the commit under test:
   run      --class C --commit SHA                 run the policy's command and record it
   attest   --class C --statement F --report F     import an accepting statement and its report
-  collect  --gate G --commit SHA --out DIR        bundle the evidence of the checked-out commit
-  verify   --record DIR --bundle F                verify a bundle offline against tracked files
-  publish  --record DIR --stores F --store NAME   send a collected bundle to one store
+  collect  --gate G --commit SHA --revision N --out DIR [--corrects DIR --reason TEXT]
+                                                  bundle and scan the evidence; a revision above 1
+                                                  names the record it corrects and why
+Accepting, where DIR for --record holds manifest.json and archive.json:
+  upload   --record DIR --stores F --store NAME   send the bundle to one store as a candidate
+  validate --record DIR --stores F --store NAME --reviewer NAME
+                                                  fetch, verify and scan one copy; record the result
+  record-approval --record DIR --by NAME --reference TEXT
+                                                  record where the project owner approved the bundle
+  publish  --record DIR --stores F --store NAME   make one candidate accepted and immutable
+  approve  --record DIR --stores F                check all copies again and write audit/gates/
+
+Afterwards, for a record in audit/gates/:
+  audit    --record DIR --stores F                repeat every check of approve
   fetch    --record DIR --stores F --store NAME --out F
                                                   recover and verify the copy in one store
-  audit    --record DIR --stores F                recover and verify the copies in all stores
-  approve  --gate G --commit SHA --record DIR --stores F
-                                                  check all copies, then write audit/gates/
-
-DIR for --record holds manifest.json and archive.json: a collected directory or audit/gates/G/SHA.
+  verify   --record DIR --bundle F                verify a bundle offline
 """
 
 type private Options = Map<string, string>
@@ -36,9 +44,14 @@ let rec private parseOptions (arguments: string list) (options: Options) : Resul
         parseOptions rest (options.Add(name, value))
     | unexpected :: _ -> Error(InvalidArgument $"unexpected or incomplete argument '{unexpected}'")
 
-let private requireExactly (names: string list) (options: Options) : Result<unit, EvidenceError> =
-    let missing = names |> List.filter (fun name -> not (options.ContainsKey name))
-    let unknown = options.Keys |> Seq.except names |> List.ofSeq
+type private CliCommand =
+    { Required: string list
+      Optional: string list
+      Execute: Options -> CancellationToken -> TaskResult<string> }
+
+let private requireOptions (command: CliCommand) (options: Options) : Result<unit, EvidenceError> =
+    let missing = command.Required |> List.filter (fun name -> not (options.ContainsKey name))
+    let unknown = options.Keys |> Seq.except (command.Required @ command.Optional) |> List.ofSeq
     let faults = missing @ unknown
     Check.require faults.IsEmpty (InvalidArgument $"""missing or unknown options: {String.Join(", ", faults)}""")
 
@@ -66,33 +79,126 @@ let private attest (className: string) (statement: string) (report: string) (can
         return $"recorded {className}: accepted by {item.Author}"
     }
 
-let private collect (gate: string) (commit: string) (out: string) (cancel: CancellationToken) =
+let private parseRevision (text: string) : Result<int, EvidenceError> =
+    match Int32.TryParse text with
+    | true, revision when revision >= Schema.FirstRevision -> Ok revision
+    | _ -> Error(InvalidArgument $"'{text}' is not a revision number")
+
+/// The correction named on the command line, taken from the earlier record itself.
+let private readCorrection (options: Options) (cancel: CancellationToken) : TaskResult<Correction option> =
+    taskResult {
+        match options.TryFind "--corrects", options.TryFind "--reason" with
+        | None, None -> return None
+        | Some directory, Some reason ->
+            let! earlier = Verification.readRecord directory cancel
+            let reference = earlier.Reference
+            let isSameSubject = reference.Gate = options["--gate"] && reference.Commit = options["--commit"]
+            do! Check.require isSameSubject (InvalidArgument $"{directory} holds another gate or commit")
+
+            return
+                Some
+                    { Revision = reference.Revision
+                      BundleSha256 = reference.Bundle.Sha256
+                      Reason = reason }
+        | _ -> return! Error(InvalidArgument "--corrects and --reason belong together")
+    }
+
+let private collect (options: Options) (cancel: CancellationToken) : TaskResult<string> =
     taskResult {
         let! workspace, policy = openPolicy cancel
-        let! collected = Collection.collect workspace policy gate commit (Path.GetFullPath out) cancel
+        let! revision = parseRevision options["--revision"]
+        let! correction = readCorrection options cancel
+
+        let request: Collection.Request =
+            { Gate = options["--gate"]
+              Commit = options["--commit"]
+              Revision = revision
+              Corrects = correction
+              Destination = Path.GetFullPath options["--out"] }
+
+        let! collected = Collection.collect workspace policy (Scan.currentIdentity ()) request cancel
         let bundle = collected.Record.Reference.Bundle
         return $"collected {bundle.Path}: {bundle.Bytes} bytes, sha256 {bundle.Sha256}"
     }
 
-let private withStore (record: string) (stores: string) (name: string) (cancel: CancellationToken) =
-    taskResult {
-        let! gateRecord = Verification.readRecord record cancel
-        let! available = Stores.load stores cancel
-        let! store = Stores.select name available
-        return gateRecord, store
-    }
-
-let private approve (gate: string) (commit: string) (record: string) (stores: string) (cancel: CancellationToken) =
+let private openSession
+    (options: Options)
+    (configuration: Stores.Configuration)
+    (cancel: CancellationToken)
+    : TaskResult<Approval.Session> =
     taskResult {
         let! root = Git.root (Directory.GetCurrentDirectory()) cancel
-        let! available = Stores.load stores cancel
-        let! destination = Approval.approve root record gate commit available cancel
-        return $"evidence for gate {gate} is complete and recoverable; commit {destination}"
+
+        let session: Approval.Session =
+            { Root = root
+              Directory = Path.GetFullPath options["--record"]
+              Identity = Scan.currentIdentity ()
+              Configuration = configuration }
+
+        return session
     }
 
-type private CliCommand =
-    { Options: string list
-      Execute: Options -> CancellationToken -> TaskResult<string> }
+/// Runs an operation of the acceptance process against the configured stores.
+let private withStores
+    (work: Approval.Session -> Options -> CancellationToken -> TaskResult<string>)
+    (options: Options)
+    (cancel: CancellationToken)
+    : TaskResult<string> =
+    taskResult {
+        let! configuration = Stores.load options["--stores"] cancel
+        let! session = openSession options configuration cancel
+        return! work session options cancel
+    }
+
+let private upload (session: Approval.Session) (options: Options) (cancel: CancellationToken) =
+    taskResult {
+        let! store = Approval.upload session options["--store"] cancel
+        return $"uploaded a candidate to '{store.Name}' at {store.Location}"
+    }
+
+let private validate (session: Approval.Session) (options: Options) (cancel: CancellationToken) =
+    taskResult {
+        let! result = Approval.validate session options["--store"] options["--reviewer"] cancel
+        let failure = WrongBundleState(result.Store, $"the recorded validation failed: {result.Detail}")
+        do! Check.require result.Passed failure
+        return $"validated the copy in '{result.Store}': sha256 {result.BundleSha256}"
+    }
+
+let private recordApproval (options: Options) (cancel: CancellationToken) : TaskResult<string> =
+    taskResult {
+        let! session = openSession options { AcceptsRehearsals = false; Stores = [] } cancel
+        let approver = options["--by"]
+        do! Approval.recordApproval session approver options["--reference"] cancel
+        return $"recorded the approval by {approver}"
+    }
+
+let private publish (session: Approval.Session) (options: Options) (cancel: CancellationToken) =
+    taskResult {
+        let! store = Approval.publish session options["--store"] cancel
+        return $"published: the copy in '{store.Name}' is accepted and immutable"
+    }
+
+let private approve (session: Approval.Session) (_: Options) (cancel: CancellationToken) =
+    taskResult {
+        let! destination = Approval.approve session cancel
+        return $"the evidence is complete, accepted and recoverable; commit {destination}"
+    }
+
+let private audit (session: Approval.Session) (_: Options) (cancel: CancellationToken) =
+    taskResult {
+        let! copies = Approval.audit session cancel
+        let names = copies |> List.map _.Store |> String.concat ", "
+        return $"every check passes again; intact and immutable copies in: {names}"
+    }
+
+let private fetch (session: Approval.Session) (options: Options) (cancel: CancellationToken) =
+    taskResult {
+        let! record = Verification.readRecord session.Directory cancel
+        let! store = Stores.select session.Configuration.Stores options["--store"]
+        let destination = Path.GetFullPath options["--out"]
+        do! Approval.fetch record store destination cancel
+        return $"recovered and verified {destination} from '{store.Name}'"
+    }
 
 let private verifyOffline (options: Options) (cancel: CancellationToken) : TaskResult<string> =
     taskResult {
@@ -102,57 +208,30 @@ let private verifyOffline (options: Options) (cancel: CancellationToken) : TaskR
         return $"verified {bundle} for gate {record.Manifest.Gate} at {record.Manifest.Commit}"
     }
 
-let private publish (options: Options) (cancel: CancellationToken) : TaskResult<string> =
-    taskResult {
-        let! _, store = withStore options["--record"] options["--stores"] options["--store"] cancel
-        do! Approval.publish options["--record"] cancel store
-        return $"published to '{store.Name}' at {store.Location}"
-    }
-
-let private fetch (options: Options) (cancel: CancellationToken) : TaskResult<string> =
-    taskResult {
-        let! record, store = withStore options["--record"] options["--stores"] options["--store"] cancel
-        let destination = Path.GetFullPath options["--out"]
-        do! Approval.fetch record destination cancel store
-        return $"recovered and verified {destination} from '{store.Name}'"
-    }
-
-let private audit (options: Options) (cancel: CancellationToken) : TaskResult<string> =
-    taskResult {
-        let! record = Verification.readRecord options["--record"] cancel
-        let! stores = Stores.load options["--stores"] cancel
-        let! copies = Approval.verifyCopies record stores cancel
-        let names = copies |> List.map _.Store |> String.concat ", "
-        return $"recovered and verified the copies in: {names}"
-    }
+let private command (required: string list) (execute: Options -> CancellationToken -> TaskResult<string>) : CliCommand =
+    { Required = required
+      Optional = []
+      Execute = execute }
 
 let private commands: Map<string, CliCommand> =
+    let onStores options work = command ("--record" :: "--stores" :: options) (withStores work)
+
     Map
-        [ "run",
-          { Options = [ "--class"; "--commit" ]
-            Execute = fun options -> runClass options["--class"] options["--commit"] }
+        [ "run", command [ "--class"; "--commit" ] (fun options -> runClass options["--class"] options["--commit"])
           "attest",
-          { Options = [ "--class"; "--statement"; "--report" ]
-            Execute = fun options -> attest options["--class"] options["--statement"] options["--report"] }
+          command [ "--class"; "--statement"; "--report" ] (fun options ->
+              attest options["--class"] options["--statement"] options["--report"])
           "collect",
-          { Options = [ "--gate"; "--commit"; "--out" ]
-            Execute = fun options -> collect options["--gate"] options["--commit"] options["--out"] }
-          "verify",
-          { Options = [ "--record"; "--bundle" ]
-            Execute = verifyOffline }
-          "publish",
-          { Options = [ "--record"; "--stores"; "--store" ]
-            Execute = publish }
-          "fetch",
-          { Options = [ "--record"; "--stores"; "--store"; "--out" ]
-            Execute = fetch }
-          "audit",
-          { Options = [ "--record"; "--stores" ]
-            Execute = audit }
-          "approve",
-          { Options = [ "--gate"; "--commit"; "--record"; "--stores" ]
-            Execute =
-              fun options -> approve options["--gate"] options["--commit"] options["--record"] options["--stores"] } ]
+          { command [ "--gate"; "--commit"; "--revision"; "--out" ] collect with
+              Optional = [ "--corrects"; "--reason" ] }
+          "upload", onStores [ "--store" ] upload
+          "validate", onStores [ "--store"; "--reviewer" ] validate
+          "record-approval", command [ "--record"; "--by"; "--reference" ] recordApproval
+          "publish", onStores [ "--store" ] publish
+          "approve", onStores [] approve
+          "audit", onStores [] audit
+          "fetch", onStores [ "--store"; "--out" ] fetch
+          "verify", command [ "--record"; "--bundle" ] verifyOffline ]
 
 let private dispatch (arguments: string list) (cancel: CancellationToken) : TaskResult<string> =
     taskResult {
@@ -165,7 +244,7 @@ let private dispatch (arguments: string list) (cancel: CancellationToken) : Task
         | None -> return! Error(InvalidArgument usage)
         | Some command ->
             let! options = parseOptions rest Map.empty
-            do! requireExactly command.Options options
+            do! requireOptions command options
             return! command.Execute options cancel
     }
 
@@ -179,8 +258,10 @@ let private exitCodeOf (error: EvidenceError) : int =
     | CommandUnavailable _
     | MissingEvidence _
     | RejectedBundle _
+    | SensitiveData _
     | AlreadyExists _
     | StoreUnavailable _
+    | WrongBundleState _
     | GateNotApprovable _ -> 1
 
 let private execute (arguments: string list) : Tasks.Task<int> =

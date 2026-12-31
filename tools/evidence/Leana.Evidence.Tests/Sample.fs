@@ -11,6 +11,8 @@ let none: CancellationToken = CancellationToken.None
 
 let policy: Policy =
     { SchemaVersion = Schema.Version
+      RequiredStores = [ "primary"; "backup" ]
+      ScanAllowances = []
       SpecTag = "frozen"
       Specs = [ "docs/spec.md" ]
       Pins = [ "pins/" ]
@@ -150,8 +152,20 @@ let recordAll (repository: Repository) : Task<unit> =
         return ()
     }
 
+/// Names that a scan must not find, unlike the real ones of whatever machine runs the tests.
+let identity: Scan.Identity =
+    { User = "planted-user"
+      Host = "planted-host" }
+
+let request (repository: Repository) (gate: string) (name: string) : Collection.Request =
+    { Gate = gate
+      Commit = repository.Commit
+      Revision = Schema.FirstRevision
+      Corrects = None
+      Destination = Path.Combine(repository.Scratch, name) }
+
 let collectAs (repository: Repository) (gate: string) (name: string) : TaskResult<Collection.Collected> =
-    Collection.collect repository.Workspace policy gate repository.Commit (Path.Combine(repository.Scratch, name)) none
+    Collection.collect repository.Workspace policy identity (request repository gate name) none
 
 let createCollected () : Task<Repository * Collection.Collected> =
     task {
@@ -166,3 +180,30 @@ let bundlePath (collected: Collection.Collected) : string =
 
 let classFile (repository: Repository) (className: string) (file: string) : string =
     Path.Combine(Runs.classDirectory repository.Workspace repository.Commit className, file)
+
+let private script (name: string) : string = Path.Combine(AppContext.BaseDirectory, name)
+
+/// A filesystem store whose immutable attribute is simulated beside it, in `<name>-attributes`.
+let filesystemStore (scratch: string) (name: string) : Stores.IEvidenceStore =
+    let directory = Directory.CreateDirectory(Path.Combine(scratch, name)).FullName
+    let state = Directory.CreateDirectory(Path.Combine(scratch, $"{name}-attributes")).FullName
+
+    Stores.FilesystemStore
+        { Name = name
+          Directory = directory
+          Lock = [ "bash"; script "fake-attributes.sh"; state; "lock" ]
+          Inspect = [ "bash"; script "fake-attributes.sh"; state; "inspect" ] }
+
+let githubSettings (executable: string) : Stores.GitHubSettings =
+    { Name = "remote"
+      Repository = "someone/evidence"
+      Executable = executable }
+
+/// A GitHub store backed by a private copy of fake-gh.sh, whose state lives beside it.
+let githubStore (directory: string) : Stores.IEvidenceStore =
+    let executable = Path.Combine(directory, "gh")
+    File.Copy(script "fake-gh.sh", executable)
+    File.SetUnixFileMode(executable, UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute)
+    File.WriteAllText(Path.Combine(directory, "visibility"), "private")
+    File.WriteAllText(Path.Combine(directory, "immutable"), "true")
+    Stores.GitHubReleaseStore(githubSettings executable)

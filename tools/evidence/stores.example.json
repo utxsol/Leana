@@ -1,9 +1,0 @@
-{
-  "schemaVersion": 1,
-  "filesystem": [
-    { "name": "backup", "directory": "/srv/leana-evidence" }
-  ],
-  "githubRelease": [
-    { "name": "primary", "repository": "OWNER/PRIVATE-REPOSITORY", "executable": "gh" }
-  ]
-}
