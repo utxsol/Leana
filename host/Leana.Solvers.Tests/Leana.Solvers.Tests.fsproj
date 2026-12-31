@@ -19,6 +19,7 @@
     <Compile Include="CnfTests.fs" />
     <Compile Include="BinaryLratTests.fs" />
     <Compile Include="CadicalTests.fs" />
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

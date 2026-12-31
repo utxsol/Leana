@@ -12,7 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="WireLimits.fs" />
+    <Compile Include="KcertLrat.fs" />
     <Compile Include="Cnf.fs" />
     <Compile Include="BinaryLrat.fs" />
     <Compile Include="LratObligation.fs" />
