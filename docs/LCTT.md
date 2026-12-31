@@ -26,7 +26,7 @@ Core Context & Typing Discipline
    * If \rho = 0, then 0 \cdot \Gamma_2 = 0, so checking the argument consumes no linear resources—enabling proofs over linear buffers without consuming them.
    * If \rho = 1, \Gamma_1 and \Gamma_2 must partition linear bindings disjointly; sharing a @1 variable across both function and argument triggers ERR_QTT_LINEAR_DUPLICATED (0x0307).
  * Branching & Pattern Matching: In every match expression, all branches must consume the exact same set of @1 linear bindings from the outer context. Failing to consume a linear variable on any branch triggers ERR_QTT_LINEAR_DROPPED (0x0306).
- * Strict Systems Mode (LINEAR_QTT_STRICT): Required whenever .kcert flag HAS_SBPF_V3 is set. Enforces that no @0 term leaks into runtime (ERR_QTT_ERASED_IN_RUNTIME, 0x0308), no heap-allocated or non-copyable type receives grade @ω, and every mutable memory capability enters and exits the entrypoint linearly.
+ * Strict Systems Mode (LINEAR_QTT_STRICT): Required whenever .kcert flag HAS_SBPF_V3 is set. Enforces that no @0 term leaks into runtime (ERR_QTT_ERASED_IN_RUNTIME, 0x0308), no heap-allocated or non-copyable type receives grade @ω (section 7 gives the exact checks), and every mutable memory capability enters and exits the entrypoint linearly.
 3. Universe Hierarchy & Proof Irrelevance
 Leana balances strong mathematical expressiveness with a small, predicative kernel that avoids paradoxes and keeps typechecking fast.
 Stratified Universe Levels
@@ -96,10 +96,17 @@ This mapping locks the language rules directly onto the .kcert v1.0 wire contrac
 7. Stage 5 Term Encoding & Typing Rules (added in v1.0.1)
 This section fixes how every core term is encoded in the Arena and exactly when Stage 5 accepts it. It adds no node tag, record kind or Stage 1–4 check.
 Judgment & Order of Checking
- * Two Modes: The kernel infers a type for every term, in runtime mode or erased mode. Types, motives, proofs, @0 arguments and @0 Let values are inferred in erased mode. Erased mode counts no usages and does no usage checks. Only runtime mode produces a usage (0, 1 or ω) for each variable in scope.
- * What Is Checked: First the term root_theorem_id, then every 0x0D node in ascending index. Each is inferred in the empty context. A 0x0D node has the type of its payload_a, which must be closed and is always inferred in runtime mode. The root is inferred in runtime mode if LINEAR_QTT_STRICT is set and its type is not a proposition, otherwise in erased mode. The certified statement is the inferred type of the root.
- * Entrypoint Types (for the Stage 6 addendum): Stage 6 must restrict the parameter types of a 0x0D function to an approved list of ABI types. Otherwise a top-level @ω parameter whose type is a wrapper inductive could hide a LinearRegion field: the @ω check below looks only at the type itself, and an entrypoint has no caller whose usage would be checked.
- * Order: Children are inferred before the node's own rule: payload_a, then payload_b, then the IND_DESC terms in order. A binder's usage is checked when its body is done. The first fault wins.
+ * Two Modes: The kernel infers a type for every term, in runtime mode or erased mode. Types, motives, @0 arguments, @0 Let values and the erased operands listed under the forms table are inferred in erased mode. A term is not erased merely because its type is a proposition. Erased mode counts no usages and does no usage checks. Only runtime mode produces a usage (0, 1 or ω) for each variable in scope.
+ * What Is Checked: First the term root_theorem_id, then every 0x0D node in ascending index. Each is inferred in the empty context. A 0x0D node has the type of its payload_a, which must be closed and is always inferred in runtime mode. In conversion it reduces to payload_a. The root is inferred in erased mode first; if LINEAR_QTT_STRICT is set and its type does not live in Universe 0, it is then inferred again in runtime mode. The certified statement is the inferred type of the root.
+ * Entrypoint Types (for the Stage 6 addendum): Stage 6 must restrict the parameter types of a 0x0D function to an approved list of ABI types. Otherwise a top-level @ω parameter whose type is a wrapper inductive could hide a LinearRegion field: the @ω check below looks only at the type itself, and an entrypoint has no caller whose usage would be checked. The list must also exclude function types and propositions, because the VM supplies no proof: a parameter h : EQ ... would let the body assume a bounds check that nobody made. Each region parameter must be tied to an SBPF_REGION record.
+ * Loop-Bound Witnesses (for the Stage 6 addendum): Nothing above infers a witness_term_id that neither the root nor an anchor reaches. Stage 6 must infer each one in the empty context, in erased mode, after its range check (0x0506), and the addendum must state the proposition it has to prove.
+ * Order: Every node is checked in the steps below, and the first fault wins.
+   * Shape, using only the node and its IND_DESC record: Universe level and flag (0x0302); Var in scope (0x0301); BitVec width (0x0305); op ID, payload_b of a unary op, and a result-width field that is non-zero where none is expected or outside 1..64 where one is (0x0305); Linear Region mask (0x0303), then multiplicity (0x0307); form, then index, then aux16, then number of terms (0x0303). CASE and REC need at least a motive here; their arms are counted against the constructors, and a CTOR's index is checked, once P is inferred.
+   * Mode: a term that is erased only, or a variable bound at @0, in runtime mode (0x0308).
+   * Children: payload_a, then payload_b, then the IND_DESC terms in order, each in the mode and context its rule gives. A child's type is checked against what the rule expects before the next child is inferred, and a binder's domain or a DECL's T must be a type before its scope is entered. For App: infer f, reduce its type to a Pi (0x0304), infer a in the mode given by ρ, then compare types (0x0303).
+   * Everything else the rule requires. A binder's usage is checked when its body is done.
+ * Closed: "Closed" means inferred in the empty context or, for a constructor type, in a context holding only self. A variable that escapes is therefore 0x0301.
+ * Runtime Evaluation: Call-by-value, children in the order above. An elimination evaluates its scrutinee and then only the chosen arm. Codegen must preserve this.
  * Flags: PROOF_IRRELEVANT must be set on a Universe node exactly when its level is 0 (0x0302). On other nodes bits 11 and 12 are hints that the kernel ignores. Multiplicity is read only on Pi, Lambda, Let and Linear Region.
  * Unlisted Faults: Any violation of this section with no code of its own is 0x0303.
 Core Rules
@@ -117,7 +124,7 @@ Core Rules
 | LRAT Discharge | The goal, payload_a | Erased only | The goal is a proposition and matches its obligation (section 8, 0x0408) |
  * Usage Arithmetic: Sums and products use the semiring of section 2. "Erased only" terms in runtime mode are 0x0308.
  * Fit: @0 needs usage 0 (0x0308). @1 needs exactly 1: usage 0 is 0x0306 and usage ω is 0x0307. @ω fits any usage, but a runtime binder at @ω whose type reduces to a Linear Region is 0x0307.
- * Branch Join: Branches of one term are joined per variable. Equal usages stay. If they differ, a @1 variable unused in some branch is 0x0306; otherwise the result is ω.
+ * Branch Join: Branches of one term are joined per variable. Equal usages stay. If they differ, a @1 variable unused in some branch is 0x0306; otherwise the result is ω. The join of no branches is 0 for every variable.
 BitVec Operations (0x09)
 All arithmetic is modulo 2^w, where w is the operand width. Both operands must have the same width. Every operation is total. An unknown op ID, a non-zero payload_b on a unary op, a bad or unexpected result width, or a wrong operand width is 0x0305.
 | ID | Op | Result | Meaning |
@@ -152,6 +159,8 @@ IND_DESC.inductive_id holds the form in bits 24..31 and an index in bits 0..23. 
 | 0x13 | JOIN | Low region | High region | The joined region type |
 | 0x14 | DOWNGRADE | Region | None | The region type with mask 1 |
 | 0x15 | STACK | Size literal | R, body | R |
+Erased operands: P of CTOR, CAST and DIVNZ; every operand of DECL, EQ and REFL; every motive and every R; every bounds proof; k of SPLIT; the size of STACK; and P of CASE and REC when its type is False. Every other operand is inferred in the mode of the node itself.
+
 DECL, EQ, REFL and any CTOR of a DECL in Universe 0 are erased only (0x0308). Any other CTOR has usage 0. An unknown form, a non-zero unused index or a wrong number of terms is 0x0303.
 Inductive Types
  * Declaration: T is literally a chain of Pi nodes, all at @0, ending in a Universe s node. Its binders are the parameters. Each constructor type is a term in a context holding only self : T, and is literally a chain of Pi nodes: first the parameters, at @0 with types convertible to those of T, then the fields at any grade, ending in self applied to the parameters in order. A DECL and all its terms are closed.
@@ -164,7 +173,7 @@ Inductive Types
  * There is no other recursion, so structural decrease holds by construction.
  * Reduction: CASE or REC on a CTOR applied to all its arguments reduces to the matching arm applied to the fields (and, for REC, the recursive results).
 Elimination of Propositions
- * False is any DECL with T = Universe 0 and no constructors. Eliminating it into any universe is allowed: the scrutinee is inferred in erased mode, and t1, t2, ... are not arms but terms to discharge. They are inferred in the mode of the CASE or REC itself: runtime mode when it is in runtime mode, where their usages are summed, and erased mode when it is in erased mode, where they have no usage. This is how a dead branch gives up the linear variables it still holds.
+ * False is any DECL with T = Universe 0 and no constructors. Eliminating it into any universe is allowed. In runtime mode every CASE or REC infers its scrutinee in erased mode first; if the type reduces to False that result stands, otherwise the scrutinee is inferred again in runtime mode. When it is False, t1, t2, ... are not arms but terms to discharge. They are inferred in the mode of the CASE or REC itself: runtime mode when it is in runtime mode, where their usages are summed, and erased mode when it is in erased mode, where they have no usage. REC sums them exactly as CASE does, without scaling by ω. Conversion ignores them. This is how a dead branch gives up the linear variables it still holds.
  * Every other DECL in Universe 0 may be eliminated only in erased mode (0x0308) and only with t = 0 (0x0302).
  * CAST is the only elimination of equality. Its motive has type Pi (@0 y : A) Universe t for any t, and b has the motive applied to x. Usage: b. It reduces to b when x and y are convertible, whatever the proof is, and compiles to nothing.
  * IF has a motive of type Pi (@0 x : BitVec 1) Universe t. The arm for bit v has type Pi (@0 h : EQ (BitVec 1) c v) (motive applied to v). Usage: c + join of the arms. It reduces when c is a literal.
@@ -177,9 +186,10 @@ The region operand has type Region(b, len, perm). Region types convert when the 
  * SPLIT: k : BitVec 32 must reduce to a literal <= len. Continuation type Pi (@1 r0 : Region(b, k, perm)) Pi (@1 r1 : Region(add b k, len - k, perm)) R, with k zero-extended to 64 bits in the new base. Usage: region + continuation.
  * JOIN: Low Region(b, l0, perm) and high Region(b1, l1, perm) with the same perm, b1 convertible to add b l0 (l0 as a BitVec 64 literal), and l0 + l1 < 2^32. The result is Region(b, l0 + l1, perm). If the bases are equal only by proof, CAST the high region first. Usage: low + high.
  * DOWNGRADE: Usage of the region.
- * STACK: The size is a BitVec 32 literal, a multiple of 8 from 8 to 4,096. The body has type Pi (@0 b : BitVec 64) Pi (@1 r : Region(b, size, 3)) Pi (@1 done : Pi (@1 r' : Region(b, size, 3)) Pi (@1 x : R) R) R. The body must call done exactly once, which returns the frame whole; because b is a fresh variable, no other region can take its place. Usage: body. The contents start unspecified, and Stage 6 rejects a read before a write.
+ * STACK: The size must reduce to a BitVec 32 literal that is a multiple of 8 from 8 to 4,096. With R : Universe u, the body has type Pi (@0 Z : Universe u) Pi (@0 b : BitVec 64) Pi (@1 r : Region(b, size, 3)) Pi (@1 done : Pi (@1 r' : Region(b, size, 3)) Pi (@1 x : R) Z) Z. Z is a fresh variable, so only done can produce the result: the body must hand back the whole frame before STACK returns, and cannot return a closure that still holds r. Because b is fresh too, no other region can take the frame's place. A LOAD, SPLIT, IF or CASE inside the body uses Z as its result type. The value of STACK is x. Usage: body. The contents start unspecified, and Stage 6 rejects a read before a write.
  * In LOAD, SPLIT and STACK, R is a type that does not depend on the values bound by the continuation or body.
- * Why This Is Sound: Reading a region as a plain byte string gives every form an ordinary total function, so the primitives cannot prove False. No form makes a region out of nothing except STACK, which takes it back, so every runtime region uses at least one @1 variable, and the semiring turns any attempt to copy it into 0x0307.
+ * Why This Is Sound: Reading a region as a plain byte string gives every form an ordinary total function, so the primitives cannot prove False. No form makes a region out of nothing except STACK, whose fresh result type forces the frame back before STACK returns. Every other runtime region uses at least one @1 variable, and the semiring turns any attempt to copy it into 0x0307.
+ * What Is Not Provable Yet: Because these forms never reduce, Stage 5 can prove that an access is in bounds but nothing about the value it reads, such as a load returning what was just stored. Laws about memory contents come in a later addendum.
 8. Deterministic Bit-Blasting (added in v1.0.1)
 This section fixes the exact initial clauses for a 0x0C node. The kernel generates them and compares them, in order and literal by literal, with the obligation's initial clauses. Any difference, including the count, is 0x0408. The obligation's max_var_id must be at least the number of variables used here; higher variables are free for the solver.
 Goal Form
@@ -220,5 +230,6 @@ A 64-bit mul uses about 12,000 variables and 40,000 clauses; a 64-bit udiv about
    * the evaluator enters a node in an environment;
    * one reduction fires (β, ζ, ι, IF, CAST, DIVNZ, or one BitVec Op on literals);
    * conversion compares one pair of values.
+ * The counter is what guarantees that Stage 5 stops. Reduction alone need not terminate, because Universe 0 is impredicative and CAST ignores its proof; a looping term proves nothing and ends in 0x0309. A termination proof of the kernel must therefore use the remaining step count.
  * Step 4,194,305 fails with 0x0309. Running out of scratch space during Stage 5 also fails with 0x0309. Bit-blasting adds no steps, because the obligation's own size bounds it.
  * The exact count for a given term is whatever the verified kernel computes. Both extractions agree because they come from the same code. Producers must treat the ceiling as a limit, not predict the count.

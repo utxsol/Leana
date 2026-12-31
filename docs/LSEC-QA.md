@@ -39,8 +39,8 @@ Stage 5: Core Typechecker, QTT Linearity & NbE (0x0301–0x0309)
 |---|---|---|---|
 | 0x0301 | ERR_TC_UNBOUND_VAR | Var with de Bruijn index equal to binder depth; free variable at root level | G2 |
 | 0x0302 | ERR_TC_UNIVERSE_VIOLATION | Universe 65 (exceeds ceiling 64); Girard-style Type_u : Type_u self-typing; non-subsingleton Prop elimination into Type 0 | G2 |
-| 0x0303 | ERR_TC_TYPE_MISMATCH | Applying BitVec 64 argument to BitVec 32 parameter; mismatched Pi codomain; explicit universe-level mismatch without lift | G2 |
-| 0x0304 | ERR_TC_NOT_A_FUNCTION | App whose head reduces to BitVec 64 or Universe 1 instead of Pi | G2 |
+| 0x0303 | ERR_TC_TYPE_MISMATCH | Applying BitVec 64 argument to BitVec 32 parameter; mismatched Pi codomain; explicit universe-level mismatch without lift; STACK body that returns a closure still holding its frame | G2 |
+| 0x0304 | ERR_TC_NOT_A_FUNCTION | App whose head reduces to BitVec 64 or Universe 1 instead of Pi; App whose head is a literal and whose argument is an unbound variable (the head is checked first) | G2 |
 | 0x0305 | ERR_TC_BITVEC_WIDTH_MISMATCH | BitVec width 0 or 65; BitVec Op combining BitVec 32 left operand with BitVec 64 right operand | G2 |
 | 0x0306 | ERR_QTT_LINEAR_DROPPED | Function ignoring a @1 LinearRegion parameter; match where arm A consumes a @1 token and arm B drops it | G2 |
 | 0x0307 | ERR_QTT_LINEAR_DUPLICATED | Passing the same @1 variable into both function and argument of App; double consumption inside sequential let bindings | G2 |
