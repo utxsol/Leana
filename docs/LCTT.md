@@ -139,7 +139,7 @@ All arithmetic is modulo 2^w, where w is the operand width. Both operands must h
 | 0x06, 0x07, 0x08 | and, or, xor | BitVec w | Bitwise |
 | 0x09, 0x0A, 0x0B | shl, lshr, ashr | BitVec w | Amount is the low L bits of the right operand, where L is the least number with 2^L >= w. An amount of w or more (possible only if w is not a power of 2) shifts every bit out |
 | 0x0C, 0x0D | not, neg | BitVec w | Unary |
-| 0x0E | bswap | BitVec w | Unary; w must be 16, 32 or 64 |
+| 0x0E | bswap | BitVec w | Unary; reverses the order of the bytes; w must be 16, 32 or 64 |
 | 0x10, 0x11, 0x12, 0x13, 0x14 | eq, ult, ule, slt, sle | BitVec 1 | 1 if true, 0 if false; slt and sle are signed two's complement |
 | 0x20, 0x21 | zext, sext | BitVec w' | Unary; w <= w' <= 64 |
 | 0x22 | trunc | BitVec w' | Unary; 1 <= w' <= w; keeps the low bits |
@@ -196,10 +196,10 @@ The region operand has type Region(b, len, perm). Region types convert when the 
  * Why This Is Sound: Reading a region as a plain byte string gives every form an ordinary total function, so the primitives cannot prove False. No form makes a region out of nothing except STACK, whose fresh result type forces the frame back before STACK returns. Every other runtime region uses at least one @1 variable, and the semiring turns any attempt to copy it into 0x0307.
  * What Is Not Provable Yet: Because these forms never reduce, Stage 5 can prove that an access is in bounds but nothing about the value it reads, such as a load returning what was just stored. Laws about memory contents come in a later addendum.
 8. Deterministic Bit-Blasting (added in v1.0.1)
-This section fixes the exact initial clauses for a 0x0C node. The kernel generates them and compares them, in order and literal by literal, with the obligation's initial clauses. Any difference, including the count, is 0x0408. The obligation's max_var_id must be at least the number of variables used here; higher variables are free for the solver.
+This section fixes the exact initial clauses for a 0x0C node. The kernel generates them and compares them, in order and literal by literal, with the obligation's initial clauses. Any difference, including the count, is 0x0408. The obligation's max_var_id must be at least the number of variables used here; higher variables are free for the solver. A smaller max_var_id is also 0x0408; the count includes variable 1 and the variables of binders that no clause mentions.
 Goal Form
- * The goal (payload_a) must be closed. Its type is inferred first, in the empty context, and must be Universe 0. It must then literally be a chain of Pi nodes, all at @0, ending in a conclusion. Any other shape is 0x0408.
- * Each binder type is either a BitVec node (a variable) or an EQ form at a BitVec type (a hypothesis). The conclusion is an EQ form at a BitVec type, or False.
+ * The goal (payload_a) must be closed. Its type is inferred first, in the empty context, and must be Universe 0. It must then literally be a chain of zero or more Pi nodes, all at @0, ending in a conclusion. Any other shape is 0x0408.
+ * Each binder type is either a BitVec node (a variable) or an EQ form whose type operand is literally a BitVec node (a hypothesis). The conclusion is such an EQ form, or False. A hypothesis creates no variables of its own but still takes a de Bruijn index.
  * Both sides of each EQ are built only from Var, BitVec Literal and BitVec Op nodes. The elaborator generalizes everything else to a variable and applies the proved goal to the real terms.
 Literals & Gates
 A literal is 2 * var_id, or 2 * var_id + 1 when negated. Variable 1 is the constant true, so T = 2 and F = 3. New variables are numbered in order of creation. Bits run from 0, the least significant. Each gate first tries its rules in the order listed; if none applies, it creates one variable g, emits its clauses and returns g.
@@ -213,7 +213,7 @@ Gates are never shared, reordered or otherwise simplified.
 Order of Emission
  * Create variable 1 and emit [T].
  * Walk the Pi chain from the outside in. A BitVec w binder creates w variables, bit 0 first. A hypothesis is blasted and asserted.
- * To blast an EQ, blast its left side, then its right side. Within one EQ each node is blasted once, at its first visit (left operand, right operand, then the node), and later visits reuse the result. Nothing is reused between EQs.
+ * To blast an EQ, blast its left side, then its right side. A BitVec Literal gives T for each 1 bit and F for each 0 bit. A Var gives the variables of its binder. Within one EQ each Arena index is blasted once, at its first visit (left operand, right operand, then the node), and later visits reuse the result; equal terms at different indices are not shared. Nothing is reused between EQs. This matters for soundness: EQs sit at different binder depths, so the same node can mean different variables in each.
  * Assert a Hypothesis x = y: for each bit i in ascending order, e = XOR(x_i, y_i), then emit [¬e].
  * Negate the Conclusion x = y: start with acc = F; for each bit i in ascending order, d = XOR(x_i, y_i), then acc = OR(acc, d). Emit [acc]. For the conclusion False, emit nothing.
 Circuits
@@ -222,9 +222,9 @@ Loops run over ascending bits unless stated otherwise. Inputs are a and b, of wi
  * CARRY(a, b, c): the same, without creating s_i.
  * add: s of ADD(a, b, F). sub: s of ADD(a, ¬b, T). neg: s of ADD(0, ¬a, T), where 0 is all F.
  * mul: acc = all F. For i from 0 to w - 1: for each j, row_j = F if j < i, else AND(a_(j-i), b_i); then acc = s of ADD(acc, row, F).
- * udiv, urem: R = w + 1 bits of F, and nb = ¬b extended with a top bit T. For i from w - 1 down to 0: S = [a_i, R_0, ..., R_(w-1)]; (D, q_i) = ADD(S, nb, T) over w + 1 bits; then for each j, R_j = MUX(q_i, D_j, S_j). udiv returns q, urem returns the low w bits of R. Each udiv or urem node builds its own circuit.
+ * udiv, urem: R = w + 1 bits of F, and nb = ¬b extended with a top bit T. For i from w - 1 down to 0: S = [a_i, R_0, ..., R_(w-1)]; (D, q_i) = ADD(S, nb, T) over w + 1 bits; then for j from 0 to w, R_j = MUX(q_i, D_j, S_j). udiv returns q, urem returns the low w bits of R. Each udiv or urem node builds its own circuit.
  * and, or, xor: one gate per bit. not: ¬a_i. bswap, zext, sext, trunc: rewiring only; zext fills with F and sext with the top bit of a.
- * shl, lshr, ashr: x = a. For s from 0 to L - 1, with d = 2^s: for each bit i, y_i = MUX(b_s, m_i, x_i), where m_i is x_(i-d) for shl and x_(i+d) for lshr and ashr; then x = y. An out-of-range m_i is F, or the top bit of a for ashr.
+ * shl, lshr, ashr: x = a. For s from 0 to L - 1, with d = 2^s: for each bit i, y_i = MUX(b_s, m_i, x_i), where m_i is x_(i-d) for shl and x_(i+d) for lshr and ashr; then x = y. An out-of-range m_i is F or, for ashr, the top bit of the original input a (not of the current x).
  * eq: acc = F; for each bit i: d = XOR(a_i, b_i), then acc = OR(acc, d). Returns ¬acc.
  * ult: ¬CARRY(a, ¬b, T). ule: ¬ult(b, a). slt: ult with the top bit of both inputs negated first. sle: ¬slt(b, a).
 A 64-bit mul uses about 12,000 variables and 40,000 clauses; a 64-bit udiv about 33,000 and 106,000. The 262,144-variable limit therefore allows only a few wide divisions per goal.

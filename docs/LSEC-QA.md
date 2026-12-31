@@ -33,7 +33,7 @@ Stage 4 & Goal Binding: Binary LRAT Certificate Verification (0x0401–0x0408)
 | 0x0405 | ERR_LRAT_RUP_FAILED | Add Clause with missing propagation hint; hint chain terminating without falsifying all literals; hint_count = 0 | G1 |
 | 0x0406 | ERR_LRAT_RAT_FAILED | RAT witness (bit 31 = 1) missing resolution partner for negated pivot; valid-looking RAT hint on wrong pivot literal | G1 |
 | 0x0407 | ERR_LRAT_NO_EMPTY_CLAUSE | Valid RUP steps that stop at a unit clause (lit_count = 1) without deriving lit_count = 0; zero-step obligation | G1 |
-| 0x0408 | ERR_LRAT_GOAL_CNF_MISMATCH | Valid UNSAT LRAT proof of a tautology (x != x) attached to a false 0x0C BitVec goal (0 == 1); altered initial clause | G2 |
+| 0x0408 | ERR_LRAT_GOAL_CNF_MISMATCH | Valid UNSAT LRAT proof of a tautology (x != x) attached to a false 0x0C BitVec goal (0 == 1); altered initial clause; max_var_id one below the number of variables the blasting uses | G2 |
 Stage 5: Core Typechecker, QTT Linearity & NbE (0x0301–0x0309)
 | Code | Symbolic Name | Mandatory Adversarial Corpus Fixtures | Gate |
 |---|---|---|---|
@@ -75,6 +75,7 @@ Differential & Memory-Safety Assertions
  * Exact Verdict Identity: For every single golden, compound, and fuzzed .kcert payload, execute verifyInProcess (Custard F#), verifyNativeC11 (libleana_kernel.so via LibraryImport), and standalone leana-verify CLI. Assert identical 32-bit hex status codes across all three; any divergence triggers 0x0602 and immediately fails CI.
  * Defensive-Copy Concurrency Test (F# Firewall): Spawn an adversarial background thread in F# that mutates the caller's ArenaWords and SbpfWords arrays immediately after invoking KernelFirewall.verifyInProcess (attempting a TOCTOU race). Assert that because Leana.KernelBridge defensively clones before entering Pulse, verdicts remain 100% deterministic and uncorrupted.
  * Dirty-Scratch Parity Test: Run every corpus fixture three times on both Custard F# and Custard C11, with every scratch word pre-filled with 0x00000000, 0xAAAAAAAA and 0xFFFFFFFF. All six status codes must be identical, proving that no verdict depends on what the scratch buffer held on entry.
+ * Golden Clause Lists (G2): For every BitVec Op at widths 1, 2, 3 and 8 (its smallest legal width if larger), and for one goal with hypotheses, corpus/ holds the exact initial clauses of LCTT section 8. The producer and both kernel extractions must match them word for word. Semantic tests alone cannot catch a harmless difference in clause order, which would still make valid proofs fail with 0x0408.
  * C11 Sanitizer Hardening (ASan + UBSan): Compile a dedicated sanitizer build of leana-verify and libleana_kernel.so with Clang -fsanitize=address,undefined -fno-sanitize-recover=all. Zero out-of-bounds reads, integer overflows, null dereferences, or unaligned accesses are permitted across the entire corpus and fuzz campaign.
  * .kcert-to-ELF Binding Negative Suite (leana-verify <cert> <program.so>): Mutate a valid paired .so (flip 1 byte in .text, shift e_entry, set e_flags = 0x2, add a PT_DYNAMIC header, shrink .rodata below 16 bytes, or zero the .rodata null-guard check) while leaving .kcert untouched—asserting standalone C11 leana-verify rejects every tampered .so with a non-zero exit code.
 Structure-Aware Mutation Fuzzing Campaign (Phase 3 / Gate G3)
