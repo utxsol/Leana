@@ -29,7 +29,7 @@ Every component whose defect could cause leana-verify to falsely emit exit code 
 2B. Build-Time Assurance TCB (Trusted Only If Skipping Manual C11 Code Review)
 | ID | Build-Time Component | Exact Role | Isolation Boundary |
 |---|---|---|---|
-| ATCB-01 | F* Typechecker & Pulse Elaborator | Verifies Leana.Spec and Leana.Entry.Pulse under --admit_smt_queries false, --fuel 0 --ifuel 0 | Runs strictly at kernel build time; zero F* runtime ships in leana-verify |
+| ATCB-01 | F* Typechecker & Pulse Elaborator | Verifies Leana.Spec and Leana.Entry.Pulse under --admit_smt_queries false, --fuel 0 --ifuel 0, --quake 3 from an empty cache | Runs strictly at kernel build time; zero F* runtime ships in leana-verify |
 | ATCB-02 | Pinned Z3 SMT Solver | Discharges Pulse separation-logic and arithmetic verification conditions during make check | Never linked into leana-verify, leanac, or user proof verification; pinned exact binary; proof stability checked with --quake 3 from an empty cache |
 | ATCB-03 | Custard C11 Extractor (--codegen C) | Translates verified Pulse ASTs into freestanding C11 source files | Output C11 is human-readable, diffable across releases, and validated by parity and sanitizer suites |
 3. Complete Enumeration of Untrusted Components (Explicitly Outside the Final TCB)

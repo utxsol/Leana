@@ -19,7 +19,7 @@ Convergence Window 1B (Integration Handoffs)
  * Codegen → Parity/LiteSVM: Agent 4 runs the first PORTABLE_DUAL bitvector test program through both LiteSVM (sBPF v3 .so) and F# LibraryImport (x86-64 .so).
 Hard Go/No-Go Gate G1 ("Skeleton Certified")
 Phase 2 cannot start until all four binary checks pass in CI:
- * Zero-Admit Kernel Gate: F* verifies Stages 1–4 with admit_smt_queries = false, fuel = 0, ifuel = 0, bounded z3rlimit, and warning-free Clang C11 compilation (-Wall -Wextra -Werror).
+ * Zero-Admit Kernel Gate: F* verifies Stages 1–4 with admit_smt_queries = false, fuel = 0, ifuel = 0, bounded z3rlimit, every proof passing --quake 3 from an empty cache, and warning-free Clang C11 compilation (-Wall -Wextra -Werror).
  * Dual-Extraction Parity Gate: 100% identical status codes between Custard F# and Custard C11 across at least 50 valid and malformed Stage 1–4 .kcert fixtures (zero 0x0602 divergences).
  * Sandbox Containment Gate: 100% rejection of adversarial PE escape attempts (System.IO, System.Reflection, Unsafe, P/Invoke, unsafe opcodes), deterministic fuel termination of infinite loops, and WeakReference proof that collectible AssemblyLoadContext instances unload cleanly.
  * Dual-Target Smoke Gate: At least one verified bitvector program compiles cleanly to both a LiteSVM-accepted SIMD-0189 sBPF v3 .so and a Linux x86-64 .so with bit-exact return parity and exit 0 from standalone C11 leana-verify.

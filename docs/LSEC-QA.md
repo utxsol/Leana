@@ -9,7 +9,7 @@ Stage 1: Framing, Header & Cryptographic Integrity (0x0101–0x0108)
 | 0x0103 | ERR_HDR_UNSUPPORTED_VERSION | major_version = 0; major_version = 2; major_version = 0xFFFF with valid magic | G1 |
 | 0x0104 | ERR_HDR_RESERVED_BITS | feature_flags bit 4 set (0x0010); bit 31 set (0x80000000); valid major = 1 with non-zero reserved bits | G1 |
 | 0x0105 | ERR_HDR_LENGTH_MISMATCH | 4 extra trailing zero bytes appended after valid payload; payload truncated by 1 byte | G1 |
-| 0x0106 | ERR_HDR_CAPACITY_EXCEEDED | node_count = 1,048,577; aux_pool_words = 2,097,153; lrat_word_count = 4,194,305; sbpf_word_count = 262,146; section counts whose byte sum would overflow u32 | G1 |
+| 0x0106 | ERR_HDR_CAPACITY_EXCEEDED | node_count = 1,048,577; aux_pool_words = 2,097,153; lrat_word_count = 4,194,305; sbpf_word_count = 262,146; section counts whose byte sum would overflow u32; scratch buffer one word too small, alone and combined with a wrong file size (0x0105) | G1 |
 | 0x0107 | ERR_HDR_FLAG_SECTION_CONFLICT | HAS_LRAT = 0 with lrat_word_count = 4; HAS_LRAT = 1 with lrat_word_count = 0; HAS_SBPF_V3 = 1 with sbpf_word_count = 6 or LINEAR_QTT_STRICT = 0 | G1 |
 | 0x0108 | ERR_HDR_SHA256_MISMATCH | Valid container with 1 bit flipped in final payload word; valid payload with zeroed payload_sha256 field | G1 |
 Stages 2 & 3: Aux Pool Walk & Arena Structural Integrity (0x0201–0x0208)
@@ -20,27 +20,27 @@ Stages 2 & 3: Aux Pool Walk & Arena Structural Integrity (0x0201–0x0208)
 | 0x0203 | ERR_ARENA_RESERVED_NODE_BITS | multiplicity = 3 or 7; reserved flag bit 13, 14, or 15 set; non-zero multiplicity on a Universe (0x01) node | G1 |
 | 0x0204 | ERR_ARENA_ACYCLICITY_VIOLATION | Self-loop (payload_a == i); forward reference (payload_b == i + 1); 2-node mutual cycle across Pi/App | G1 |
 | 0x0205 | ERR_ARENA_HASH32_MISMATCH | Valid DAG with 1 bit flipped in Word 3 (hash32); valid Word 0..2 mutation without recomputing FNV-1a (with valid outer SHA-256) | G1 |
-| 0x0206 | ERR_AUX_MALFORMED_RECORD | Unknown record_kind = 0x0000 or 0x0008; payload_word_len extending past aux_pool_words; 1 leftover unconsumed trailing word | G1 |
+| 0x0206 | ERR_AUX_MALFORMED_RECORD | Unknown record_kind = 0x0000 or 0x0009; LOCKSTEP_WITNESS (0x0008) with HAS_SBPF_V3 = 0 or with payload_word_len = 0; payload_word_len extending past aux_pool_words; 1 leftover unconsumed trailing word | G1 |
 | 0x0207 | ERR_AUX_BAD_OFFSET | BV64_LIT Arena node pointing to mid-record offset; offset pointing to SBPF_REGION instead of BV64_LIT; offset ≥ aux_pool_words | G1 |
 | 0x0208 | ERR_AUX_NONCANONICAL_LITERAL | BitVec 8 literal with bit 8 set (0x0100); BitVec 32 literal with non-zero hi32; BitVec 1 literal with value 2 | G1 |
 Stage 4 & Goal Binding: Binary LRAT Certificate Verification (0x0401–0x0408)
 | Code | Symbolic Name | Mandatory Adversarial Corpus Fixtures | Gate |
 |---|---|---|---|
-| 0x0401 | ERR_LRAT_TRUNCATED_STREAM | Obligation header cut mid-word; Add Clause step whose lit_count + hint_count exceeds remaining lrat_word_count; truncated Delete list | G1 |
+| 0x0401 | ERR_LRAT_TRUNCATED_STREAM | Obligation header cut mid-word; Add Clause step whose lit_count + hint_count exceeds remaining lrat_word_count; truncated initial clause; truncated Delete list | G1 |
 | 0x0402 | ERR_LRAT_BAD_OBLIGATION_ID | Obligation IDs starting at 1 instead of 0; skipped ID (0, 2); 0x0C node referencing non-existent obligation_id | G1 |
-| 0x0403 | ERR_LRAT_BAD_OP_OR_VAR | Step op_word set to 0, 3, or non-zero high 16 bits; max_var_id = 0 or 262,145; literal 2 * var_id exceeding max_var_id | G1 |
+| 0x0403 | ERR_LRAT_BAD_OP_OR_VAR | Step op_word set to 0, 3, or non-zero high 16 bits; max_var_id = 0 or 262,145; literal whose var_id exceeds max_var_id; literal words 0 and 1 (var_id = 0), each in an initial clause and in an Add Clause step | G1 |
 | 0x0404 | ERR_LRAT_CLAUSE_ID_ORDER | Non-increasing clause_id (duplicate or decreasing); hint referencing deleted clause_id; hint referencing future clause_id | G1 |
 | 0x0405 | ERR_LRAT_RUP_FAILED | Add Clause with missing propagation hint; hint chain terminating without falsifying all literals; hint_count = 0 | G1 |
 | 0x0406 | ERR_LRAT_RAT_FAILED | RAT witness (bit 31 = 1) missing resolution partner for negated pivot; valid-looking RAT hint on wrong pivot literal | G1 |
 | 0x0407 | ERR_LRAT_NO_EMPTY_CLAUSE | Valid RUP steps that stop at a unit clause (lit_count = 1) without deriving lit_count = 0; zero-step obligation | G1 |
-| 0x0408 | ERR_LRAT_GOAL_CNF_MISMATCH | Valid UNSAT LRAT proof of a tautology (x != x) attached to a false 0x0C BitVec goal (0 == 1); altered initial clause | G2 |
+| 0x0408 | ERR_LRAT_GOAL_CNF_MISMATCH | Valid UNSAT LRAT proof of a tautology (x != x) attached to a false 0x0C BitVec goal (0 == 1); altered initial clause; max_var_id one below the number of variables the blasting uses | G2 |
 Stage 5: Core Typechecker, QTT Linearity & NbE (0x0301–0x0309)
 | Code | Symbolic Name | Mandatory Adversarial Corpus Fixtures | Gate |
 |---|---|---|---|
 | 0x0301 | ERR_TC_UNBOUND_VAR | Var with de Bruijn index equal to binder depth; free variable at root level | G2 |
 | 0x0302 | ERR_TC_UNIVERSE_VIOLATION | Universe 65 (exceeds ceiling 64); Girard-style Type_u : Type_u self-typing; non-subsingleton Prop elimination into Type 0 | G2 |
-| 0x0303 | ERR_TC_TYPE_MISMATCH | Applying BitVec 64 argument to BitVec 32 parameter; mismatched Pi codomain; explicit universe-level mismatch without lift | G2 |
-| 0x0304 | ERR_TC_NOT_A_FUNCTION | App whose head reduces to BitVec 64 or Universe 1 instead of Pi | G2 |
+| 0x0303 | ERR_TC_TYPE_MISMATCH | Applying BitVec 64 argument to BitVec 32 parameter; mismatched Pi codomain; explicit universe-level mismatch without lift; STACK body that returns a closure still holding its frame; CTOR of a False declaration in runtime mode (index checked before 0x0308) | G2 |
+| 0x0304 | ERR_TC_NOT_A_FUNCTION | App whose head reduces to BitVec 64 or Universe 1 instead of Pi; App whose head is a literal and whose argument is an unbound variable (the head is checked first) | G2 |
 | 0x0305 | ERR_TC_BITVEC_WIDTH_MISMATCH | BitVec width 0 or 65; BitVec Op combining BitVec 32 left operand with BitVec 64 right operand | G2 |
 | 0x0306 | ERR_QTT_LINEAR_DROPPED | Function ignoring a @1 LinearRegion parameter; match where arm A consumes a @1 token and arm B drops it | G2 |
 | 0x0307 | ERR_QTT_LINEAR_DUPLICATED | Passing the same @1 variable into both function and argument of App; double consumption inside sequential let bindings | G2 |
@@ -54,9 +54,9 @@ Stage 6: sBPF v3 Sandbox, CU & Lowering (0x0501–0x0508)
 | 0x0503 | ERR_SBPF_JUMP_OUT_OF_BOUNDS | ja targeting pc = -1 or pc = insn_count; branch targeting slot pc + 1 (middle) of a 128-bit lddw; entrypoint_pc >= insn_count | G2 |
 | 0x0504 | ERR_SBPF_STACK_FRAME_BREACH | stack_frame_bytes = 4,104 or 12 (non-multiple of 8); instruction writing to r10; load from [r10 - 4104]; static call chain depth 65 | G2 |
 | 0x0505 | ERR_SBPF_MEMORY_SANDBOX | .rodata SBPF_REGION with base_vaddr = 0 or 7 (address-zero null-guard breach); W+X region (perm = 6); store to read-only account; u64 base+len wraparound; overlapping writable regions | G2 |
-| 0x0506 | ERR_SBPF_CU_BOUND_EXCEEDED | Unannotated backward branch; loop whose K * body_cu + header_cu exceeds max_cu_budget; max_cu_budget = 1,400,001; u64 CU sum overflow | G2 |
+| 0x0506 | ERR_SBPF_CU_BOUND_EXCEEDED | Unannotated backward branch; loop whose K * body_cu + header_cu exceeds max_cu_budget; max_cu_budget = 1,400,001; u64 CU sum overflow; LOOP_BOUND with max_trips = 0 or witness_term_id = node_count | G2 |
 | 0x0507 | ERR_SBPF_FORBIDDEN_SYSCALL | Static syscall (0x85, src=0) for sol_invoke_signed_c with bit 7 cleared in mask; unknown Murmur32 hash; reserved bit 18 set in mask | G2 |
-| 0x0508 | ERR_SBPF_LOWERING_MISMATCH | Valid sBPF v3 program whose return behavior or instruction stream does not match the Stage 5 verified 0x0D Arena anchor | G2 |
+| 0x0508 | ERR_SBPF_LOWERING_MISMATCH | Valid sBPF v3 program whose return behavior or instruction stream does not match the Stage 5 verified 0x0D Arena anchor; otherwise valid certificate carrying a LOCKSTEP_WITNESS (0x0008) record, which must pass Stages 1–5 first | G2 |
 Host Firewall Only (0x0601–0x0602)
 | Code | Symbolic Name | Mandatory Adversarial Corpus Fixtures | Gate |
 |---|---|---|---|
@@ -74,6 +74,8 @@ This suite guarantees that the fast in-process .NET 10 kernel (--codegen FSharp)
 Differential & Memory-Safety Assertions
  * Exact Verdict Identity: For every single golden, compound, and fuzzed .kcert payload, execute verifyInProcess (Custard F#), verifyNativeC11 (libleana_kernel.so via LibraryImport), and standalone leana-verify CLI. Assert identical 32-bit hex status codes across all three; any divergence triggers 0x0602 and immediately fails CI.
  * Defensive-Copy Concurrency Test (F# Firewall): Spawn an adversarial background thread in F# that mutates the caller's ArenaWords and SbpfWords arrays immediately after invoking KernelFirewall.verifyInProcess (attempting a TOCTOU race). Assert that because Leana.KernelBridge defensively clones before entering Pulse, verdicts remain 100% deterministic and uncorrupted.
+ * Dirty-Scratch Parity Test: Run every corpus fixture three times on both Custard F# and Custard C11, with every scratch word pre-filled with 0x00000000, 0xAAAAAAAA and 0xFFFFFFFF. All six status codes must be identical, proving that no verdict depends on what the scratch buffer held on entry.
+ * Golden Clause Lists (G2): For every BitVec Op at widths 1, 2, 3 and 8 (its smallest legal width if larger), and for one goal with hypotheses, corpus/ holds the exact initial clauses of LCTT section 8. The producer and both kernel extractions must match them word for word. Semantic tests alone cannot catch a harmless difference in clause order, which would still make valid proofs fail with 0x0408.
  * C11 Sanitizer Hardening (ASan + UBSan): Compile a dedicated sanitizer build of leana-verify and libleana_kernel.so with Clang -fsanitize=address,undefined -fno-sanitize-recover=all. Zero out-of-bounds reads, integer overflows, null dereferences, or unaligned accesses are permitted across the entire corpus and fuzz campaign.
  * .kcert-to-ELF Binding Negative Suite (leana-verify <cert> <program.so>): Mutate a valid paired .so (flip 1 byte in .text, shift e_entry, set e_flags = 0x2, add a PT_DYNAMIC header, shrink .rodata below 16 bytes, or zero the .rodata null-guard check) while leaving .kcert untouched—asserting standalone C11 leana-verify rejects every tampered .so with a non-zero exit code.
 Structure-Aware Mutation Fuzzing Campaign (Phase 3 / Gate G3)
