@@ -3,7 +3,7 @@ Leana sBPF v3 Formal Target Specification (LSBPF v1.0) defines the exact Solana 
 Leana targets the finalized Solana sBPF v3 standard enforced for all new Mainnet deployments and upgrades under SIMD-0500, comprising SIMD-0178 (static syscalls), SIMD-0189 (stricter ELF headers), and SIMD-0377 (upstream eBPF v3 ISA compatibility).
 Builder agents must not carry over legacy sBPF v1 or v2 assumptions—sBPF v3 is not a superset of v2 and explicitly reverts prior Solana-specific ISA divergences:
  * No v2 PQR Arithmetic: The sBPF v2 PQR class (udiv, urem, sdiv, srem, lmul) is removed. Standard eBPF ALU64/ALU32 multiplication, unsigned division, and modulo encodings apply.
- * Restored Standard eBPF Operations: lddw (128-bit double-slot immediate load), neg, le (byte-swap), and standard eBPF memory instruction encodings are restored.
+ * Restored Standard eBPF Operations: lddw (128-bit double-slot immediate load), neg, le, and standard eBPF memory instruction encodings are restored.
  * No Dynamic Stack Frames or Stack Gaps: sBPF v3 drops v1/v2 dynamic stack frames and disables legacy v0 virtual stack frame gaps.
  * Strict ELF Container Contract (leana-codegen-sbpf output): Emitted .so artifacts must declare e_flags = 0x3 and e_machine = EM_BPF (247), omit all dynamic linking sections (PT_DYNAMIC, runtime relocations), and conform to the canonical two-segment v3 layout (.rodata + .text).
 2. Verified sBPF v3 Instruction-Set Subset
@@ -11,8 +11,8 @@ Every standard instruction occupies one 64-bit word (2 x u32 in .kcert Section 4
 Permitted Instruction Classes
 | Class | Allowed Operations in Leana Verified Subset | Kernel Verification Rules & Invariants |
 |---|---|---|
-| ALU64 (0x07 / 0x0f) | add, sub, mul, div, mod, or, and, lsh, rsh, arsh, neg, xor, mov (both _imm and _reg) | All arithmetic uses 64-bit two's-complement wrapping semantics; shift amounts are masked mod 64; div/mod require a proven non-zero divisor (@0 proof or non-zero immediate) |
-| ALU32 (0x04 / 0x0c) | Same 32-bit ALU set plus le16, le32, le64 endian conversions | Zero-extends 32-bit result into 64-bit dst register; div32/mod32 require proven non-zero 32-bit divisor |
+| ALU64 (0x07 / 0x0f) | add, sub, mul, div, mod, or, and, lsh, rsh, arsh, neg, xor, mov (both _imm and _reg) | All arithmetic uses 64-bit two's-complement wrapping semantics; register shift amounts are masked mod 64; an immediate shift must be below the operand width (64 or 32), because Agave rejects the program at load otherwise (0x0502); div/mod require a proven non-zero divisor (@0 proof or non-zero immediate) |
+| ALU32 (0x04 / 0x0c) | Same 32-bit ALU set plus be16, be32, be64 (byte-swap) and le16, le32, le64 (truncate to width, no swap) endian conversions | Zero-extends 32-bit result into 64-bit dst register; div32/mod32 require proven non-zero 32-bit divisor |
 | 64-Bit Load Immediate (0x18) | lddw (occupies slots pc and pc + 1) | Second slot must have opcode = 0, dst = 0, src = 0, offset = 0; no jump or call target may land on slot pc + 1 (ERR_SBPF_JUMP_OUT_OF_BOUNDS, 0x0503) |
 | Memory Load / Store | Standard eBPF encodings: ldxb/ldxh/ldxw/ldxdw and stxb/stxh/stxw/stxdw (plus stb/sth/stw/stdw immediate stores) | Base register must carry an active @1 LinearRegion proof covering [base + offset, base + offset + width) with matching R or W permission (ERR_SBPF_MEMORY_SANDBOX, 0x0505) |
 | 64-Bit & 32-Bit Branches | Unconditional ja; conditional 64-bit (jeq, jgt, jge, jset, jne, jsgt, jsge, jlt, jle, jslt, jsle) and SIMD-0377 32-bit (jeq32..jsle32) | Static PC-relative target pc + 1 + offset must stay within 0 .. insn_count - 1 and never split a lddw (0x0503); backward edges require a verified loop-bound annotation (0x0506) |
@@ -21,7 +21,7 @@ Permitted Instruction Classes
 | Function Return (0x95) | exit / return | Must be the terminal instruction on every control-flow path; all @1 linear stack tokens must be closed and returned |
 Explicitly Forbidden Instructions (Rejected with ERR_SBPF_ILLEGAL_OPCODE, 0x0502)
  * Indirect Calls (callx, 0x8d): Although SIMD-0377 defines callx with the target register in dst, Leana's verified v1.0 subset forbids indirect function calls entirely so the call graph, call depth, and worst-case CU bound remain 100% statically decidable without runtime CFI checks.
- * Removed v2 PQR & Legacy Encodings: Any sBPF v2 PQR opcode (lmul, udiv, sdiv, urem, srem), deprecated be byte-swaps (unless explicitly enabled), or non-canonical zero fields in unused instruction bits are rejected immediately.
+ * Removed v2 PQR & Legacy Encodings: Any sBPF v2 PQR opcode (lmul, udiv, sdiv, urem, srem), or non-canonical zero fields in unused instruction bits are rejected immediately.
  * Unchecked Division by Zero: Even though the Solana runtime traps on division by zero, Leana forbids runtime traps in verified code—every div/mod must carry a static non-zero divisor proof.
  * Writing to r10: Any instruction naming r10 as its destination register is rejected (ERR_SBPF_STACK_FRAME_BREACH, 0x0504).
 3. Register Conventions & Calling ABI
@@ -71,8 +71,8 @@ Core v1.0 Syscall Bitmask Assignments & Linear Contracts
 | 10 | sol_sha256 | r1: R slice-vec, r2: vals_len, r3: W 32B hash out | Deterministic SHA-256 over validated input slices |
 | 11 | sol_keccak256 | Same as bit 10 | Deterministic Keccak-256 |
 | 12 | sol_blake3 | Same as bit 10 | Deterministic BLAKE3 |
-| 13 | sol_get_clock_sysvar | r1: W 40-byte aligned Clock buffer | Populates Clock sysvar (slot, epoch, unix_timestamp) |
-| 14 | sol_get_rent_sysvar | r1: W 17-byte Rent buffer | Populates Rent sysvar |
+| 13 | sol_get_clock_sysvar | r1: W 40-byte, 8-byte-aligned Clock buffer, outside the Input region | Populates Clock sysvar (slot, epoch, unix_timestamp) |
+| 14 | sol_get_rent_sysvar | r1: W 24-byte, 8-byte-aligned Rent buffer, outside the Input region (Agave writes the padded 24-byte struct, not the 17-byte serialized form) | Populates Rent sysvar |
 | 15 | sol_set_return_data | r1: R data slice, r2: len (<= 1,024 B) | Writes CPI return buffer |
 | 16 | sol_get_return_data | r1: W data out, r2: max_len, r3: W 32B program ID out | Returns actual byte length in r0 |
 | 17 | abort / sol_panic_ | None (or R file/line metadata for sol_panic_) | Diverging (False return); terminates execution immediately |
@@ -90,16 +90,18 @@ Every permitted syscall deducts a deterministic static cost from the caller's @1
 |---|---|
 | Logging (sol_log_) | max(100, byte_len) CU (requires static upper bound on byte_len) |
 | Scalar Log (sol_log_64_, sol_log_compute_units_) | 100 CU flat |
-| Memory Ops (sol_memcpy_, memmove, memcmp, memset) | max(10, floor(byte_len / 8)) CU (charged against proven max_len) |
+| Memory Ops (sol_memcpy_, memmove, memcmp, memset) | max(10, floor(byte_len / 250)) CU (charged against proven max_len) |
 | CPI (sol_invoke_signed_c) | 946 CU base invocation cost (per active SIMD-0339) + per-account/data translation overhead + caller-declared callee CU reserve |
 | PDA Derivation (create / try_find) | 1,500 CU per create_program_address; 1,500 * max_bumps (worst-case 256 * 1,500 if unbounded) for try_find_program_address |
-| Hashing (sha256, keccak256, blake3) | Base cost (85 CU for SHA-256/Keccak, 60 CU for BLAKE3) + per-byte cost over proven total input length |
-| Sysvars & Return Data | Fixed 100 CU base (plus byte scaling for set_return_data) |
+| Hashing (sha256, keccak256, blake3) | 85 CU base for all three + max(10, floor(slice_len / 2)) CU for each input slice, using proven slice count and lengths |
+| Sysvars | 100 CU + in-memory struct size: 140 CU for Clock, 124 CU for Rent |
+| Return Data | set: 100 + floor(len / 250) CU; get: 100 + floor((max_len + 32) / 250) CU |
+| Diverging (abort, sol_panic_) | 0 CU for abort; proven file-name byte length for sol_panic_ |
 3. Control-Flow Graph (CFG) Accumulation & Loop Bounds
 Leana.SBPF.Pulse computes the program's worst-case CU bound in a single deterministic pass over the verified CFG:
  * Straight-Line Basic Blocks: Sum the exact CU cost of all instructions and syscalls within the block.
  * Acyclic Branches (if/match): At every merge point, take the max of incoming path CU totals (preventing path explosion while remaining strictly sound).
- * Bounded Loops (Backward Edges): Unbounded backward branches are rejected (0x0506). Every backward jump in .text must match a verified loop-bound record in Section 2 proving an exact maximum iteration count K \ge 1 (derived either from a compile-time constant bound or a decreasing @0 integer variant checked in Stage 5). The verifier charges K * worst_case_body_cu + loop_header_cu and checks for u64 overflow.
+ * Bounded Loops (Backward Edges): Unbounded backward branches are rejected (0x0506). Every backward jump in .text must match a LOOP_BOUND record (record_kind 0x0006) in Section 2 proving an exact maximum iteration count K \ge 1 (derived either from a compile-time constant bound or a decreasing @0 integer variant checked in Stage 5). The verifier charges K * worst_case_body_cu + loop_header_cu and checks for u64 overflow.
  * Global Ceiling Assertion: The resulting root entrypoint upper bound must satisfy proven_worst_case_cu <= max_cu_budget and max_cu_budget <= 1_400_000.
 4. Differential Validation Against Agave / LiteSVM
 Because formal CU constants and sBPF v3 edge cases (such as exact syscall byte-rounding and SIMD feature gates) are defined by Solana consensus rather than pure mathematics, leana-diff continuously executes compiled .so artifacts on Agave / LiteSVM across randomized account fixtures and asserts two invariants:

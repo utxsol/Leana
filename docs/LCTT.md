@@ -15,7 +15,7 @@ Context accounting is governed by the three-element zero-one-many semiring:
 |---|---|---|---|
 | Addition (\rho_1 + \rho_2) | 0 + x = x | 1 + 1 = ω, 1 + ω = ω | ω + x = ω |
 | Multiplication (\rho_1 \cdot \rho_2) | 0 · x = 0 | 1 · x = x | ω · 1 = ω, ω · ω = ω |
-| Sub-usage Ordering (\le) | 0 is only ≤ 0 (exact) | 1 ≤ 1 and 1 ≤ ω (wait: strict linearity forbids weakening 1 to 0) | ω permits 0, 1, or many uses |
+| Sub-usage Ordering (\le) | 0 is only ≤ 0 (exact) | 1 ≤ 1 and 1 ≤ ω; 1 never weakens to 0 | ω permits 0, 1, or many uses |
  * Exact Semantics of Each Grade:
    * @0 (Erased / Compile-Time Only): Exists solely for types, dependent indices, bounds proofs, and ghost specifications. It can be referenced arbitrarily often inside other @0 positions (types and proof terms), zero times in runtime (@1 or @ω) positions, and is completely erased before sBPF v3 or x86-64 code generation.
    * @1 (Linear / Owned Exactly Once): Must be consumed exactly once along every reachable execution path. It cannot be silently dropped (preventing leaked accounts, unclosed frames, or lost memory tokens) and cannot be duplicated (preventing mutable aliasing).

@@ -77,7 +77,7 @@ ELF64 File Header (Elf64_Ehdr)
 Required Sections & Exact Permissions
 | Section Name | sh_type | sh_flags | Alignment | Contents & Contract |
 |---|---|---|---|---|
-| .text | SHT_PROGBITS | SHF_ALLOC | SHF_EXECINSTR | 16 bytes | Verified x86-64 machine code; every exported function starts on a 16-byte boundary |
+| .text | SHT_PROGBITS | SHF_ALLOC + SHF_EXECINSTR | 16 bytes | Verified x86-64 machine code; every exported function starts on a 16-byte boundary |
 | .rodata (if non-empty) | SHT_PROGBITS | SHF_ALLOC | 16 bytes | Immutable constants and lookup tables; addressed exclusively via RIP-relative [rip + disp32] |
 | .rela.text (if relocs exist) | SHT_RELA | SHF_INFO_LINK | 8 bytes | Explicit-addend relocations targeting .text (strictly restricted to the two types below) |
 | .symtab | SHT_SYMTAB | 0 | 8 bytes | Local internal functions (STB_LOCAL), exported Leana entrypoints (STB_GLOBAL, STT_FUNC, exact st_size), and whitelisted SHN_UNDEF host symbols |

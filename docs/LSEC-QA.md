@@ -8,8 +8,8 @@ Stage 1: Framing, Header & Cryptographic Integrity (0x0101–0x0108)
 | 0x0102 | ERR_HDR_BAD_MAGIC | Byte-swapped magic ("CANL"); lowercase ("lnac"); 1-bit flip in byte 0x03 | G1 |
 | 0x0103 | ERR_HDR_UNSUPPORTED_VERSION | major_version = 0; major_version = 2; major_version = 0xFFFF with valid magic | G1 |
 | 0x0104 | ERR_HDR_RESERVED_BITS | feature_flags bit 4 set (0x0010); bit 31 set (0x80000000); valid major = 1 with non-zero reserved bits | G1 |
-| 0x0105 | ERR_HDR_LENGTH_MISMATCH | 4 extra trailing zero bytes appended after valid payload; payload truncated by 1 byte; u32 sum overflow attempt in header counts | G1 |
-| 0x0106 | ERR_HDR_CAPACITY_EXCEEDED | node_count = 1,048,577; aux_pool_words = 2,097,153; lrat_word_count = 4,194,305; sbpf_word_count = 262,146 | G1 |
+| 0x0105 | ERR_HDR_LENGTH_MISMATCH | 4 extra trailing zero bytes appended after valid payload; payload truncated by 1 byte | G1 |
+| 0x0106 | ERR_HDR_CAPACITY_EXCEEDED | node_count = 1,048,577; aux_pool_words = 2,097,153; lrat_word_count = 4,194,305; sbpf_word_count = 262,146; section counts whose byte sum would overflow u32 | G1 |
 | 0x0107 | ERR_HDR_FLAG_SECTION_CONFLICT | HAS_LRAT = 0 with lrat_word_count = 4; HAS_LRAT = 1 with lrat_word_count = 0; HAS_SBPF_V3 = 1 with sbpf_word_count = 6 or LINEAR_QTT_STRICT = 0 | G1 |
 | 0x0108 | ERR_HDR_SHA256_MISMATCH | Valid container with 1 bit flipped in final payload word; valid payload with zeroed payload_sha256 field | G1 |
 Stages 2 & 3: Aux Pool Walk & Arena Structural Integrity (0x0201–0x0208)
@@ -20,7 +20,7 @@ Stages 2 & 3: Aux Pool Walk & Arena Structural Integrity (0x0201–0x0208)
 | 0x0203 | ERR_ARENA_RESERVED_NODE_BITS | multiplicity = 3 or 7; reserved flag bit 13, 14, or 15 set; non-zero multiplicity on a Universe (0x01) node | G1 |
 | 0x0204 | ERR_ARENA_ACYCLICITY_VIOLATION | Self-loop (payload_a == i); forward reference (payload_b == i + 1); 2-node mutual cycle across Pi/App | G1 |
 | 0x0205 | ERR_ARENA_HASH32_MISMATCH | Valid DAG with 1 bit flipped in Word 3 (hash32); valid Word 0..2 mutation without recomputing FNV-1a (with valid outer SHA-256) | G1 |
-| 0x0206 | ERR_AUX_MALFORMED_RECORD | Unknown record_kind = 0x0000 or 0x0006; payload_word_len extending past aux_pool_words; 1 leftover unconsumed trailing word | G1 |
+| 0x0206 | ERR_AUX_MALFORMED_RECORD | Unknown record_kind = 0x0000 or 0x0008; payload_word_len extending past aux_pool_words; 1 leftover unconsumed trailing word | G1 |
 | 0x0207 | ERR_AUX_BAD_OFFSET | BV64_LIT Arena node pointing to mid-record offset; offset pointing to SBPF_REGION instead of BV64_LIT; offset ≥ aux_pool_words | G1 |
 | 0x0208 | ERR_AUX_NONCANONICAL_LITERAL | BitVec 8 literal with bit 8 set (0x0100); BitVec 32 literal with non-zero hi32; BitVec 1 literal with value 2 | G1 |
 Stage 4 & Goal Binding: Binary LRAT Certificate Verification (0x0401–0x0408)
@@ -50,10 +50,10 @@ Stage 6: sBPF v3 Sandbox, CU & Lowering (0x0501–0x0508)
 | Code | Symbolic Name | Mandatory Adversarial Corpus Fixtures | Gate |
 |---|---|---|---|
 | 0x0501 | ERR_SBPF_BAD_SUBHEADER | sbpf_version = 0 or 2; odd sbpf_word_count; insn_count == 0; insn_count != (sbpf_word_count - 8) / 2 | G2 |
-| 0x0502 | ERR_SBPF_ILLEGAL_OPCODE | Legacy sBPF v2 PQR opcode (udiv/sdiv/lmul); indirect callx (0x8d); non-zero unused bits in lddw slot 2; unchecked div with potentially zero register | G2 |
+| 0x0502 | ERR_SBPF_ILLEGAL_OPCODE | Legacy sBPF v2 PQR opcode (udiv/sdiv/lmul); indirect callx (0x8d); non-zero unused bits in lddw slot 2; unchecked div with potentially zero register; immediate shift equal to the operand width | G2 |
 | 0x0503 | ERR_SBPF_JUMP_OUT_OF_BOUNDS | ja targeting pc = -1 or pc = insn_count; branch targeting slot pc + 1 (middle) of a 128-bit lddw; entrypoint_pc >= insn_count | G2 |
 | 0x0504 | ERR_SBPF_STACK_FRAME_BREACH | stack_frame_bytes = 4,104 or 12 (non-multiple of 8); instruction writing to r10; load from [r10 - 4104]; static call chain depth 65 | G2 |
-| 0x0505 | ERR_SBPF_MEMORY_SANDBOX | .rodata SBPF_REGION with base_vaddr = 0 or 7 (address-zero null-guard breach); `W | X region (perm = 6); store to read-only account; u64` base+len wraparound; overlapping writable regions |
+| 0x0505 | ERR_SBPF_MEMORY_SANDBOX | .rodata SBPF_REGION with base_vaddr = 0 or 7 (address-zero null-guard breach); W+X region (perm = 6); store to read-only account; u64 base+len wraparound; overlapping writable regions | G2 |
 | 0x0506 | ERR_SBPF_CU_BOUND_EXCEEDED | Unannotated backward branch; loop whose K * body_cu + header_cu exceeds max_cu_budget; max_cu_budget = 1,400,001; u64 CU sum overflow | G2 |
 | 0x0507 | ERR_SBPF_FORBIDDEN_SYSCALL | Static syscall (0x85, src=0) for sol_invoke_signed_c with bit 7 cleared in mask; unknown Murmur32 hash; reserved bit 18 set in mask | G2 |
 | 0x0508 | ERR_SBPF_LOWERING_MISMATCH | Valid sBPF v3 program whose return behavior or instruction stream does not match the Stage 5 verified 0x0D Arena anchor | G2 |
