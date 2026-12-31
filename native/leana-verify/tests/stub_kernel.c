@@ -4,6 +4,8 @@
  *   "ECHO" ...            returns a digest of every argument, so a test can prove they arrived intact
  *   anything else         returns STUB_NO_VERDICT, which is outside the status registry
  *
+ *   node_count "GRDY"     makes the scratch helper ask for more than any kernel may
+ *
  * It keeps the real kernel's contract: a scratch buffer below the required size gives 0x0106, scratch
  * is treated as garbage and overwritten, and every input byte is read so that a sanitizer sees a
  * wrong length. */
@@ -17,6 +19,7 @@
 #define COUNTS_OFFSET 0x10
 #define COMMAND_BYTES 4
 #define BASE_SCRATCH_WORDS UINT32_C(16)
+#define GREEDY_NODE_COUNT UINT32_C(0x59445247)
 
 static uint32_t load_le32(const uint8_t *bytes)
 {
@@ -35,6 +38,9 @@ uint32_t Leana_Entry_Pulse_required_scratch_words(uint32_t node_count,
                                                   uint32_t lrat_word_count,
                                                   uint32_t sbpf_word_count)
 {
+    if (node_count == GREEDY_NODE_COUNT) {
+        return LEANA_MAX_SCRATCH_WORDS + 1;
+    }
     return BASE_SCRATCH_WORDS + clamp(node_count, 1048576) + clamp(aux_pool_words, 2097152) +
            clamp(lrat_word_count, 4194304) + clamp(sbpf_word_count, 262144);
 }

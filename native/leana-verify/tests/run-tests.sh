@@ -115,6 +115,14 @@ test_hostile_counts() {
   expect "counts of FFFFFFFF" 1 "0x0106 ERR_HDR_CAPACITY_EXCEEDED" "$work/counts"
 }
 
+test_scratch_request_above_the_limit() {
+  stub_file "$work/greedy" 00000000
+  truncate -s 16 "$work/greedy"
+  printf 'GRDY' >>"$work/greedy"
+  truncate -s 64 "$work/greedy"
+  expect "scratch request above the limit" 9 "asked for 16777217 scratch words" "$work/greedy"
+}
+
 # Only reading is tested: the stub gives no verdict for a real certificate.
 test_corpus_is_readable() {
   local file count=0
@@ -132,6 +140,7 @@ test_arguments
 test_unreadable_files
 test_sizes
 test_hostile_counts
+test_scratch_request_above_the_limit
 test_corpus_is_readable
 
 echo "$(basename "$tool"): $passed passed, $failed failed (stub kernel; no certificate was verified)"
