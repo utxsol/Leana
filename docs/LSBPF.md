@@ -32,6 +32,13 @@ sBPF v3 provides eleven 64-bit architectural registers (r0–r10) plus the hidde
 | r1 – r5 | Function & syscall arguments (up to 5) | Caller-saved (clobbered by calls) | At program entry, r1 holds MM_INPUT_START (0x4_0000_0000) bound to the root Sealevel input @1 LinearRegion; r2–r5 are uninitialized until written |
 | r6 – r9 | General-purpose preserved registers | Callee-saved (saved/restored by VM call frames) | Preserved across internal calls and syscalls; ideal for holding long-lived @1 LinearRegion base pointers and account cursors |
 | r10 | Read-only stack frame pointer | VM-managed, strictly read-only | Points to the top of the current 4,096-byte stack frame; accessed exclusively via negative offsets [-stack_frame_bytes .. -1] |
+Internal Return Convention (clarified in v1.0.2)
+This convention applies only to internal Leana calls (0x85 with src = 1). Syscalls, the program entrypoint and every public Solana interface are unchanged: at program exit only r0 has a meaning.
+ * Single Return: A function that returns one component returns it in r0. After the call r1–r5 are uninitialized.
+ * Pair Return: A function that returns an LLIR Pair(T_a, T_b) returns the first component in r0 and the second in r1. After the call r2–r5 are uninitialized, and r1 is an initialized caller-saved register that the next call clobbers.
+ * No Memory Traffic: The caller reserves no stack slot, passes no hidden return buffer, and the callee never writes to the caller's frame.
+ * Linear Transfer: Returning a region moves its @1 capability from callee to caller exactly once. A region of the callee's own stack frame must never be returned.
+ * Mandatory Stage 6 Requirement (G2): For every internal call, Stage 6 must check that the callee establishes this convention on every return path and that the caller reads only the return registers the callee's type defines. This adds no status code.
 Stack Frame & Call Depth Invariants (ERR_SBPF_STACK_FRAME_BREACH, 0x0504)
  * Fixed Frame Ceiling: Every function frame is capped at 4,096 bytes (STACK_FRAME_SIZE). Declared stack_frame_bytes in .kcert Section 4 must be a multiple of 8 and at most 4,096.
  * Maximum Call Depth: Static call-graph analysis inside Pulse proves that maximum nested internal call depth from entrypoint_pc never exceeds 64.
