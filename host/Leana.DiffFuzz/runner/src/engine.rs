@@ -1,4 +1,4 @@
-//! Chooses which of solana-sbpf's two engines runs the program, and proves which one did.
+//! Chooses which of solana-sbpf's two engines runs the program, and records which one did.
 //!
 //! LiteSVM compiles every program it loads, and Agave prefers compiled code. Its only other path is
 //! the interpreter, which it takes for a program that is loaded and verified but not compiled. So
