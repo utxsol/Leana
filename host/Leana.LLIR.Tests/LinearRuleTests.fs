@@ -168,6 +168,28 @@ let ``part of a slot cannot be released`` () =
     |> withSlots [ slot 0 16u 8u ]
     |> rejectsFunction (StackFreeNeedsWholeSlot(SlotId 0))
 
+/// docs/LSBPF.md section 3: neither component of a pair may be the callee's own stack memory.
+[<Fact>]
+let ``a region of the function's own stack frame is never returned`` () =
+    let outside = regionOf 8u 8u ReadWrite
+
+    let own =
+        Region
+            { outside with
+                Window = ValueSome { Slot = SlotId 0; Start = 0u } }
+
+    let returns (returnType: ReturnType) (values: Operand list) =
+        straight [ rw64 ] returnType (open' 1 2 0) (ret values) |> withSlots [ slot 0 8u 8u ]
+
+    returns (Pair(bv64, Region outside)) [ lit 0UL; use' 2 ]
+    |> rejectsFunction (TypeMismatch(Region outside, own))
+
+    returns (Pair(Region outside, rw64)) [ use' 2; use' 0 ]
+    |> rejectsFunction (TypeMismatch(Region outside, own))
+
+    returns (Pair(bv64, own)) [ lit 0UL; use' 2 ]
+    |> rejectsFunction (NotASignatureType own)
+
 [<Fact>]
 let ``an undeclared slot is rejected`` () =
     straight [] (Single bv64) (open' 1 2 3) (ret [ lit 0UL ])
