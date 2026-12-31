@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarnOn>1182;3390</WarnOn>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../Leana.Wire.Tests/Reference/ReferenceFraming.fs" Link="Reference/ReferenceFraming.fs" />
+    <Compile Include="../Leana.Wire.Tests/Reference/ReferenceArena.fs" Link="Reference/ReferenceArena.fs" />
+    <Compile Include="../Leana.Wire.Tests/Reference/ReferenceLrat.fs" Link="Reference/ReferenceLrat.fs" />
+    <Compile Include="../Leana.Wire.Tests/Reference/ReferenceChecker.fs" Link="Reference/ReferenceChecker.fs" />
+    <Compile Include="../Leana.Wire.Tests/Repository.fs" Link="Repository.fs" />
+    <Compile Include="KernelDoubles.fs" />
+    <Compile Include="StubLibrary.fs" />
+    <Compile Include="CorpusHarness.fs" />
+    <Compile Include="HostScenarios.fs" />
+    <Compile Include="FirewallTests.fs" />
+    <Compile Include="CorpusTests.fs" />
+    <Compile Include="ConcurrencyTests.fs" />
+    <Compile Include="NativeKernelTests.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="[17.14.1]" />
+    <PackageReference Include="xunit" Version="[2.9.3]" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="[3.1.4]" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Leana.KernelBridge/Leana.KernelBridge.fsproj" />
+    <ProjectReference Include="../../corpus/generator/Leana.Corpus.fsproj" />
+  </ItemGroup>
+
+  <Target Name="BuildStubKernel" AfterTargets="Build">
+    <Exec Command="make -C &quot;$(MSBuildProjectDirectory)/../../native/leana-verify&quot; stub-kernel OUT=&quot;$(MSBuildProjectDirectory)/$(OutputPath)native&quot;" />
+  </Target>
+
+</Project>
