@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Runs every check of the wire codec, the corpus, the firewall and leana-verify, and fails on the first
-# problem. Works from a clean checkout; the only requirement is Nix.
+# Runs every check of the wire codec, the corpus, the firewall, the parity suite and leana-verify,
+# and fails on the first problem. Works from a clean checkout; the only requirement is Nix.
 #
-# No extracted kernel takes part yet. The corpus is compared with a reference checker, and the bridge
-# and the tool are tested against stand-in kernels. This is not a parity result.
+# The kernel is the extracted artifact of Agent 1's verified F* modules: the corpus is compared
+# against its verdict on all three execution paths (in-process F# extraction, C11 behind the
+# bridge, standalone leana-verify), which is the Stage 1-4 parity result of LSEC-QA section 2.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -31,12 +32,12 @@ done
 step "Regenerate the corpus and compare it with the committed files"
 dotnet run --project "$GENERATOR" -c Release --no-build -- check corpus
 
-step "Codec, corpus vs reference checker, firewall and bridge tests"
+step "Codec, corpus vs the extracted kernels, firewall, parity and bridge tests"
 for project in "${TESTS[@]}"; do
   dotnet test "$project" -c Release --no-build --nologo
 done
 
-step "leana-verify with a stub kernel, plain and under ASan and UBSan"
+step "leana-verify with the extracted kernel, plain and under ASan and UBSan, on the whole corpus"
 make -C native/leana-verify clean
 make -C native/leana-verify check
 
