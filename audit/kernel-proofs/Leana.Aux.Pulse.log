@@ -1,8 +1,4 @@
-path "/home/brandon/leana-work/a1-kernel/kernel" does not contain a 'flake.nix', searching up
 warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
-* Warning 152:
-  - Not a valid include directory: kernel
-
 * Warning 274:
   - Implicitly opening namespace ‘leana.aux.’ shadows module ‘pulse’ in file
     ‘/nix/store/4vwbb8fyrpq097aclclp95wyhgq43vka-fstar-2026.12.20/lib/fstar/pulse/pulse/lib/Pulse.fst’.

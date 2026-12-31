@@ -1,8 +1,4 @@
-path "/home/brandon/leana-work/a1-kernel/kernel" does not contain a 'flake.nix', searching up
 warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
-* Warning 152:
-  - Not a valid include directory: kernel
-
 Quake: query (Leana.Spec.LRAT.hint_id, 1) 	proved 1/1 goals
 Quake: query (Leana.Spec.LRAT.clause, 1) 	proved 1/1 goals
 Quake: query (Leana.Spec.LRAT.last_literal, 1) 	proved 1/1 goals
