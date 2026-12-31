@@ -8,8 +8,8 @@
 ## Get latest from https://github.com/github/gitignore/blob/main/Dotnet.gitignore
 
 # Misc
-docs/*
-Docs/*
+# docs/*
+# Docs/*
 
 # Build results
 [Dd]ebug/
