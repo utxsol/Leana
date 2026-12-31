@@ -41,9 +41,11 @@ module SbpfCompiler =
     /// The entry's own pair return drops its region, which is sound only because nobody calls it.
     let private checkEntryNotCalled (llir: Module) (entry: Function) : Result<unit, SbpfError> =
         let callsEntry instruction =
-            match instruction with
-            | CallDirect call -> call.Callee = entry.Id
-            | _ -> false
+            match Operations.effect instruction with
+            | DirectCall callee -> callee = entry.Id
+            | StaticSyscall _
+            | SlotReset _
+            | NoEffect -> false
 
         let isCalled =
             llir.Functions
@@ -64,21 +66,17 @@ module SbpfCompiler =
     /// This repeats the validator's placement rule on purpose: a constant below address 8 must never
     /// reach a file, whichever check would have caught it first.
     let rodataBytes (symbols: RodataSymbol list) : Result<byte array, SbpfError> =
-        let endOf (symbol: RodataSymbol) = int symbol.Offset + symbol.Bytes.Length
-
-        let place (section: byte array) (symbol: RodataSymbol) =
-            Array.blit (Array.ofList symbol.Bytes) 0 section (int symbol.Offset) symbol.Bytes.Length
-            section
-
         result {
             do!
                 symbols
                 |> Results.iter (fun symbol ->
                     Results.require (symbol.Offset >= Profile.NullGuardBytes) (RodataInNullGuard symbol.Offset))
 
-            let used = symbols |> List.map endOf |> List.fold max 0
-            let padded = (used + Isa.SlotBytes - 1) / Isa.SlotBytes * Isa.SlotBytes
-            return List.fold place (Array.zeroCreate<byte> padded) symbols
+            let used = Rodata.size symbols
+            do! Results.require (used <= uint64 Limits.MaxRodataBytes) (RodataImageTooLarge used)
+            let image = Rodata.image symbols
+            let padded = (image.Length + Isa.SlotBytes - 1) / Isa.SlotBytes * Isa.SlotBytes
+            return Array.append image (Array.zeroCreate (padded - image.Length))
         }
 
     let private checkClaims (llir: Module) (costs: Map<FunctionId, uint64>) : Result<unit, SbpfError> =

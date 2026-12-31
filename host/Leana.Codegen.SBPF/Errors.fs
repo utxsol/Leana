@@ -17,6 +17,10 @@ type BytecodeFault =
     | UnannotatedBackwardJump of target: int
     | UnknownSyscallHash of uint32
     | FallsOffTheEnd
+    | CallNotToFunction of target: int
+    | JumpLeavesFunction of target: int
+    /// An r10 access that is not wholly inside one frame below its top.
+    | StackAccessOutOfFrame of offset: int
 
 type SbpfError =
     | ProfileNotPortable
@@ -33,4 +37,5 @@ type SbpfError =
     | CuClaimBelowEmitted of FunctionId * emitted: uint64 * claimed: uint64
     | BranchTooFar of distance: int
     | RodataInNullGuard of offset: uint32
+    | RodataImageTooLarge of bytes: uint64
     | IllegalBytecode of pc: int * BytecodeFault

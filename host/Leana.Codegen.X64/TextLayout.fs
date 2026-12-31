@@ -55,9 +55,10 @@ module internal TextLayout =
           Marks =
             placed
             |> List.choose (fun (offset, item, _) ->
-                match item with
-                | Mark label -> Some(label, offset)
-                | _ -> None)
+                match Isa.roleOf item with
+                | LabelMark label -> Some(label, offset)
+                | ExternCall
+                | PlainInstruction -> None)
             |> Map.ofList
           Fixups =
             placed

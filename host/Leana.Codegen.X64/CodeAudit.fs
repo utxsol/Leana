@@ -92,6 +92,13 @@ module CodeAudit =
     let private parseHex (text: string) : uint64 =
         System.UInt64.Parse(text.Replace("0x", ""), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)
 
+    let private tryHex (text: string) : uint64 voption =
+        let digits = text.Replace("0x", "")
+
+        match System.UInt64.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture) with
+        | true, value -> ValueSome value
+        | false, _ -> ValueNone
+
     // ---- Reading the listing ----
 
     let private parseLine (matched: Match) : Line =
@@ -137,21 +144,33 @@ module CodeAudit =
 
     let private require condition fault : AuditFault list = if condition then [] else [ fault ]
 
+    /// The bytes an operand moves. `lea` names no size and needs only its first byte in range.
+    let private accessBytes (operand: string) : uint64 =
+        match operand.Split(' ')[0] with
+        | "word" -> 2UL
+        | "dword" -> 4UL
+        | "qword" -> 8UL
+        | _ -> 1UL
+
+    let private allowedAddress (frame: uint32) (bytes: uint64) (inner: string) : bool =
+        let address = simpleAddress.Match inner
+        let register, sign = address.Groups[1].Value, address.Groups[2].Value
+
+        if not address.Success || stackPointerNames.Contains register then
+            false
+        elif not (framePointerNames.Contains register) then
+            operandWords.Contains register
+        elif sign <> "-" then
+            false
+        else
+            // Every byte below the anchor and inside the frame, so never the return address.
+            let depth = parseHex address.Groups[3].Value
+            depth >= bytes && depth <= uint64 frame
+
     let private checkMemory (frame: uint32) (line: Line) : AuditFault list =
         [ for operand in line.Operands do
               for found in memory.Matches operand do
-                  let address = simpleAddress.Match found.Groups[1].Value
-                  let register, sign = address.Groups[1].Value, address.Groups[2].Value
-
-                  let allowed =
-                      if not address.Success || stackPointerNames.Contains register then
-                          false
-                      elif framePointerNames.Contains register then
-                          // Below the anchor and inside the frame, so never the return address.
-                          sign = "-" && parseHex address.Groups[3].Value <= uint64 frame
-                      else
-                          operandWords.Contains register
-
+                  let allowed = allowedAddress frame (accessBytes operand) found.Groups[1].Value
                   yield! require allowed (ForbiddenMemoryOperand line.Text) ]
 
     let private checkWords (line: Line) : AuditFault list =
@@ -161,7 +180,26 @@ module CodeAudit =
 
         require (words |> List.forall operandWords.Contains) (ForbiddenOperand line.Text)
 
-    let private checkBranch subject (starts: Set<uint64>) (addresses: Set<uint64>) callsExtern (line: Line) =
+    /// Where the listed `.text` begins and ends, and where each function in it begins.
+    type private TextMap =
+        { Starts: Set<uint64>
+          First: uint64
+          Last: uint64 }
+
+    let private textMapOf (listings: Listing list) : TextMap =
+        let starts = listings |> List.map _.Start |> Set.ofList
+        let addresses = listings |> List.collect (fun item -> item.Lines |> List.map _.Address)
+
+        { Starts = starts
+          First = addresses |> List.fold min System.UInt64.MaxValue
+          Last = addresses |> List.fold max 0UL }
+
+    /// An extern is reached through the linker's stubs, which sit outside `.text`.
+    let private reachesFunction (text: TextMap) callsExtern (destination: uint64) : bool =
+        let outside = destination < text.First || destination > text.Last
+        text.Starts.Contains destination || (callsExtern && outside)
+
+    let private checkBranch subject (text: TextMap) (addresses: Set<uint64>) callsExtern (line: Line) =
         let target =
             match line.Operands with
             | [ single ] -> directTarget.Match single
@@ -175,7 +213,7 @@ module CodeAudit =
             match line.Mnemonic, subject with
             | "call", ObjectFile -> []
             | "call", SharedLibrary ->
-                require (starts.Contains destination || callsExtern) (CallTargetNotAFunction line.Text)
+                require (reachesFunction text callsExtern destination) (CallTargetNotAFunction line.Text)
             | _ -> require (addresses.Contains destination) (BranchLeavesFunction line.Text)
 
     let private movesStack (line: Line) : bool =
@@ -193,7 +231,8 @@ module CodeAudit =
         match lines with
         | push :: anchor :: rest when shape push = ("push", [ "rbp" ]) && shape anchor = ("mov", [ "rbp"; "rsp" ]) ->
             match rest with
-            | { Mnemonic = "sub"; Operands = [ "rsp"; size ] } :: body -> ValueSome(uint32 (parseHex size), body)
+            | { Mnemonic = "sub"; Operands = [ "rsp"; size ] } :: body ->
+                tryHex size |> ValueOption.map (fun bytes -> uint32 bytes, body)
             | _ -> ValueSome(0u, rest)
         | _ -> ValueNone
 
@@ -219,13 +258,13 @@ module CodeAudit =
     let private withoutPadding (lines: Line list) : Line list =
         lines |> List.rev |> List.skipWhile (fun line -> line.Mnemonic = "nop") |> List.rev
 
-    let private checkBody subject starts addresses (info: X64FunctionInfo) (frame: uint32) (line: Line) =
+    let private checkBody subject text addresses (info: X64FunctionInfo) (frame: uint32) (line: Line) =
         let isBranch = line.Mnemonic = "call" || line.Mnemonic = "jmp" || conditionalJumps.Contains line.Mnemonic
 
         if not (bodyMnemonics.Contains line.Mnemonic || conditionalJumps.Contains line.Mnemonic) then
             [ ForbiddenInstruction line.Text ]
         elif isBranch then
-            checkBranch subject starts addresses info.CallsExtern line
+            checkBranch subject text addresses info.CallsExtern line
         else
             require (line.Mnemonic <> "ud2" || info.CanTrap) (TrapNotExpected line.Text)
             @ checkWords line
@@ -236,7 +275,7 @@ module CodeAudit =
         let sound = frame = info.FrameBytes && frame % Limits.FrameAlign = 0u && frame <= Limits.MaxFrameBytes
         require sound (FrameSizeMismatch(info.Name, info.FrameBytes, frame))
 
-    let private checkFunction subject starts (listings: Map<string, Listing>) (info: X64FunctionInfo) =
+    let private checkFunction subject text (listings: Map<string, Listing>) (info: X64FunctionInfo) =
         match listings.TryFind info.Name with
         | None -> [ FunctionMissing info.Name ]
         | Some listing ->
@@ -250,7 +289,7 @@ module CodeAudit =
                 let body =
                     match takeEpilogue frame rest with
                     | ValueNone -> [ BadEpilogue info.Name ]
-                    | ValueSome body -> List.collect (checkBody subject starts addresses info frame) body
+                    | ValueSome body -> List.collect (checkBody subject text addresses info frame) body
 
                 aligned @ checkFrame info frame @ body
 
@@ -260,11 +299,11 @@ module CodeAudit =
         let listings, unreadable = parse listing
         let known = functions |> List.map _.Name |> Set.ofList
         let byName = listings |> List.map (fun item -> item.Name, item) |> Map.ofList
-        let starts = listings |> List.map _.Start |> Set.ofList
+        let text = textMapOf listings
 
         let unexpected =
             listings
             |> List.filter (fun item -> not (known.Contains item.Name))
             |> List.map (fun item -> UnreadableLine item.Name)
 
-        unreadable @ unexpected @ List.collect (checkFunction subject starts byName) functions
+        unreadable @ unexpected @ List.collect (checkFunction subject text byName) functions

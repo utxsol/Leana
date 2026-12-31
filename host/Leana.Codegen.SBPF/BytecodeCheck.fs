@@ -40,6 +40,31 @@ module BytecodeCheck =
     let private stores = memoryOpcodes Isa.ClassStore
     let private immediateStores = memoryOpcodes Isa.ClassStoreImmediate
 
+    let private accessBytes: Map<byte, int> =
+        [ for memoryClass in [ Isa.ClassLoad; Isa.ClassStore; Isa.ClassStoreImmediate ] do
+              for width in Isa.allWidths -> Isa.memoryOpcode memoryClass width, int (Widths.bytes width) ]
+        |> Map.ofList
+
+    let private isStore (slot: Slot) : bool =
+        stores.Contains slot.Opcode || immediateStores.Contains slot.Opcode
+
+    /// The address register of a memory access.
+    let private baseRegister (slot: Slot) : byte voption =
+        if loads.Contains slot.Opcode then ValueSome slot.Source
+        elif isStore slot then ValueSome slot.Destination
+        else ValueNone
+
+    /// Memory addressed through r10 stays inside one frame, below its top.
+    let private checkStackAccess (slot: Slot) : Result<unit, BytecodeFault> =
+        match baseRegister slot with
+        | ValueSome register when register = Isa.FramePointer ->
+            let offset = int slot.Offset
+            let deepEnough = offset + accessBytes[slot.Opcode] <= 0
+            let inFrame = offset >= -(int Limits.MaxFrameBytes) && deepEnough
+            Results.require inFrame (StackAccessOutOfFrame offset)
+        | ValueSome _
+        | ValueNone -> Ok()
+
     let private isRegisterForm (slot: Slot) : bool = slot.Opcode &&& Isa.RegisterSource <> 0uy
 
     /// The operand fields an ALU or jump instruction leaves unused must be zero.
@@ -133,27 +158,51 @@ module BytecodeCheck =
         else
             ValueNone
 
-    let private checkTarget (text: AssembledText) (starts: Set<int>) pc (slot: Slot) : Result<unit, BytecodeFault> =
-        let isAnnotated goal =
+    /// The entry of the function that holds `pc`.
+    let private functionOf (entries: Set<int>) (pc: int) : int =
+        entries |> Seq.filter (fun entry -> entry <= pc) |> Seq.fold max 0
+
+    /// A call lands on a function's first instruction. A jump stays in its function, and goes
+    /// backward only where a loop bound says so.
+    let private checkFlow (text: AssembledText) entries pc (slot: Slot) goal : Result<unit, BytecodeFault> =
+        let isAnnotated () =
             text.Loops |> List.exists (fun loop -> loop.BackEdgePc = pc && loop.HeaderPc = goal)
 
+        if slot.Opcode = Isa.Call then
+            Results.require (Set.contains goal entries) (CallNotToFunction goal)
+        else
+            result {
+                let local = functionOf entries pc = functionOf entries goal
+                do! Results.require local (JumpLeavesFunction goal)
+                do! Results.require (goal > pc || isAnnotated ()) (UnannotatedBackwardJump goal)
+            }
+
+    let private checkTarget (text: AssembledText) entries (starts: Set<int>) pc slot : Result<unit, BytecodeFault> =
         match target pc slot with
         | ValueNone -> Ok()
         | ValueSome goal ->
             result {
                 do! Results.require (goal >= 0 && goal < text.Slots.Length) (JumpOutOfText goal)
                 do! Results.require (starts.Contains goal) (JumpIntoWideLoad goal)
-                let allowed = goal > pc || slot.Opcode = Isa.Call || isAnnotated goal
-                do! Results.require allowed (UnannotatedBackwardJump goal)
+                do! checkFlow text entries pc slot goal
             }
 
-    let private isStore (slot: Slot) : bool =
-        stores.Contains slot.Opcode || immediateStores.Contains slot.Opcode
+    /// No function may run on into the next one, or off the end of the text.
+    let private checkEnds (slots: Slot array) (entries: Set<int>) : Result<unit, SbpfError> =
+        let ends pc =
+            pc >= 0 && (slots[pc].Opcode = Isa.Exit || slots[pc].Opcode = Isa.JumpAlways)
+
+        entries
+        |> Set.remove 0
+        |> Set.add slots.Length
+        |> Set.toList
+        |> Results.iter (fun next -> Results.require (ends (next - 1)) (IllegalBytecode(next - 1, FallsOffTheEnd)))
 
     let check (text: AssembledText) : Result<unit, SbpfError> =
         result {
             let! starts = instructionStarts text.Slots
             let startSet = Set.ofList starts
+            let entries = text.Functions |> Map.values |> Set.ofSeq
 
             let checkOne pc =
                 let slot = text.Slots[pc]
@@ -161,15 +210,11 @@ module BytecodeCheck =
                 result {
                     do! checkEncoding slot
                     do! checkRegisters (isStore slot) slot
-                    do! checkTarget text startSet pc slot
+                    do! checkStackAccess slot
+                    do! checkTarget text entries startSet pc slot
                 }
                 |> Result.mapError (fun fault -> IllegalBytecode(pc, fault))
 
             do! Results.iter checkOne starts
-            let last = text.Slots.Length - 1
-
-            let ends =
-                last >= 0 && List.contains text.Slots[last].Opcode [ Isa.Exit; Isa.JumpAlways ]
-
-            do! Results.require ends (IllegalBytecode(last, FallsOffTheEnd))
+            do! checkEnds text.Slots entries
         }

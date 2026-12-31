@@ -73,6 +73,12 @@ type Label =
     | RegistersSaved
     | FrameReleased
 
+/// What an item contributes besides its bytes.
+type AsmRole =
+    | LabelMark of Label
+    | ExternCall
+    | PlainInstruction
+
 /// Every instruction this backend can emit. The type is the whitelist: indirect jumps, vector
 /// instructions and system calls have no case here.
 type Asm =
@@ -102,6 +108,29 @@ type Asm =
     | Mark of Label
 
 module Isa =
+
+    let roleOf (item: Asm) : AsmRole =
+        match item with
+        | Mark label -> LabelMark label
+        | CallExtern _ -> ExternCall
+        | MoveRegister _
+        | MoveConstant _
+        | Arithmetic _
+        | Multiply _
+        | UnaryArithmetic _
+        | ShiftConstant _
+        | ShiftVariable _
+        | SwapBytes _
+        | Load _
+        | Store _
+        | LoadRodataAddress _
+        | Jump _
+        | JumpIf _
+        | CallFunction _
+        | PushFramePointer
+        | PopFramePointer
+        | ReturnToCaller
+        | Trap -> PlainInstruction
 
     /// The register's number in instruction encodings.
     let number (register: Register) : byte =

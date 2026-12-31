@@ -21,15 +21,13 @@ type X64Program =
 
 module X64Compiler =
 
-    /// Constants keep their sBPF offsets, so both targets read the same layout.
-    let private rodataBytes (symbols: RodataSymbol list) : byte array =
-        let size = symbols |> List.map (fun symbol -> int symbol.Offset + symbol.Bytes.Length) |> List.fold max 0
-        let section = Array.zeroCreate<byte> size
-
-        for symbol in symbols do
-            Array.blit (Array.ofList symbol.Bytes) 0 section (int symbol.Offset) symbol.Bytes.Length
-
-        section
+    let private callsExtern (code: Asm list) : bool =
+        code
+        |> List.exists (fun item ->
+            match Isa.roleOf item with
+            | ExternCall -> true
+            | LabelMark _
+            | PlainInstruction -> false)
 
     let private describe (placed: PlacedFunction) (lowered: LoweredFunction) : X64FunctionInfo =
         { Name = placed.Function.Name
@@ -38,12 +36,7 @@ module X64Compiler =
           TextLength = placed.Length
           FrameBytes = placed.Function.Frame.FrameBytes
           CanTrap = List.contains Trap lowered.Code
-          CallsExtern =
-            lowered.Code
-            |> List.exists (fun instruction ->
-                match instruction with
-                | CallExtern _ -> true
-                | _ -> false) }
+          CallsExtern = callsExtern lowered.Code }
 
     let compile (validated: ValidatedModule) : Result<X64Program, X64Error> =
         let llir = validated.Module
@@ -54,5 +47,6 @@ module X64Compiler =
             let text = TextLayout.layOut lowered
             let unwind = List.zip text.Functions (lowered |> List.map _.Saved) |> UnwindTable.build
 
-            { Object = ObjectFile.write llir (rodataBytes llir.Rodata) text unwind
+            // Constants keep their sBPF offsets, so both targets read the same layout.
+            { Object = ObjectFile.write llir (Rodata.image llir.Rodata) text unwind
               Functions = List.map2 describe text.Functions lowered })

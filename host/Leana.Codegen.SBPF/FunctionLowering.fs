@@ -60,11 +60,12 @@ module internal FunctionLowering =
     let private emittedCost (code: Asm list) : uint64 =
         code
         |> List.sumBy (fun item ->
-            match item with
-            | Mark _ -> 0UL
-            | CallSyscall(syscall, length) ->
+            match Assembler.roleOf item with
+            | LabelMark _ -> 0UL
+            | SyscallCall(syscall, length) ->
                 1UL + ValueOption.defaultValue 0UL (Syscalls.worstCaseCost syscall length)
-            | _ -> 1UL)
+            | LoopBackEdge _
+            | PlainInstruction -> 1UL)
 
     let private checkCharge (func: Function) (block: Block, code: Asm list) : Result<unit, SbpfError> =
         let emitted = emittedCost code
@@ -75,9 +76,9 @@ module internal FunctionLowering =
         |> List.exists (fun block ->
             block.Instructions
             |> List.exists (fun instruction ->
-                match instruction with
-                | MemCompare _ -> true
-                | _ -> false))
+                match Operations.impliedSyscall instruction with
+                | ValueSome(syscall, _) -> syscall = SolMemcmp
+                | ValueNone -> false))
 
     let private contextOf (rodata: Map<RodataId, uint32>) (facts: FunctionFacts) (func: Function) =
         let allocation = Allocation.allocate registers Lowering.clobbersVolatile facts

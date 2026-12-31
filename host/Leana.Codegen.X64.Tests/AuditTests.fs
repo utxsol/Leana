@@ -51,6 +51,39 @@ let private codeFaults frame code =
 
 let private kindOf (fault: AuditFault) : string = (string fault).Split([| ' '; '\n' |])[0]
 
+[<Theory>]
+[<InlineData("mov byte ptr [rbp - 1], al")>]
+[<InlineData("mov word ptr [rbp - 2], ax")>]
+[<InlineData("mov dword ptr [rbp - 4], eax")>]
+[<InlineData("mov qword ptr [rbp - 16], rax")>]
+let ``an access that ends at or below the anchor is allowed`` (instruction: string) =
+    task {
+        let! faults = codeFaults 16u (framed [ instruction ])
+        Assert.Empty faults
+    }
+
+[<Fact>]
+let ``a call to an extern stub may not land inside text`` () =
+    task {
+        let caller = { info 16u with CallsExtern = true }
+
+        let! faults =
+            assembled (source [] (framed [ "call .Lf + 1" ])) (fun path ->
+                task {
+                    let! listing = tool "llvm-objdump" (CodeAudit.objdumpArguments @ [ path ])
+                    return CodeAudit.check SharedLibrary [ caller ] listing
+                })
+
+        Assert.Contains(nameof CallTargetNotAFunction, faults |> List.map kindOf)
+    }
+
+[<Fact>]
+let ``a frame size held in a register is a bad prologue`` () =
+    task {
+        let! faults = codeFaults 16u [ "push rbp"; "mov rbp, rsp"; "sub rsp, rax"; "pop rbp"; "ret" ]
+        Assert.Equal<AuditFault list>([ BadPrologue "f" ], faults)
+    }
+
 [<Fact>]
 let ``a plain framed function has no faults`` () =
     task {
@@ -92,6 +125,9 @@ let ``a plain framed function has no faults`` () =
 [<InlineData("mov rax, qword ptr [rsp]", nameof ForbiddenMemoryOperand)>]
 [<InlineData("mov rax, qword ptr [rbp + 8]", nameof ForbiddenMemoryOperand)>]
 [<InlineData("mov rax, qword ptr [rbp - 24]", nameof ForbiddenMemoryOperand)>]
+[<InlineData("mov qword ptr [rbp - 1], rax", nameof ForbiddenMemoryOperand)>]
+[<InlineData("mov dword ptr [rbp - 2], eax", nameof ForbiddenMemoryOperand)>]
+[<InlineData("mov word ptr [rbp - 1], ax", nameof ForbiddenMemoryOperand)>]
 [<InlineData("mov rax, qword ptr [rdi + 4*rsi]", nameof ForbiddenMemoryOperand)>]
 [<InlineData("mov rax, qword ptr [rdi + rsi]", nameof ForbiddenMemoryOperand)>]
 [<InlineData("ud2", nameof TrapNotExpected)>]

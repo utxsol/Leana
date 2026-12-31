@@ -120,6 +120,45 @@ let ``unknown syscalls and unused fields are refused`` () =
     rejectsAt 0 (InvalidSwapWidth 8) [ slot 0xDCuy 1uy 0uy 0s 8; exit ]
     rejectsAt 0 (InvalidRegister 11uy) [ slot 0x0Fuy 1uy 11uy 0s 0; exit ]
 
+/// Two functions, the second starting at slot `second`.
+let private rejectsPair second pc fault (slots: Slot list) =
+    let text =
+        { textOf slots with
+            Functions = Map.ofList [ FunctionId 0, 0; FunctionId 1, second ] }
+
+    Assert.Equal(Error(IllegalBytecode(pc, fault)), BytecodeCheck.check text)
+
+let private move: Slot = slot 0xB7uy 0uy 0uy 0s 0
+
+[<Fact>]
+let ``a call must land on a function entry`` () =
+    rejectsPair 2 0 (CallNotToFunction 3) [ slot Isa.Call 0uy 1uy 0s 2; exit; move; exit ]
+
+[<Fact>]
+let ``a jump may not leave its function`` () =
+    rejectsPair 2 0 (JumpLeavesFunction 2) [ slot Isa.JumpAlways 0uy 0uy 1s 0; exit; exit ]
+
+[<Fact>]
+let ``a function may not run on into the next`` () =
+    rejectsPair 1 0 FallsOffTheEnd [ move; exit ]
+
+[<Theory>]
+[<InlineData(0s)>]
+[<InlineData(8s)>]
+[<InlineData(-4s)>]
+[<InlineData(-4104s)>]
+let ``a stack access stays inside the frame`` (offset: int16) =
+    let load = Isa.memoryOpcode Isa.ClassLoad Bits64
+    let store = Isa.memoryOpcode Isa.ClassStore Bits64
+    let fault = StackAccessOutOfFrame(int offset)
+    rejectsAt 0 fault [ slot load 1uy Isa.FramePointer offset 0; exit ]
+    rejectsAt 0 fault [ slot store Isa.FramePointer 1uy offset 0; exit ]
+
+[<Fact>]
+let ``the whole of a frame can be addressed`` () =
+    let store = Isa.memoryOpcode Isa.ClassStore Bits8
+    accepts [ slot store Isa.FramePointer 1uy -1s 0; slot store Isa.FramePointer 1uy -4096s 0; exit ]
+
 [<Fact>]
 let ``code may not run off its end`` () =
     rejectsAt 0 FallsOffTheEnd [ slot 0xB7uy 0uy 0uy 0s 0 ]

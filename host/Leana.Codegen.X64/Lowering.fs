@@ -216,18 +216,10 @@ module internal Lowering =
         @ [ CallFunction call.Callee ]
         @ results
 
-    /// C leaves the upper bits of a narrow result undefined, so they are cleared.
+    /// An extern result is a `bv64`, so all of rax is the value.
     let private lowerExternCall (context: FunctionContext) (call: ExternCallOperation) : Asm list =
-        let narrow =
-            match context.Placement.Facts.Types[call.Result] with
-            | Scalar width -> zeroExtend width Rax
-            | Region _
-            | StackToken _
-            | CuToken -> []
-
         passIn context Isa.arguments call.Arguments
         @ [ CallExtern call.Symbol ]
-        @ narrow
         @ write context (homeOf context call.Result) Rax
 
     /// Caller-saved registers do not survive these. Bulk operations are inline and use only

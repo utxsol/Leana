@@ -29,6 +29,13 @@ type Asm =
     | ExitFunction
     | Mark of Label
 
+/// What an item contributes besides its encoding.
+type AsmRole =
+    | LabelMark of Label
+    | LoopBackEdge of header: Label * maxTrips: uint32
+    | SyscallCall of Syscall * maxLength: uint32
+    | PlainInstruction
+
 type LoopBound =
     { BackEdgePc: int
       HeaderPc: int
@@ -47,6 +54,22 @@ type AssembledText =
       Functions: Map<FunctionId, int> }
 
 module Assembler =
+
+    let roleOf (item: Asm) : AsmRole =
+        match item with
+        | Mark label -> LabelMark label
+        | JumpBack(header, maxTrips) -> LoopBackEdge(header, maxTrips)
+        | CallSyscall(syscall, maxLength) -> SyscallCall(syscall, maxLength)
+        | Alu _
+        | Negate _
+        | ToBigEndian _
+        | LoadConstant _
+        | LoadMemory _
+        | StoreMemory _
+        | JumpIf _
+        | Jump _
+        | CallFunction _
+        | ExitFunction -> PlainInstruction
 
     let private slotCount (item: Asm) : int =
         match item with
@@ -145,27 +168,33 @@ module Assembler =
         | ExitFunction -> Ok [ { empty with Opcode = Isa.Exit } ]
 
     let private loopBound (labels: Map<Label, int>) (pc, item) : LoopBound option =
-        match item with
-        | JumpBack(header, maxTrips) ->
+        match roleOf item with
+        | LoopBackEdge(header, maxTrips) ->
             Some
                 { BackEdgePc = pc
                   HeaderPc = labels[header]
                   MaxTrips = maxTrips }
-        | _ -> None
+        | LabelMark _
+        | SyscallCall _
+        | PlainInstruction -> None
 
     let private syscallSite (pc, item) : SyscallSite option =
-        match item with
-        | CallSyscall(syscall, maxLength) ->
+        match roleOf item with
+        | SyscallCall(syscall, maxLength) ->
             Some
                 { Pc = pc
                   Syscall = syscall
                   MaxLength = maxLength }
-        | _ -> None
+        | LabelMark _
+        | LoopBackEdge _
+        | PlainInstruction -> None
 
     let private labelAt (pc, item) : (Label * int) option =
-        match item with
-        | Mark label -> Some(label, pc)
-        | _ -> None
+        match roleOf item with
+        | LabelMark label -> Some(label, pc)
+        | LoopBackEdge _
+        | SyscallCall _
+        | PlainInstruction -> None
 
     let private functionStart (label, pc) : (FunctionId * int) option =
         match label with
