@@ -478,7 +478,8 @@ module internal Elaborator =
             return! toComponents position [ low, part at; high, part (regionType.Length - at) ]
         }
 
-    /// Whether the parts are neighbours is for the LLIR validator to say, which tracks addresses.
+    /// Whether the parts are neighbours is for the LLIR validator to say, which works out where
+    /// each region lies.
     and private join scope position low high : Emit<Component list> =
         emit {
             let! low, lowType = region scope low
