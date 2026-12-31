@@ -1,0 +1,212 @@
+/// One test per way to be refused, with the exact fault and place.
+module Leana.Frontend.Tests.RejectTests
+
+open Leana.LLIR
+open Leana.Frontend
+open Leana.Frontend.Tests.Support
+open Xunit
+
+let private bv (width: ScalarWidth) : ValueType = Scalar width
+let private rw8 = regionType 8u ReadWrite
+let private ro8 = regionType 8u ReadOnly
+
+/// Puts an expression on line 2, starting at column 1.
+let private inBody (header: string) (body: string) : string = $"def f {header} :=\n{body}"
+
+let private scalars = "(a : BitVec 64) (w : BitVec 32) : BitVec 64"
+let private oneRegion = "(@1 r : LinearRegion 8 RW) (a : BitVec 64) : LinearRegion 8 RW"
+
+let private refuse header body column fault = inBody header body |> rejects 2 column fault
+
+// ---- Lexing and parsing ----
+
+[<Fact>]
+let ``text that is no token`` () =
+    refuse scalars "a $ 1" 3 (UnexpectedCharacter '$')
+    refuse scalars "a &" 3 (UnexpectedCharacter '&')
+    refuse scalars "12ab" 1 (Expected("a number", "12ab"))
+    refuse scalars "0x" 1 (Expected("a number", "0x"))
+    refuse scalars "18446744073709551616" 1 NumberTooLarge
+
+[<Fact>]
+let ``positions count lines and columns past comments`` () =
+    rejects 3 4 (UnexpectedCharacter '?') "-- one\n\t-- two\r\n\t  ?"
+
+[<Theory>]
+[<InlineData("f", 1, "def", "f")>]
+[<InlineData("def", 4, "a name", "end of file")>]
+[<InlineData("def let", 5, "a name", "let")>]
+[<InlineData("def f x", 7, ":", "x")>]
+[<InlineData("def f :", 8, "a type", "end of file")>]
+[<InlineData("def f : BitVec x", 16, "a number", "x")>]
+[<InlineData("def f : LinearRegion 8 X", 24, "R or RW", "X")>]
+[<InlineData("def f : BitVec 64 := )", 22, "an expression", ")")>]
+[<InlineData("def f : BitVec 64 := let x = 1; x", 28, ":=", "=")>]
+[<InlineData("def f : BitVec 64 := let x := 1 x", 33, ";", "x")>]
+[<InlineData("def f : BitVec 64 := (1", 24, ")", "end of file")>]
+[<InlineData("def f : BitVec 64 := if 1 then 1 else 2", 27, "a comparison", "then")>]
+[<InlineData("def f : BitVec 64 := if 1 == 1 1 else 2", 32, "then", "1")>]
+[<InlineData("def f : BitVec 64 := if 1 == 1 then 1", 38, "else", "end of file")>]
+let ``grammar errors name what was expected`` (source: string, column: int, wanted: string, found: string) =
+    // `=` alone is no token, so that case is a lexing error.
+    let fault = if found = "=" then UnexpectedCharacter '=' else Expected(wanted, found)
+    rejects 1 column fault source
+
+[<Fact>]
+let ``types outside the subset`` () =
+    rejects 1 16 (UnsupportedWidth 65UL) "def f : BitVec 65 := 1"
+    rejects 1 22 NumberTooLarge "def f : LinearRegion 4294967296 R := 1"
+
+// ---- Names ----
+
+[<Fact>]
+let ``names must be known, new and free`` () =
+    refuse scalars "b" 1 (UnknownName "b")
+    refuse scalars "a + g a" 5 (UnknownName "g")
+    refuse scalars "a a" 1 (NotAFunction "a")
+    refuse scalars "let join := a; a" 5 (ReservedName "join")
+    refuse scalars "let x := a; x + (let y := x; y) + y" 35 (UnknownName "y")
+    rejects 1 5 (ReservedName "slt") "def slt : BitVec 64 := 1"
+    rejects 2 5 (DuplicateName "f") "def f : BitVec 64 := 1\ndef f : BitVec 64 := 2"
+    rejects 1 24 (DuplicateName "a") "def f (a : BitVec 64) (a : BitVec 64) : BitVec 64 := a"
+    refuse oneRegion "let (x, x) := split_at r 4; join x x" 9 (DuplicateName "x")
+
+[<Fact>]
+let ``calls and operations take a fixed number of arguments`` () =
+    refuse scalars "shl a" 1 (WrongArgumentCount("shl", 2, 1))
+    refuse scalars "zext" 1 (WrongArgumentCount("zext", 1, 0))
+    refuse scalars "f a" 1 (WrongArgumentCount("f", 2, 1))
+    refuse scalars "f" 1 (WrongArgumentCount("f", 2, 0))
+
+// ---- Types and widths ----
+
+[<Fact>]
+let ``operands of different widths do not mix`` () =
+    let mismatch = WrongType(bv Bits64, bv Bits32)
+    refuse scalars "a + w" 5 mismatch
+    refuse scalars "w" 1 mismatch
+    refuse scalars "if a == w then 1 else 2" 9 mismatch
+    refuse scalars "if a == 1 then 1 else w" 23 mismatch
+    refuse scalars "f w w" 3 mismatch
+    refuse scalars "shl a w" 7 mismatch
+    refuse scalars "(w : BitVec 64)" 2 mismatch
+    refuse scalars "zext (trunc8 w)" 14 mismatch
+
+[<Fact>]
+let ``numbers need a width and must fit it`` () =
+    refuse scalars "let x := 1; a" 10 NumberNeedsType
+    refuse scalars "if 1 == 2 then a else a" 4 NumberNeedsType
+    refuse scalars "zext 1" 6 NumberNeedsType
+    refuse scalars "zext (w + 0x100000000)" 11 (NumberTooWide(0x100000000UL, Bits32))
+    refuse oneRegion "1" 1 (NumberIsNot rw8)
+    refuse oneRegion "let (x, y) := split_at r 0x100000000; join x y" 26 (NumberTooWide(0x100000000UL, Bits32))
+
+[<Fact>]
+let ``arithmetic and comparisons exist at 32 and 64 bits only`` () =
+    refuse scalars "zext (trunc8 a + 1)" 16 (NoArithmeticAt Bits8)
+    refuse scalars "if trunc16 a == 1 then 1 else 2" 4 (NoArithmeticAt Bits16)
+    refuse scalars "zext a" 1 (CannotWiden Bits64)
+
+[<Fact>]
+let ``scalars and regions do not stand in for each other`` () =
+    refuse oneRegion "r + 1" 1 (NotAScalar rw8)
+    refuse oneRegion "store_u64 a 0 a" 11 (NotARegion(bv Bits64))
+    refuse oneRegion "a" 1 (WrongType(rw8, bv Bits64))
+
+[<Fact>]
+let ``pairs must meet pairs`` () =
+    refuse oneRegion "load_u8 r 0" 1 (WrongShape(1, 2))
+    refuse oneRegion "(a, r)" 1 (WrongShape(1, 2))
+    refuse oneRegion "let (x, y) := r; y" 15 (WrongShape(2, 1))
+    refuse oneRegion "let x := split_at r 4; x" 10 (WrongShape(1, 2))
+    refuse "(@1 r : LinearRegion 8 RW) : BitVec 64 × LinearRegion 8 RW" "3" 1 (WrongShape(2, 1))
+
+[<Fact>]
+let ``a split point must be a written number`` () =
+    refuse oneRegion "let (x, y) := split_at r (trunc32 a); join x y" 27 MustBeLiteral
+
+// ---- Linearity ----
+
+[<Fact>]
+let ``grades must suit the type`` () =
+    rejects 1 11 ErasedBinderUnsupported "def f (@0 a : BitVec 64) : BitVec 64 := 1"
+    rejects 1 11 ScalarMustBeUnrestricted "def f (@1 a : BitVec 64) : BitVec 64 := a"
+    rejects 1 8 RegionMustBeLinear "def f (r : LinearRegion 8 RW) : LinearRegion 8 RW := r"
+    rejects 1 11 RegionMustBeLinear "def f (@ω r : LinearRegion 8 RW) : LinearRegion 8 RW := r"
+
+[<Fact>]
+let ``a region cannot be dropped`` () =
+    rejects 1 11 (LinearValueUnused "r") "def f (@1 r : LinearRegion 8 RW) : BitVec 64 := 1"
+    refuse oneRegion "let (x, y) := split_at r 8; x" 9 (LinearValueUnused "y")
+    refuse oneRegion "let (x, s) := load_u8 r 0; store_u8 r 0 x" 37 (LinearValueUsedTwice "r")
+    rejects 2 8 (LinearValueUnused "r") "def f (@1 r : LinearRegion 8 RW) : BitVec 64 :=\nlet (x,r) := load_u64 r 0; x"
+
+[<Fact>]
+let ``a region cannot be used twice`` () =
+    refuse oneRegion "join r r" 8 (LinearValueUsedTwice "r")
+    refuse oneRegion "let s := r; store_u64 r 0 a" 23 (LinearValueUsedTwice "r")
+    refuse oneRegion "let s := store_u64 r 0 a; r" 27 (LinearValueUsedTwice "r")
+
+[<Fact>]
+let ``renaming a region moves it`` () =
+    refuse oneRegion "let s := r; let t := s; s" 25 (LinearValueUsedTwice "s")
+    refuse "(@1 r : LinearRegion 8 RW) : BitVec 64" "let s := r; 1" 5 (LinearValueUnused "s")
+
+[<Fact>]
+let ``both arms must use the same regions`` () =
+    let header = "(@1 r : LinearRegion 8 RW) (@1 s : LinearRegion 8 RW) (a : BitVec 64) : LinearRegion 8 RW"
+    refuse header "if a == 0 then r else s" 1 (ArmsDisagreeOnLinearValue "r")
+    // Dropped in one arm only, then used after the join.
+    refuse oneRegion "let x := if a == 0 then (let (x, r) := load_u64 r 0; x) else a; r" 34 (LinearValueUnused "r")
+
+[<Fact>]
+let ``a region used inside an arm is gone afterwards`` () =
+    refuse oneRegion "let s := if a == 0 then r else store_u64 r 0 a; join s r" 56 (LinearValueUsedTwice "r")
+    refuse oneRegion "if a == 0 then join r r else r" 23 (LinearValueUsedTwice "r")
+
+[<Fact>]
+let ``a region neither arm uses is still dropped at the end`` () =
+    inBody "(@1 r : LinearRegion 8 RW) (a : BitVec 64) : BitVec 64" "if a == 0 then 1 else 2"
+    |> rejects 1 11 (LinearValueUnused "r")
+
+[<Fact>]
+let ``arms cannot swap the halves of one region`` () =
+    let body = "let (x, y) := split_at r 4; let (x, y) := if a == 0 then (x, y) else (y, x); join x y"
+    refuse oneRegion body 43 ArmsDisagreeOnLayout
+
+// ---- Rules the LLIR validator owns, with the place in the source ----
+
+[<Fact>]
+let ``accesses must be shown to be in bounds`` () =
+    refuse oneRegion "store_u64 r 1 a" 1 (Refused(AccessOutOfBounds 8u))
+    refuse oneRegion "let r := store_u64 r 0 a; store_u8 r (trunc32 a) 1" 27 (Refused(AccessOutOfBounds 8u))
+    refuse oneRegion "let r := if a < 9 then store_u8 r (trunc32 a) 1 else r; r" 24 (Refused(AccessOutOfBounds 8u))
+    refuse oneRegion "let (x, y) := split_at r 9; join x y" 15 (Refused(SplitOutOfBounds 8u))
+
+[<Fact>]
+let ``a read-only region cannot be written`` () =
+    refuse "(@1 r : LinearRegion 8 R) : LinearRegion 8 R" "store_u8 r 0 1" 1 (Refused(PermissionDenied ReadWrite))
+    refuse "(@1 r : LinearRegion 8 R) : LinearRegion 8 RW" "r" 1 (WrongType(rw8, ro8))
+
+[<Fact>]
+let ``only neighbours can be joined`` () =
+    refuse oneRegion "let (x, y) := split_at r 4; join y x" 29 (Refused JoinNotAdjacent)
+
+    refuse
+        "(@1 r : LinearRegion 4294967295 R) (@1 s : LinearRegion 1 R) : LinearRegion 0 R"
+        "join r s"
+        1
+        (Refused RegionLengthOverflow)
+
+[<Fact>]
+let ``a divisor must be shown not to be zero`` () =
+    refuse scalars "1 + a / a" 7 (Refused DivisorMayBeZero)
+    refuse scalars "a % 0" 3 (Refused DivisorMayBeZero)
+
+[<Fact>]
+let ``whole functions and modules can be refused`` () =
+    rejects 1 1 (Refused EmptyModule) "-- nothing\n"
+    rejects 1 5 (Refused RecursiveCall) "def f : BitVec 64 := g def g : BitVec 64 := f"
+    let six = [ 1..6 ] |> List.map (fun i -> $"(a{i} : BitVec 64)") |> String.concat " "
+    rejects 1 5 (Refused(TooManyParameters(5, 6))) $"def f {six} : BitVec 64 := a1"
+    rejects 1 5 (Refused(NotASignatureType(bv Bits64))) "def f : BitVec 64 × BitVec 64 := (1, 2)"
