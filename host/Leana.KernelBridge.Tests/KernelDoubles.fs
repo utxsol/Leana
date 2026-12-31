@@ -74,9 +74,11 @@ let interruptedBy (between: unit -> unit) : IKernel =
         else
             ContractBroken)
 
-/// Marks its scratch buffer as its own, gives other threads time to run, then checks that nobody else
-/// wrote to it or holds the same array.
-let guardingScratch () : IKernel =
+/// Marks its scratch buffer as its own, then checks that nobody else wrote to it or holds the same
+/// array. While the window is held it runs `whileFresh`, or `whileContested` when the buffer was
+/// already held. Those two callbacks are how a test puts a second call inside one window: yield to
+/// other threads, or meet the second call at a barrier. Both report `ContractBroken`.
+let guardingScratch (whileFresh: unit -> unit) (whileContested: unit -> unit) : IKernel =
     let inUse = HashSet<uint32[]>(HashIdentity.Reference)
     let lastOwner = ref 0
 
@@ -84,7 +86,7 @@ let guardingScratch () : IKernel =
         let owner = uint32 (Interlocked.Increment lastOwner)
         let isNew = lock inUse (fun () -> inUse.Add scratch)
         Array.Fill(scratch, owner)
-        Thread.Yield() |> ignore
+        if isNew then whileFresh () else whileContested ()
         let status = ReferenceChecker.verify Sufficient input
         let isIntact = scratch |> Array.forall (fun word -> word = owner)
         lock inUse (fun () -> inUse.Remove scratch) |> ignore

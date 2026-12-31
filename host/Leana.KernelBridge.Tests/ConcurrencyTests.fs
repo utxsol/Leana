@@ -142,17 +142,44 @@ let assertParallelMatchesSequential (kernels: KernelPair) : unit =
 
 [<Fact>]
 let ``concurrent calls give the sequential verdicts and never share scratch`` () =
-    KernelDoubles.pair (KernelDoubles.guardingScratch ()) (KernelDoubles.guardingScratch ())
+    KernelDoubles.pair
+        (KernelDoubles.guardingScratch (fun () -> Thread.Yield() |> ignore) ignore)
+        (KernelDoubles.guardingScratch (fun () -> Thread.Yield() |> ignore) ignore)
     |> assertParallelMatchesSequential
 
-/// Shows that the scratch guard can fail: two calls are made to share one buffer on purpose.
+/// Shows that the scratch guard can fail: two calls are made to share one buffer on purpose. The
+/// holder reaches its barrier only once it has claimed the buffer, and the probe waits on the far
+/// side of that barrier, so the second call always finds the buffer taken — on any runner,
+/// however much or little the thread pool overlaps work. If the guard stops detecting sharing,
+/// the holder reports success instead and this control fails.
 [<Fact>]
 let ``the scratch guard detects a shared buffer`` () =
-    let kernel = KernelDoubles.guardingScratch ()
     let bytes = Container.toBytes HostScenarios.everything
     let shared = Array.zeroCreate<uint32> 1_000_000
+    use holderIn = new ManualResetEventSlim(false)
+    use probeDone = new ManualResetEventSlim(false)
+    let probeStatus = ref None
 
-    let statuses =
-        Array.Parallel.init 64 (fun _ -> Invocation.runWithScratch kernel bytes shared)
+    let kernel =
+        KernelDoubles.guardingScratch
+            (fun () ->
+                holderIn.Set()
 
-    Assert.Contains(KernelStatus KernelDoubles.ContractBroken, statuses)
+                if not (probeDone.Wait timeout) then
+                    failwith "the probe call never ran inside the holder's window")
+            ignore
+
+    let runKernel () = Invocation.runWithScratch kernel bytes shared
+
+    let probe =
+        Thread(fun () ->
+            if holderIn.Wait timeout then
+                probeStatus := Some(runKernel ())
+                probeDone.Set())
+
+    probe.Start()
+    let holderStatus = runKernel ()
+    probe.Join()
+
+    Assert.Equal(KernelStatus KernelDoubles.ContractBroken, holderStatus)
+    Assert.Equal(Some(KernelStatus KernelDoubles.ContractBroken), !probeStatus)
