@@ -106,6 +106,26 @@ let ``halves rejoin after going through a helper`` (name: string) : Task =
                 h (h low high[3]) 9UL, h high low[0])
     }
 
+// ---- Halves returned as a pair ----
+
+/// The low half is halved by one helper, the pieces are traded by another, and then they rejoin.
+/// Their places come only from what the two helpers' bodies show.
+[<Fact>]
+let ``pieces returned as a pair and traded by a helper rejoin`` () : Task =
+    let body =
+        "let (p, q) := halve low;
+         let p := store_u64 p 0 (a + 1); let q := store_u64 q 8 (b + 2);
+         let (q, p) := trade p q;
+         let low := join p q;"
+
+    let helpers =
+        "def halve (@1 r : LinearRegion 32 RW) : LinearRegion 16 RW × LinearRegion 16 RW := split_at r 16
+         def trade (@1 x : LinearRegion 16 RW) (@1 y : LinearRegion 16 RW)
+             : LinearRegion 16 RW × LinearRegion 16 RW := (y, x)"
+
+    behaves (sourceOf body helpers) (fun low high ->
+        low |> set 0 (low[0] + 1UL) |> set 3 (high[3] + 2UL), high)
+
 // ---- Control flow that converges ----
 
 [<Fact>]
