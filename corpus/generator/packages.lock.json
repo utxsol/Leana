@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "FSharp.Core": {
+        "type": "Direct",
+        "requested": "[10.1.405, )",
+        "resolved": "10.1.405",
+        "contentHash": "uHt1YdyTdtPKtcD/OWkaxqRsG4RMOfWWxiCQjJ/VkkkJXHns5T5S/N7vBbz7F9Bsvv54ZJEVPaMLToIAomaocg=="
+      },
+      "leana.wire": {
+        "type": "Project",
+        "dependencies": {
+          "FSharp.Core": "[10.1.405, )"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarnOn>1182;3390</WarnOn>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Reference/ReferenceFraming.fs" />
+    <Compile Include="Reference/ReferenceArena.fs" />
+    <Compile Include="Reference/ReferenceLrat.fs" />
+    <Compile Include="Reference/ReferenceChecker.fs" />
+    <Compile Include="Repository.fs" />
+    <Compile Include="RegistryTests.fs" />
+    <Compile Include="ManifestTests.fs" />
+    <Compile Include="CorpusTests.fs" />
+    <Compile Include="CertificateGenerator.fs" />
+    <Compile Include="CodecTests.fs" />
+    <Compile Include="HostileInputTests.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="[17.14.1]" />
+    <PackageReference Include="xunit" Version="[2.9.3]" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="[3.1.4]" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Leana.Wire/Leana.Wire.fsproj" />
+    <ProjectReference Include="../../corpus/generator/Leana.Corpus.fsproj" />
+  </ItemGroup>
+
+</Project>
