@@ -170,9 +170,9 @@ let ``a region neither arm uses is still dropped at the end`` () =
     |> rejects 1 11 (LinearValueUnused "r")
 
 [<Fact>]
-let ``arms cannot swap the halves of one region`` () =
+let ``halves that an arm may have swapped cannot be joined`` () =
     let body = "let (x, y) := split_at r 4; let (x, y) := if a == 0 then (x, y) else (y, x); join x y"
-    refuse oneRegion body 43 ArmsDisagreeOnLayout
+    refuse oneRegion body 78 (Refused JoinNotAdjacent)
 
 // ---- Rules the LLIR validator owns, with the place in the source ----
 

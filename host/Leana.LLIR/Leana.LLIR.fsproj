@@ -25,6 +25,7 @@
     <Compile Include="Structure.fs" />
     <Compile Include="LoopBounds.fs" />
     <Compile Include="Ranges.fs" />
+    <Compile Include="Provenance.fs" />
     <Compile Include="Typing.fs" />
     <Compile Include="StackInit.fs" />
     <Compile Include="CuCharge.fs" />

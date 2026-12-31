@@ -54,15 +54,11 @@ module Planner =
         result {
             do! Structure.checkModule llir
             let! ordered = Resources.bottomUp llir
-
-            let! facts =
-                ordered
-                |> Results.map (fun func ->
-                    Validator.analyze llir func |> Result.map (fun facts -> func.Id, facts))
+            let! facts = Validator.analyzeAll llir ordered
 
             return
                 { llir with
-                    Functions = ordered |> List.fold (planFunction (Map.ofList facts)) [] }
+                    Functions = ordered |> List.fold (planFunction facts) [] }
         }
 
     /// Placeholder claims for a function that `plan` will complete.

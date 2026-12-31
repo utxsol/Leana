@@ -342,7 +342,7 @@ module internal Elaborator =
 
     and private load scope position width source offset : Emit<Component list> =
         emit {
-            let! source, _ = region scope source
+            let! source, regionType = region scope source
             let! offset = scalarOf scope Bits32 offset
             let! before = consume position source
             let! result = freshValue position
@@ -354,17 +354,16 @@ module internal Elaborator =
                     (RegionLoad
                         { Result = result
                           RegionOut = after
-                          Region = before.Value
+                          Region = before
                           Offset = offset
                           Width = width })
 
-            let! rest = place { before with Value = after }
-            return [ ScalarPart(Value result, width); rest ]
+            return! toComponents position [ result, Scalar width; after, Region regionType ]
         }
 
     and private store scope position width target offset value : Emit<Component list> =
         emit {
-            let! target, _ = region scope target
+            let! target, regionType = region scope target
             let! offset = scalarOf scope Bits32 offset
             let! value = scalarOf scope width value
             let! before = consume position target
@@ -375,13 +374,12 @@ module internal Elaborator =
                     position
                     (RegionStore
                         { RegionOut = after
-                          Region = before.Value
+                          Region = before
                           Offset = offset
                           Width = width
                           Source = value })
 
-            let! rest = place { before with Value = after }
-            return [ rest ]
+            return! toComponents position [ after, Region regionType ]
         }
 
     /// The split point is part of the resulting types, so it has to be written as a number.
@@ -416,18 +414,11 @@ module internal Elaborator =
                     (RegionSplit
                         { Low = low
                           High = high
-                          Region = before.Value
+                          Region = before
                           At = at })
 
-            let start = before.Place.Start
-
-            return!
-                [ low, at, start; high, regionType.Length - at, start + at ]
-                |> map (fun (value, length, start) ->
-                    place
-                        { Value = value
-                          Type = { regionType with Length = length }
-                          Place = { before.Place with Start = start } })
+            let part length = Region { regionType with Length = length }
+            return! toComponents position [ low, part at; high, part (regionType.Length - at) ]
         }
 
     /// Whether the parts are neighbours is for the LLIR validator to say, which tracks addresses.
@@ -440,10 +431,9 @@ module internal Elaborator =
             let! low = consume position low
             let! high = consume position high
             let! joined = freshValue position
-            do! append position (RegionJoin { Joined = joined; Low = low.Value; High = high.Value })
+            do! append position (RegionJoin { Joined = joined; Low = low; High = high })
             let whole = { lowType with Length = lowType.Length + highType.Length }
-            let! part = place { low with Value = joined; Type = whole }
-            return [ part ]
+            return! toComponents position [ joined, Region whole ]
         }
 
     // ---- Bindings ----
@@ -507,30 +497,26 @@ module internal Elaborator =
         }
 
     /// Elaborates one arm in a block of its own that ends by passing the arm's result to `target`.
-    /// `layout` is what the arm receives. Returns the types and the layout of what it passes on.
-    and private arm scope expected layout id target (body: Expression) : Emit<ValueType list * Layout> =
+    and private arm scope expected (id: BlockId) (target: BlockId) (body: Expression) : Emit<ValueType list> =
         emit {
-            let! _ = openBlock body.Position id [] layout
+            let! _ = openBlock body.Position id []
             let! parts = elaborate scope expected body
-            let! after, arguments = packUp body.Position parts
-            do! closeBlock (Branch { Target = target; Arguments = arguments })
-            return List.map typeOf parts, after
+            let! operands = map (toOperand body.Position) parts
+            let! edge = edgeTo target operands
+            do! closeBlock (Branch edge)
+            return List.map typeOf parts
         }
 
-    /// Both arms must leave the same linear variables unused, and hand regions on in one layout.
-    and private requireAgreement (scope: Scope) position (first: Layout) (second: Layout) : Emit<unit> =
-        let slots (layout: Layout) = layout |> List.map (List.map fst)
-        let kept layout = slots layout |> List.concat |> Set.ofList
-        let keptFirst, keptSecond = kept first, kept second
-
+    /// Both arms must have left the same linear variables unused.
+    and private requireAgreement (scope: Scope) position (first: Map<LinearId, LiveRegion>) second : Emit<unit> =
         let differs (_, local) =
             match local with
-            | RegionLocal id -> keptFirst.Contains(OwnedSlot id) <> keptSecond.Contains(OwnedSlot id)
+            | RegionLocal id -> first.ContainsKey id <> Map.containsKey id second
             | ScalarLocal _ -> false
 
         match scope.Locals |> Map.toList |> List.tryFind differs with
         | Some(name, _) -> failAt position (ArmsDisagreeOnLinearValue name)
-        | None -> require (slots first = slots second) position ArmsDisagreeOnLayout
+        | None -> emit { return () }
 
     and private conditional scope expected position syntax whenTrue whenFalse : Emit<Component list> =
         emit {
@@ -538,13 +524,17 @@ module internal Elaborator =
             let! trueBlock = freshBlock whenTrue.Position
             let! falseBlock = freshBlock whenFalse.Position
             let! joinBlock = freshBlock position
-            let! layout, arguments = packUp position []
-            let edge target : Edge = { Target = target; Arguments = arguments }
-            do! closeBlock (BranchIf(condition, edge trueBlock, edge falseBlock))
-            let! types, afterTrue = arm scope expected layout trueBlock joinBlock whenTrue
-            let! _, afterFalse = arm scope (ValueSome types) layout falseBlock joinBlock whenFalse
+            let! trueEdge = edgeTo trueBlock []
+            let! falseEdge = edgeTo falseBlock []
+            do! closeBlock (BranchIf(condition, trueEdge, falseEdge))
+            let! before = live
+            let! types = arm scope expected trueBlock joinBlock whenTrue
+            let! afterTrue = live
+            do! restoreLive before
+            let! _ = arm scope (ValueSome types) falseBlock joinBlock whenFalse
+            let! afterFalse = live
             do! requireAgreement scope position afterTrue afterFalse
-            return! openBlock position joinBlock types afterTrue
+            return! openBlock position joinBlock types
         }
 
     // ---- Definitions ----
@@ -572,7 +562,7 @@ module internal Elaborator =
 
         emit {
             let! entry = freshBlock position
-            let! parameters = definition.Binders |> List.map _.Type |> openEntry position entry
+            let! parameters = definition.Binders |> List.map _.Type |> openBlock position entry
             let scope, owned = bind scope (definition.Binders |> List.map _.Name) parameters
             let! parts = elaborate scope (ValueSome(returnTypes definition.Returns)) definition.Body
             do! requireUsed (List.rev owned)

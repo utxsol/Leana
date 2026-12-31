@@ -15,15 +15,22 @@ module internal Typing =
 
     type private Context =
         { Module: Module
+          Summaries: Summaries
+          /// Loop parameters whose origin the loop does not preserve.
+          Varying: Set<ValueId>
           Function: Function
           Ranges: Ranges
           AllValues: Set<ValueId>
           Block: BlockId }
 
+    /// How to form a region's base here, and where it is known to lie. They differ for call results
+    /// and block parameters, which hold a pointer of their own. Backends get only the address.
+    type private Place = { Address: Address; Origin: Origin }
+
     type private State =
         { Types: Map<ValueId, ValueType>
           Homes: Map<ValueId, BlockId>
-          Addresses: Map<ValueId, Address>
+          Places: Map<ValueId, Place>
           /// Linear values of the current block that have not been consumed yet.
           Live: Set<ValueId> }
 
@@ -46,11 +53,19 @@ module internal Typing =
             Homes = state.Homes.Add(value, context.Block)
             Live = if isLinear valueType then state.Live.Add value else state.Live }
 
-    let private defineRegion context value region address state : State =
+    let private defineRegion context value region place state : State =
         let state = define context value (Region region) state
 
         { state with
-            Addresses = state.Addresses.Add(value, address) }
+            Places = state.Places.Add(value, place) }
+
+    /// A region held in a value of its own, whose base lies at `origin`.
+    let private heldBy (value: ValueId) (origin: Origin) : Place =
+        { Address = Based(value, 0u)
+          Origin = origin }
+
+    let private originOf (state: State) (value: ValueId) : Origin option =
+        state.Places.TryFind value |> Option.map _.Origin
 
     let private lookup context state value : Result<ValueType, ValidationError> =
         match state.Types.TryFind value with
@@ -181,7 +196,7 @@ module internal Typing =
             return
                 consumed
                 |> define context load.Result (Scalar load.Width)
-                |> defineRegion context load.RegionOut region state.Addresses[load.Region]
+                |> defineRegion context load.RegionOut region state.Places[load.Region]
         }
 
     let private typeStore context state (store: StoreOperation) =
@@ -190,7 +205,7 @@ module internal Typing =
             do! requireWritable context store.Region region
             let! consumed = takeAll context [ Scalar Bits32; Scalar store.Width ] [ store.Offset; store.Source ] consumed
             do! checkAccess context region store.Region store.Offset store.Width
-            return defineRegion context store.RegionOut region state.Addresses[store.Region] consumed
+            return defineRegion context store.RegionOut region state.Places[store.Region] consumed
         }
 
     let rec private gcd (left: uint32) (right: uint32) : uint32 =
@@ -204,6 +219,10 @@ module internal Typing =
                 { window with
                     Start = window.Start + bytes }
 
+    let private movePlace (place: Place) (bytes: uint32) : Place =
+        { Address = advance place.Address bytes
+          Origin = Provenance.advance place.Origin bytes }
+
     let private windowOf (address: Address) : SlotWindow voption =
         match address with
         | Based _ -> ValueNone
@@ -214,8 +233,8 @@ module internal Typing =
             let! region, consumed = consumeRegion context split.Region state
             let inside = split.At <= region.Length
             do! Results.require inside (failAt context split.Region (SplitOutOfBounds region.Length))
-            let lowAddress = state.Addresses[split.Region]
-            let highAddress = advance lowAddress split.At
+            let lowPlace = state.Places[split.Region]
+            let highPlace = movePlace lowPlace split.At
 
             let low = { region with RegionType.Length = split.At }
 
@@ -223,12 +242,12 @@ module internal Typing =
                 { (region: RegionType) with
                     Length = region.Length - split.At
                     Align = gcd region.Align split.At
-                    Window = windowOf highAddress }
+                    Window = windowOf highPlace.Address }
 
             return
                 consumed
-                |> defineRegion context split.Low low lowAddress
-                |> defineRegion context split.High high highAddress
+                |> defineRegion context split.Low low lowPlace
+                |> defineRegion context split.High high highPlace
         }
 
     let private typeJoin context state (join: JoinOperation) =
@@ -244,15 +263,15 @@ module internal Typing =
 
             let fits = low.Length <= System.UInt32.MaxValue - high.Length
             do! Results.require fits (failAt context join.High RegionLengthOverflow)
-            let lowAddress = state.Addresses[join.Low]
-            let adjacent = state.Addresses[join.High] = advance lowAddress low.Length
+            let lowPlace = state.Places[join.Low]
+            let adjacent = Provenance.areNeighbours lowPlace.Origin low.Length state.Places[join.High].Origin
             do! Results.require adjacent (failAt context join.High JoinNotAdjacent)
 
             let joined =
                 { (low: RegionType) with
                     Length = low.Length + high.Length }
 
-            return defineRegion context join.Joined joined lowAddress consumed
+            return defineRegion context join.Joined joined lowPlace consumed
         }
 
     let private typeDowngrade context state (result', value) =
@@ -265,7 +284,7 @@ module internal Typing =
                     context
                     result'
                     { region with Permission = ReadOnly }
-                    state.Addresses[value]
+                    state.Places[value]
                     consumed
         }
 
@@ -283,14 +302,16 @@ module internal Typing =
                   Window = ValueNone }
 
             Results.require inside (failAt context view.Region (AccessOutOfBounds(uint32 length)))
-            |> Result.map (fun () -> defineRegion context view.Region region (Based(view.Region, 0u)) state)
+            |> Result.map (fun () ->
+                let place = heldBy view.Region (Provenance.own view.Region)
+                defineRegion context view.Region region place state)
 
     let private typeRodataRelease context state value =
         result {
             let! _, consumed = consumeRegion context value state
 
             let isView =
-                match state.Addresses[value] with
+                match state.Places[value].Address with
                 | Based(root, _) ->
                     match context.Ranges.Definitions.TryFind root with
                     | Some(RegionFromRodata _) -> true
@@ -325,6 +346,10 @@ module internal Typing =
             return define context token (StackToken slot) state
         }
 
+    let private onStack (window: SlotWindow) : Place =
+        { Address = OnStack window
+          Origin = InSlot window }
+
     let private typeStackAsRegion context state (region, token) =
         result {
             let! tokenType, consumed = consume context token state
@@ -340,7 +365,7 @@ module internal Typing =
                       Permission = ReadWrite
                       Window = ValueSome window }
 
-                return defineRegion context region regionType (OnStack window) consumed
+                return defineRegion context region regionType (onStack window) consumed
             | Scalar _
             | Region _
             | CuToken -> return! Error(failAt context token (TypeMismatch(StackToken(SlotId 0), tokenType)))
@@ -378,8 +403,8 @@ module internal Typing =
 
             return
                 consumed
-                |> defineRegion context copy.DestinationOut destination state.Addresses[copy.Destination]
-                |> defineRegion context copy.SourceOut source state.Addresses[copy.Source]
+                |> defineRegion context copy.DestinationOut destination state.Places[copy.Destination]
+                |> defineRegion context copy.SourceOut source state.Places[copy.Source]
         }
 
     let private typeFill context state (fill: FillOperation) =
@@ -388,7 +413,7 @@ module internal Typing =
             do! requireWritable context fill.Destination destination
             let! consumed = take context (Scalar Bits8) fill.Fill consumed
             let! consumed = threadCu context fill.Cu consumed
-            return defineRegion context fill.DestinationOut destination state.Addresses[fill.Destination] consumed
+            return defineRegion context fill.DestinationOut destination state.Places[fill.Destination] consumed
         }
 
     let private typeCompare context state (compare: CompareOperation) =
@@ -400,15 +425,15 @@ module internal Typing =
             return
                 consumed
                 |> define context compare.Result (Scalar Bits32)
-                |> defineRegion context compare.LeftOut left state.Addresses[compare.Left]
-                |> defineRegion context compare.RightOut right state.Addresses[compare.Right]
+                |> defineRegion context compare.LeftOut left state.Places[compare.Left]
+                |> defineRegion context compare.RightOut right state.Places[compare.Right]
         }
 
     // ---- Calls ----
 
-    let private defineResult context state (value, valueType) =
+    let private defineHeld context state (value, valueType, origin) =
         match valueType with
-        | Region region -> defineRegion context value region (Based(value, 0u)) state
+        | Region region -> defineRegion context value region (heldBy value origin) state
         | Scalar _
         | StackToken _
         | CuToken -> define context value valueType state
@@ -430,7 +455,12 @@ module internal Typing =
                 let results = returnTypes callee.Returns
                 let counts = ResultCount(results.Length, call.Results.Length)
                 do! Results.require (results.Length = call.Results.Length) (failHere context counts)
-                return List.zip call.Results results |> List.fold (defineResult context) consumed
+
+                let origins =
+                    List.zip call.Results context.Summaries[call.Callee]
+                    |> List.map (Provenance.ofResult (originOf state) call.Arguments)
+
+                return List.zip3 call.Results results origins |> List.fold (defineHeld context) consumed
             }
 
     /// Consumes one syscall argument and returns the region it gives back, if it is one.
@@ -446,7 +476,7 @@ module internal Typing =
                     if needed = ReadWrite then
                         do! requireWritable context value region
 
-                    return consumed, (region, state.Addresses[value]) :: regions
+                    return consumed, (region, state.Places[value]) :: regions
                 }
 
         match parameter with
@@ -482,7 +512,7 @@ module internal Typing =
                 return
                     List.zip call.RegionsOut (List.rev regions)
                     |> List.fold
-                        (fun state (value, (region, address)) -> defineRegion context value region address state)
+                        (fun state (value, (region, place)) -> defineRegion context value region place state)
                         (define context call.Result (Scalar Bits64) consumed)
             }
 
@@ -570,20 +600,28 @@ module internal Typing =
         // Diverging: the runtime discards everything the block still owned.
         | TrapAbort _ -> Ok()
 
-    let private defineParameter context state (parameter: Parameter) =
+    let private defineParameter context state (position, parameter: Parameter) =
         match parameter.Type with
         | Region({ Window = ValueSome window } as region) ->
-            defineRegion context parameter.Id region (OnStack window) state
-        | Region _
+            defineRegion context parameter.Id region (onStack window) state
+        | Region region ->
+            let origin =
+                if context.Varying.Contains parameter.Id then
+                    Provenance.own parameter.Id
+                else
+                    Provenance.ofParameter (originOf state) context.Ranges.Flow context.Block (position, parameter.Id)
+
+            defineRegion context parameter.Id region (heldBy parameter.Id origin) state
         | Scalar _
         | StackToken _
-        | CuToken -> defineResult context state (parameter.Id, parameter.Type)
+        | CuToken -> define context parameter.Id parameter.Type state
 
     let private checkBlock (context: Context) state (block: Block) : Result<State, ValidationError> =
         let context = { context with Block = block.Id }
 
         let start =
             block.Parameters
+            |> List.indexed
             |> List.fold (defineParameter context) { (state: State) with Live = Set.empty }
 
         result {
@@ -618,29 +656,62 @@ module internal Typing =
         |> Results.iter passable
         |> Result.bind pairedRegion
 
-    let check (llir: Module) (func: Function) (flow: ControlFlow) (counters: Induction list) =
+    // ---- Loops ----
+
+    /// How often `settle` corrects single parameters before it gives up on all of them. Two passes
+    /// settle ordinary loops; the ceiling keeps hostile ones from costing a pass per parameter.
+    [<Literal>]
+    let private MaxCorrections = 3
+
+    /// Types all blocks. Each loop parameter starts with the origin the loop is entered with. That
+    /// stands only if the finished analysis shows the body handing the same origin back, which makes
+    /// it an inductive fact. Otherwise the parameter becomes its own origin and everything derived
+    /// from it is worked out again.
+    let rec private settle (corrections: int) context : Result<State, ValidationError> =
+        let empty =
+            { Types = Map.empty
+              Homes = Map.empty
+              Places = Map.empty
+              Live = Set.empty }
+
+        let flow = context.Ranges.Flow
+
+        result {
+            let! final = Results.fold (checkBlock context) empty flow.Order
+            let contradicted = Provenance.contradicted (originOf final) flow
+
+            if contradicted.IsEmpty then
+                return final
+            elif corrections = 0 then
+                return! settle corrections { context with Varying = Provenance.loopParameters flow }
+            else
+                return! settle (corrections - 1) { context with Varying = Set.union context.Varying contradicted }
+        }
+
+    /// Returns the facts for the backends, and apart from them what callers may know of the results.
+    /// `summaries` must cover every function this one calls.
+    let check (llir: Module) (summaries: Summaries) (func: Function) (flow: ControlFlow) (counters: Induction list) =
         let parameters = flow.Order |> List.collect (fun block -> block.Parameters |> List.map _.Id)
         let ranges = Ranges.build flow counters
 
         let context =
             { Module = llir
+              Summaries = summaries
+              Varying = Set.empty
               Function = func
               Ranges = ranges
               AllValues = Set.union (Set.ofList parameters) (ranges.Definitions |> Map.keys |> Set.ofSeq)
               Block = flow.Order.Head.Id }
 
-        let empty =
-            { Types = Map.empty
-              Homes = Map.empty
-              Addresses = Map.empty
-              Live = Set.empty }
-
         result {
             do! checkSignature func
-            let! final = Results.fold (checkBlock context) empty flow.Order
+            let! final = settle MaxCorrections context
+
+            let results = returnTypes func.Returns
 
             return
                 { Flow = flow
                   Types = final.Types
-                  Addresses = final.Addresses }
+                  Addresses = final.Places |> Map.map (fun _ place -> place.Address) },
+                Provenance.summarize (originOf final) flow results.Length
         }

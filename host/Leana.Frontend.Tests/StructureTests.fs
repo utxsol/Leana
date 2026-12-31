@@ -192,7 +192,7 @@ let ``unrelated regions cross a branch as separate block arguments`` () =
     Assert.DoesNotContain(instructions func, fun item -> item.IsRegionJoin)
 
 [<Fact>]
-let ``halves of a region cross a branch joined and can still be joined afterwards`` () =
+let ``halves of a region can still be joined after a branch`` () =
     let func =
         onlyFunction
             "def f (@1 r : LinearRegion 24 RW) (c : BitVec 64) : LinearRegion 24 RW :=
@@ -201,7 +201,7 @@ let ``halves of a region cross a branch joined and can still be joined afterward
                let middle := if c == 0 then middle else store_u64 middle 0 c;
                join (join low middle) high"
 
-    Assert.All(targets func, (fun edge -> Assert.Equal(2, edge.Arguments.Length)))
+    Assert.All(targets func, (fun edge -> Assert.Equal(4, edge.Arguments.Length)))
 
 [<Fact>]
 let ``an arm may split, join and return the region`` () =

@@ -18,15 +18,31 @@ type ValidatedModule =
 module Validator =
 
     /// Shape, loops, types, linear tokens and stack initialization of one function.
-    let internal analyze (llir: Module) (func: Function) : Result<FunctionFacts, ValidationError> =
+    let private analyze
+        (llir: Module)
+        (summaries: Summaries)
+        (func: Function)
+        : Result<FunctionFacts * ResultOrigin list, ValidationError> =
         result {
             let! flow = Structure.check func
             do! Resources.checkSlots func
             let! counters = LoopBounds.check func.Id flow
-            let! facts = Typing.check llir func flow counters
+            let! facts, results = Typing.check llir summaries func flow counters
             do! StackInit.check func.Id facts
-            return facts
+            return facts, results
         }
+
+    /// Analyzes functions that come callees first. `Resources.bottomUp` made that order and refused
+    /// recursion, so every summary a call uses comes from a body that already passed.
+    let internal analyzeAll
+        (llir: Module)
+        (ordered: Function list)
+        : Result<Map<FunctionId, FunctionFacts>, ValidationError> =
+        let add (facts: Map<FunctionId, FunctionFacts>, summaries: Summaries) (func: Function) =
+            analyze llir summaries func
+            |> Result.map (fun (found, results) -> facts.Add(func.Id, found), summaries.Add(func.Id, results))
+
+        ordered |> Results.fold add (Map.empty, Map.empty) |> Result.map fst
 
     let private checkResources (llir: Module) (ordered: Function list) (facts: Map<FunctionId, FunctionFacts>) =
         result {
@@ -49,13 +65,8 @@ module Validator =
             do! Structure.checkModule llir
             do! Profile.checkRodata llir
             do! Results.iter (Profile.checkFunction llir) llir.Functions
-
-            let! facts =
-                llir.Functions
-                |> Results.map (fun func -> analyze llir func |> Result.map (fun facts -> func.Id, facts))
-
-            let facts = Map.ofList facts
             let! ordered = Resources.bottomUp llir
+            let! facts = analyzeAll llir ordered
             do! checkResources llir ordered facts
 
             return
