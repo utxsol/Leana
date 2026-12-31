@@ -13,8 +13,10 @@ let ``the bundle holds logs at their audit paths, run records, specs and the man
         let! inspected = Bundle.inspect Bundle.standardLimits stream Sample.none
 
         let expected =
-            [ "audit/proofs/result.log"
+            [ "audit/policy.json"
+              "audit/proofs/result.log"
               "audit/qa-evidence/fuzz/result.log"
+              "audit/readme.txt"
               "audit/repro-manifest.json"
               "audit/runs/fuzz/outputs/note.txt"
               "audit/runs/fuzz/run.json"
@@ -26,7 +28,8 @@ let ``the bundle holds logs at their audit paths, run records, specs and the man
               "audit/runs/proofs/stdout.log"
               "audit/runs/review/attestation.json"
               "audit/runs/review/report.md"
-              "audit/specs/spec.md" ]
+              "audit/specs/spec.md"
+              "audit/toolchain/pins/lock" ]
 
         Assert.Equal(Ok expected, inspected |> Result.map (List.map _.Path))
         let manifest = collected.Record.Manifest
@@ -117,6 +120,25 @@ let ``changed, added, removed and emptied logs block collection`` () =
             let! _ = Sample.run repository "proofs" |> Expect.ok
             alter (Sample.classFile repository "proofs" file)
             do! Sample.collectAs repository "rehearsal" "collected" |> Expect.finding "changed after it was recorded"
+    }
+
+[<Fact>]
+let ``a link among the recorded outputs blocks collection`` () =
+    let links: (string -> string -> unit) list =
+        [ fun link target -> File.CreateSymbolicLink(link, target) |> ignore
+          fun link target -> Directory.CreateSymbolicLink(link, Path.GetDirectoryName target |> string) |> ignore ]
+
+    task {
+        for createLink in links do
+            use! repository = Sample.create ()
+            let! _ = Sample.run repository "proofs" |> Expect.ok
+            let outside = Path.Combine(repository.Scratch, "outside", "secret.log")
+            Sample.writeFile repository.Scratch "outside/secret.log" "outside the evidence"
+            createLink (Sample.classFile repository "proofs" "outputs/linked") outside
+
+            do!
+                Sample.collectAs repository "rehearsal" "collected"
+                |> Expect.finding "output 'linked' is a link"
     }
 
 [<Fact>]

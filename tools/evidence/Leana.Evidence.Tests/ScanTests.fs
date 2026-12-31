@@ -32,6 +32,8 @@ let private planted: (string * string) list =
       "email-address", "someone@" + "example.com"
       "ip-address", "connected to 203.0.113." + "7 port 22"
       "ip-address", "listening on 2001:db8::" + "1"
+      "ip-address", "peer fe80::" + " on the link"
+      "ip-address", "bound to ::" + "1"
       "home-directory", "/home/" + "someone/project"
       "home-directory", "/Users/" + "someone/project"
       "home-directory", "/root/" + ".cargo"
@@ -61,7 +63,8 @@ let ``ordinary log lines pass`` () =
           "elapsed 12:34:56.789, version 10.0.405, Leana::add, section 1.2.3"
           "\"startedAt\": \"2026-12-31T12:34:56.1234567+00:00\""
           "token: linear region; secret = xxxxxxxxxxxxxxxxxxxxxxxx"
-          "999.999.999.999 is no address" ]
+          "999.999.999.999 is no address"
+          "row |> Result.map (fun entry -> entry :: parsed)" ]
 
     task { do! scan [] (String.Join("\n", lines)) |> Expect.ok }
 

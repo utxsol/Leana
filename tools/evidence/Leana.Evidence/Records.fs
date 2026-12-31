@@ -5,6 +5,7 @@ open System
 /// One tool of the pinned toolchain, as found on PATH when a gate ran.
 type ToolRecord =
     { Name: string
+      /// Stable command name, never a host-specific resolved location.
       Executable: string
       Sha256: string
       Version: string }
@@ -118,6 +119,15 @@ module Schema =
     let ManifestEntry = "audit/repro-manifest.json"
 
     [<Literal>]
+    let PolicyEntry = "audit/policy.json"
+
+    [<Literal>]
+    let SpecsEntry = "audit/specs/"
+
+    [<Literal>]
+    let ToolchainEntry = "audit/toolchain/"
+
+    [<Literal>]
     let RunFile = "run.json"
 
     [<Literal>]
@@ -133,6 +143,9 @@ module Schema =
     let OutputsDirectory = "outputs"
 
     let classEntry (evidenceClass: string) (file: string) : string = $"audit/runs/{evidenceClass}/{file}"
+
+    let specEntry (path: string) : string = SpecsEntry + Array.last (path.Split '/')
+    let pinEntry (path: string) : string = ToolchainEntry + path
 
     /// The one name of a bundle, in every store and in every file name.
     let identity (gate: string) (commit: string) (revision: int) : string = $"{gate}-{commit}-r{revision}"

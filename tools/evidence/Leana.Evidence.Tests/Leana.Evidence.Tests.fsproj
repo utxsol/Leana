@@ -23,6 +23,7 @@
     <Compile Include="VerificationTests.fs" />
     <Compile Include="StoreTests.fs" />
     <Compile Include="ApprovalTests.fs" />
+    <Compile Include="TrackedFileTests.fs" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fake-attributes.sh" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fake-gh.sh" CopyToOutputDirectory="PreserveNewest" />

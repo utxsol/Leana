@@ -74,11 +74,16 @@ let private resultFault (manifest: Manifest) : BundleFault option =
 
     missing @ unexpected @ List.choose individual results |> List.tryHead
 
-/// Entries that each result must have in the bundle. Outputs may be filed under any directory.
+/// Entries that the manifest's claims need in the bundle. Outputs may be filed under any directory.
 let private requiredEntries (manifest: Manifest) : FileDigest list =
     let filed name file (digest: FileDigest) = { digest with Path = Schema.classEntry name file }
 
-    [ for run in manifest.Runs do
+    [ { manifest.Policy with Path = Schema.PolicyEntry }
+      for spec in manifest.Specs.Files do
+          { spec with Path = Schema.specEntry spec.Path }
+      for pin in manifest.Pins do
+          { pin with Path = Schema.pinEntry pin.Path }
+      for run in manifest.Runs do
           filed run.Class Schema.RunFile (Files.digestBytes "" (Json.serialize run))
           filed run.Class Schema.StdoutFile run.Stdout
           filed run.Class Schema.StderrFile run.Stderr

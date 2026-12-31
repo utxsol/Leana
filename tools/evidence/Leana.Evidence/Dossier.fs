@@ -81,6 +81,14 @@ let private approvalFindings (reference: ArchiveReference) (dossier: Dossier) : 
           if String.IsNullOrWhiteSpace item.ApprovedBy || String.IsNullOrWhiteSpace item.Reference then
               "the user approval names no approver or reference" ]
 
+let requireValidations
+    (reference: ArchiveReference)
+    (stores: IEvidenceStore list)
+    (dossier: Dossier)
+    : Result<unit, EvidenceError> =
+    let findings = List.collect (validationFindings reference dossier) stores
+    Check.require findings.IsEmpty (MissingEvidence findings)
+
 /// Requires a passing validation of this bundle in every given store, and the user's approval of it.
 let require (reference: ArchiveReference) (stores: IEvidenceStore list) (dossier: Dossier) : Result<unit, EvidenceError> =
     let findings =

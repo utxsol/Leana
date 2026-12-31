@@ -37,6 +37,10 @@ let private openSubject (session: Session) (cancel: CancellationToken) : TaskRes
                   "the manifest was collected under a different policy"
               if manifest.RequiredClasses <> gate.Classes then
                   "the manifest requires different classes than the policy"
+              if manifest.Specs.Tag <> policy.SpecTag then
+                  "the manifest names a different spec tag than the policy"
+              if Set(manifest.Specs.Files |> List.map _.Path) <> Set(policy.Specs) then
+                  "the manifest lists different specs than the policy"
               yield! Policy.findings policy gate manifest.Commit manifest.Runs manifest.Attestations ]
 
         do! Check.require findings.IsEmpty (MissingEvidence findings)
@@ -52,6 +56,13 @@ let private requireStorable (session: Session) (subject: Subject) : Result<unit,
     Check.require
         (subject.Gate.Approvable || session.Configuration.AcceptsRehearsals)
         (InvalidArgument $"these stores take no rehearsals such as '{subject.Gate.Name}'")
+
+let private requiredStores (session: Session) (subject: Subject) : Result<IEvidenceStore list, EvidenceError> =
+    let found = subject.Policy.RequiredStores |> List.map (select session.Configuration.Stores)
+
+    match found |> List.tryPick (function Error error -> Some error | Ok _ -> None) with
+    | Some error -> Error error
+    | None -> Ok(found |> List.choose Result.toOption)
 
 /// Verifies one copy and scans it, as every party must before relying on it.
 let private checkCopy
@@ -178,6 +189,9 @@ let recordApproval
     : TaskResult<unit> =
     taskResult {
         let! subject = openSubject session cancel
+        let! stores = requiredStores session subject
+        let! dossier = Dossier.read session.Directory subject.Policy.RequiredStores cancel
+        do! Dossier.requireValidations subject.Record.Reference stores dossier
         let approval = Json.serialize (Dossier.createApproval subject.Record approvedBy reference)
         do! writePublic session subject session.Directory Dossier.ApprovalFile approval cancel
     }
@@ -188,9 +202,8 @@ let private requireDossier
     (cancel: CancellationToken)
     : TaskResult<IEvidenceStore list> =
     taskResult {
-        let names = subject.Policy.RequiredStores
-        let! stores = names |> TaskResult.traverse (fun name -> taskResult { return! select session.Configuration.Stores name })
-        let! dossier = Dossier.read session.Directory names cancel
+        let! stores = requiredStores session subject
+        let! dossier = Dossier.read session.Directory subject.Policy.RequiredStores cancel
         do! Dossier.require subject.Record.Reference stores dossier
         return stores
     }

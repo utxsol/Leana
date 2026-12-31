@@ -23,8 +23,8 @@ Accepting, where DIR for --record holds manifest.json and archive.json:
   upload   --record DIR --stores F --store NAME   send the bundle to one store as a candidate
   validate --record DIR --stores F --store NAME --reviewer NAME
                                                   fetch, verify and scan one copy; record the result
-  record-approval --record DIR --by NAME --reference TEXT
-                                                  record where the project owner approved the bundle
+  record-approval --record DIR --stores F --by NAME --reference TEXT
+                                                  after every independent validation passes, record approval
   publish  --record DIR --stores F --store NAME   make one candidate accepted and immutable
   approve  --record DIR --stores F                check all copies again and write audit/gates/
 
@@ -164,9 +164,8 @@ let private validate (session: Approval.Session) (options: Options) (cancel: Can
         return $"validated the copy in '{result.Store}': sha256 {result.BundleSha256}"
     }
 
-let private recordApproval (options: Options) (cancel: CancellationToken) : TaskResult<string> =
+let private recordApproval (session: Approval.Session) (options: Options) (cancel: CancellationToken) =
     taskResult {
-        let! session = openSession options { AcceptsRehearsals = false; Stores = [] } cancel
         let approver = options["--by"]
         do! Approval.recordApproval session approver options["--reference"] cancel
         return $"recorded the approval by {approver}"
@@ -197,7 +196,7 @@ let private fetch (session: Approval.Session) (options: Options) (cancel: Cancel
         let! store = Stores.select session.Configuration.Stores options["--store"]
         let destination = Path.GetFullPath options["--out"]
         do! Approval.fetch record store destination cancel
-        return $"recovered and verified {destination} from '{store.Name}'"
+        return $"recovered {destination} from '{store.Name}'; it matches its manifest and reference"
     }
 
 let private verifyOffline (options: Options) (cancel: CancellationToken) : TaskResult<string> =
@@ -205,7 +204,8 @@ let private verifyOffline (options: Options) (cancel: CancellationToken) : TaskR
         let! record = Verification.readRecord options["--record"] cancel
         let bundle = options["--bundle"]
         do! Verification.verify Bundle.standardLimits record bundle bundle cancel
-        return $"verified {bundle} for gate {record.Manifest.Gate} at {record.Manifest.Commit}"
+        let subject = $"gate '{record.Manifest.Gate}' at {record.Manifest.Commit}"
+        return $"{bundle} matches the manifest and reference for {subject}; this does not accept the gate"
     }
 
 let private command (required: string list) (execute: Options -> CancellationToken -> TaskResult<string>) : CliCommand =
@@ -226,7 +226,7 @@ let private commands: Map<string, CliCommand> =
               Optional = [ "--corrects"; "--reason" ] }
           "upload", onStores [ "--store" ] upload
           "validate", onStores [ "--store"; "--reviewer" ] validate
-          "record-approval", command [ "--record"; "--by"; "--reference" ] recordApproval
+          "record-approval", onStores [ "--by"; "--reference" ] recordApproval
           "publish", onStores [ "--store" ] publish
           "approve", onStores [] approve
           "audit", onStores [] audit

@@ -287,6 +287,41 @@ let ``a manifest that disagrees with the run records or outputs in the bundle is
     }
 
 [<Fact>]
+let ``the policy, specs and pins that the manifest names must be in the bundle`` () =
+    task {
+        for packaged in [ "audit/policy.json"; "audit/specs/spec.md"; "audit/toolchain/pins/lock" ] do
+            let! repository, collected = Sample.createCollected ()
+            use _ = repository
+            let drop (file: FileDigest) = file.Path <> packaged
+
+            let! record, path =
+                withManifest collected (fun manifest -> { manifest with Files = List.filter drop manifest.Files })
+
+            let! fault = verify record path |> Expect.fault
+            Assert.Equal(MissingEntry packaged, fault)
+    }
+
+[<Fact>]
+let ``an archive in another tar format is rejected`` () =
+    task {
+        let! repository, collected = Sample.createCollected ()
+        use _ = repository
+        let path = Path.Combine(collected.Directory, "pax.tar.gz")
+
+        do!
+            task {
+                use stream = File.Create path
+                use compressed = new GZipStream(stream, CompressionLevel.Fastest)
+                use writer = new TarWriter(compressed, TarEntryFormat.Pax)
+                do! writer.WriteEntryAsync(PaxTarEntry(TarEntryType.RegularFile, "audit/pax.log"))
+            }
+
+        let! record = reseal collected.Record path
+        let! fault = verify record path |> Expect.fault
+        Assert.True fault.IsCorruptArchive
+    }
+
+[<Fact>]
 let ``a tracked manifest other than the bundled one is rejected`` () =
     task {
         let! repository, collected = Sample.createCollected ()

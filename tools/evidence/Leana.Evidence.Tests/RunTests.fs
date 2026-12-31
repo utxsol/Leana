@@ -15,6 +15,8 @@ let ``a run records its command, exit code, times, toolchain and the digest of e
         Assert.True(record.StartedAt <= record.FinishedAt)
         Assert.Equal<string list>([ "git" ], record.Toolchain |> List.map _.Name)
         Assert.StartsWith("git version", record.Toolchain.Head.Version)
+        Assert.Equal("git", record.Toolchain.Head.Executable)
+        Assert.False(Path.IsPathFullyQualified record.Toolchain.Head.Executable)
         Assert.Equal<string list>([ "note.txt"; "proofs/result.log" ], record.Outputs |> List.map _.Path)
         Assert.Equal("running proofs\n", File.ReadAllText(Sample.classFile repository "proofs" Schema.StdoutFile))
         Assert.Equal("warning\n", File.ReadAllText(Sample.classFile repository "proofs" Schema.StderrFile))

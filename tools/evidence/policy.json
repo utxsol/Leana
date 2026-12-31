@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "requiredStores": ["github", "vps"],
   "scanAllowances": [],
-  "specTag": "v1.0.1-frozen",
+  "specTag": "v1.0.2-frozen",
   "specs": [
     "docs/.kcert.md",
     "docs/L3-PBO.md",
@@ -111,11 +111,9 @@
   "attestedClasses": [{ "name": "independent-review" }],
   "trackedFiles": [
     { "source": "kernel/", "suffix": ".fst", "destination": "audit/kernel-proofs/" },
-    { "source": "native/leana-verify/src/", "suffix": "", "destination": "audit/c11-tcb/leana-verify/" },
+    { "source": "native/leana-verify/src/", "suffix": "", "destination": "audit/c11-tcb/" },
     { "source": "audit/axiom-ledger.md", "suffix": "", "destination": "audit/" },
-    { "source": "corpus/", "suffix": "", "destination": "audit/qa-evidence/corpus/" },
-    { "source": "docs/.kcert.md", "suffix": "", "destination": "audit/specs/" },
-    { "source": "docs/L", "suffix": "", "destination": "audit/specs/" }
+    { "source": "corpus/", "suffix": "", "destination": "audit/qa-evidence/corpus/" }
   ],
   "gates": [
     {

@@ -47,6 +47,7 @@ let ``only normal relative paths are safe`` (path: string, expected: bool) =
 [<InlineData("-g1", false)>]
 [<InlineData("a/b", false)>]
 [<InlineData("a b", false)>]
+[<InlineData("a:b", false)>]
 let ``names are single path segments that cannot be read as an option`` (name: string, expected: bool) =
     Assert.Equal(expected, Files.isName name)
 

@@ -59,6 +59,11 @@ let private isAddress (family: AddressFamily) (line: string) (found: Match) : bo
         && standsAlone line found
     | false, _ -> false
 
+/// A bare `::` is the unspecified address, which names no machine; in source and logs it is the
+/// F# list operator. Every other IPv6 address has a hexadecimal digit.
+let private isHostAddress (line: string) (found: Match) : bool =
+    Seq.exists Char.IsAsciiHexDigit found.Value && isAddress AddressFamily.InterNetworkV6 line found
+
 let private secretName: string =
     @"(?i)(?:secret|token|passw(?:or)?d|passphrase|credential|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key)"
 
@@ -78,7 +83,7 @@ let private fixedRules: Rule list =
         Accepts = isAddress AddressFamily.InterNetwork }
       { Name = "ip-address"
         Pattern = pattern @"[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}"
-        Accepts = isAddress AddressFamily.InterNetworkV6 }
+        Accepts = isHostAddress }
       rule "home-directory" @"(?:/home/|/Users/|/var/home/|\\Users\\)[A-Za-z0-9._-]+|/root(?:/|\b)"
       rule "hostname" @"(?i)\b[a-z0-9-]+\.(?:internal|local|localdomain|lan|corp|home\.arpa)\b" ]
 

@@ -36,8 +36,10 @@ let private uploadAll (case: Case) = forEachStore (fun name -> upload case.Sessi
 let private validateAll (case: Case) =
     forEachStore (fun name -> validate case.Session name "A reviewer" Sample.none)
 
-let private recordUserApproval (case: Case) : Task<unit> =
-    recordApproval case.Session "The owner" "message of 2026-12-31" Sample.none |> Expect.ok
+let private userApproval (case: Case) : TaskResult<unit> =
+    recordApproval case.Session "The owner" "message of 2026-12-31" Sample.none
+
+let private recordUserApproval (case: Case) : Task<unit> = userApproval case |> Expect.ok
 
 let private publishAll (case: Case) = forEachStore (fun name -> publish case.Session name Sample.none)
 
@@ -130,6 +132,21 @@ let ``publishing needs a validation of every store and the user's approval`` () 
         })
 
 [<Fact>]
+let ``approval requires a passing validation in every store`` () =
+    withCase (fun case ->
+        task {
+            do! uploadAll case
+            do! userApproval case |> Expect.finding "store 'primary': no independent validation"
+            Assert.False(File.Exists(Path.Combine(case.Session.Directory, Dossier.ApprovalFile)))
+            let! _ = validate case.Session "primary" "A reviewer" Sample.none |> Expect.ok
+
+            do! userApproval case |> Expect.finding "store 'backup': no independent validation"
+            let! _ = validate case.Session "backup" "Another reviewer" Sample.none |> Expect.ok
+            do! recordUserApproval case
+            Assert.True(File.Exists(Path.Combine(case.Session.Directory, Dossier.ApprovalFile)))
+        })
+
+[<Fact>]
 let ``a validation or approval of anything else does not count`` () =
     let zeros = String.replicate 64 "0"
     let backup = Dossier.validationFile "backup"
@@ -176,7 +193,7 @@ let ``a damaged candidate gets a recorded failed validation, which blocks publis
             Assert.Equal(case.Repository.Commit, good.ToolCommit)
             Assert.False bad.Passed
             Assert.NotEqual<string>(good.BundleSha256, bad.BundleSha256)
-            do! recordUserApproval case
+            do! userApproval case |> Expect.finding "store 'backup': the validation failed"
             do! publish case.Session "primary" Sample.none |> Expect.finding "store 'backup': the validation failed"
             let! retry = validate case.Session "backup" "A reviewer" Sample.none |> Expect.error
             Assert.True retry.IsAlreadyExists
@@ -200,6 +217,19 @@ let ``approval and audit detect a missing or altered copy in either store`` () =
                             Assert.False(Directory.Exists destination)
                         })
     }
+
+[<Fact>]
+let ``approval fails when a store cannot be reached`` () =
+    withPublished (fun case ->
+        task {
+            for name in storeNames do
+                let directory = Path.Combine(case.Repository.Scratch, name)
+                Directory.Move(directory, directory + "-gone")
+                let! error = approve case.Session Sample.none |> Expect.error
+                Assert.True error.IsStoreUnavailable
+                Assert.False(Directory.Exists(Path.Combine(case.Repository.Root, "audit")))
+                Directory.Move(directory + "-gone", directory)
+        })
 
 [<Fact>]
 let ``the bundle can be recovered from either store when the other is lost`` () =
@@ -239,6 +269,7 @@ let ``an upload and every committed record are scanned`` () =
             let! refusedUpload = upload leaky "primary" Sample.none |> Expect.error
             Assert.True refusedUpload.IsSensitiveData
             do! uploadAll case
+            do! validateAll case
             let! refusedReviewer = validate case.Session "primary" "planted-user" Sample.none |> Expect.error
             Assert.True refusedReviewer.IsSensitiveData
             let! refusedApprover = recordApproval case.Session "owner@example.com" "chat" Sample.none |> Expect.error
@@ -278,10 +309,13 @@ let ``the policy alone decides how many stores are required`` () =
         let session = { case.Session with Configuration = configuration }
         do! uploadAll case
         do! validateAll case
-        do! recordUserApproval case
+        do!
+            userApproval { case with Session = session }
+            |> Expect.finding "store 'offsite': no independent validation"
         do! publish session "primary" Sample.none |> Expect.finding "store 'offsite': no independent validation"
         let! _ = upload session "offsite" Sample.none |> Expect.ok
         let! _ = validate session "offsite" "A reviewer" Sample.none |> Expect.ok
+        do! recordUserApproval { case with Session = session }
 
         for name in policy.RequiredStores do
             let! _ = publish session name Sample.none |> Expect.ok

@@ -30,10 +30,7 @@ let policy: Policy =
             BundleRoot = "audit/qa-evidence"
             RequiredOutputs = [ "fuzz/" ] } ]
       AttestedClasses = [ { Name = "review" } ]
-      TrackedFiles =
-        [ { Source = "docs/"
-            Suffix = ".md"
-            Destination = "audit/specs/" } ]
+      TrackedFiles = [ { Source = "docs/readme.txt"; Suffix = ".txt"; Destination = "audit/" } ]
       Gates =
         [ { Name = "gate"
             Approvable = true
@@ -101,6 +98,7 @@ let create () : Task<Repository> =
         writeFile root "pins/lock" "pinned\n"
         writeFile root "gate.sh" gateScript
         writeFile root "exit-code" "0"
+        writeFile root "docs/readme.txt" "An ordinary tracked file.\n"
         writeFile root Policy.RelativePath (Text.Encoding.UTF8.GetString(Json.serialize policy))
         do! git scratch [ "init"; "--quiet"; root ]
 

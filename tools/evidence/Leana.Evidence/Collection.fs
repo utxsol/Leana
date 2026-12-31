@@ -149,26 +149,25 @@ let private attestationEntries (directory: string) (item: Attestation) : Bundle.
           (Schema.classEntry item.Class item.Report.Path)
           (Path.Combine(directory, item.Class, item.Report.Path)) ]
 
-let private trackedEntries
+let private fileEntries
     (root: string)
-    (cancel: CancellationToken)
-    (tracked: TrackedFiles)
-    : TaskResult<Bundle.Entry list> =
-    taskResult {
-        let! files = Git.trackedUnder root tracked.Source cancel
-        let selected = files |> List.filter _.EndsWith(tracked.Suffix, StringComparison.Ordinal)
-        do! Check.require (not selected.IsEmpty) (MissingEvidence [ $"no tracked file matches '{tracked.Source}'" ])
-        let linked = selected |> List.filter (fun file -> Files.isLink (Path.Combine(root, file)))
-        do! Check.require linked.IsEmpty (MissingEvidence(linked |> List.map (fun file -> $"'{file}' is a link")))
+    (destination: string -> string)
+    (files: string list)
+    : Result<Bundle.Entry list, EvidenceError> =
+    let unsafe = files |> List.filter (Files.isSafeRelativePath >> not)
+    let linked = files |> List.filter (fun file -> Files.hasLinkedParent root file || Files.isLink(Path.Combine(root, file)))
 
-        return
-            selected
-            |> List.map (fun file ->
-                let name = if tracked.Source.EndsWith '/' then file[tracked.Source.Length ..] else Array.last (file.Split '/')
-                fileEntry $"{tracked.Destination}{name}" (Path.Combine(root, file)))
-    }
+    let findings =
+        (unsafe |> List.map (fun file -> $"'{file}' is not a safe relative path"))
+        @ (linked |> List.map (fun file -> $"'{file}' is or has a symbolic link"))
 
-let private digestTracked (root: string) (paths: string list) (cancel: CancellationToken) : TaskResult<FileDigest list> =
+    Check.require findings.IsEmpty (MissingEvidence findings)
+    |> Result.map (fun () ->
+        files |> List.map (fun file -> fileEntry (destination file) (Path.Combine(root, file))))
+
+type private Pinned = { Specs: string list; Pins: string list }
+
+let private selectTracked (root: string) (paths: string list) (cancel: CancellationToken) : TaskResult<string list> =
     taskResult {
         let! groups = paths |> TaskResult.traverse (fun path -> Git.trackedUnder root path cancel)
 
@@ -178,15 +177,38 @@ let private digestTracked (root: string) (paths: string list) (cancel: Cancellat
             |> List.map (fun (path, _) -> $"'{path}' is not tracked")
 
         do! Check.require missing.IsEmpty (MissingEvidence missing)
+        return List.concat groups
+    }
 
-        return!
-            List.concat groups
-            |> TaskResult.traverse (fun file ->
-                TaskResult.ofTask (Files.digestAs file (Path.Combine(root, file)) cancel))
+let private digestFiles (root: string) (files: string list) (cancel: CancellationToken) : TaskResult<FileDigest list> =
+    files
+    |> TaskResult.traverse (fun file -> TaskResult.ofTask (Files.digestAs file (Path.Combine(root, file)) cancel))
+
+let private trackedEntries
+    (root: string)
+    (cancel: CancellationToken)
+    (tracked: TrackedFiles)
+    : TaskResult<Bundle.Entry list> =
+    taskResult {
+        let! files = Git.trackedUnder root tracked.Source cancel
+        let selected = files |> List.filter _.EndsWith(tracked.Suffix, StringComparison.Ordinal)
+        do! Check.require (not selected.IsEmpty) (MissingEvidence [ $"no tracked file matches '{tracked.Source}'" ])
+
+        let name (file: string) =
+            if tracked.Source.EndsWith '/' then file[tracked.Source.Length ..] else Array.last (file.Split '/')
+
+        return! fileEntries root (fun file -> $"{tracked.Destination}{name file}") selected
     }
 
 /// The specs must still be the frozen ones, or the recorded tag would be wrong.
-let private specRevision (root: string) (policy: Policy) (cancel: CancellationToken) : TaskResult<SpecRevision> =
+let private selectPinned (root: string) (policy: Policy) (cancel: CancellationToken) : TaskResult<Pinned> =
+    taskResult {
+        let! specs = selectTracked root policy.Specs cancel
+        let! pins = selectTracked root policy.Pins cancel
+        return { Specs = specs; Pins = pins }
+    }
+
+let private specRevision (root: string) (policy: Policy) (specs: string list) (cancel: CancellationToken) : TaskResult<SpecRevision> =
     taskResult {
         let! tagCommit = Git.objectId root $"{policy.SpecTag}^{{commit}}" cancel
 
@@ -201,7 +223,7 @@ let private specRevision (root: string) (policy: Policy) (cancel: CancellationTo
 
         let changes = List.choose id drifted
         do! Check.require changes.IsEmpty (MissingEvidence changes)
-        let! files = digestTracked root policy.Specs cancel
+        let! files = digestFiles root specs cancel
 
         return
             { Tag = policy.SpecTag
@@ -223,6 +245,7 @@ let private gatherEntries
     (policy: Policy)
     (commit: string)
     (records: Records)
+    (pinned: Pinned)
     (cancel: CancellationToken)
     : TaskResult<Bundle.Entry list> =
     taskResult {
@@ -233,9 +256,15 @@ let private gatherEntries
             |> TaskResult.traverse (fun run -> taskResult { return! runEntries directory policy run })
 
         let! tracked = policy.TrackedFiles |> TaskResult.traverse (trackedEntries workspace.Root cancel)
+        let! policyEntry = fileEntries workspace.Root (fun _ -> Schema.PolicyEntry) [ Policy.RelativePath ]
+        let! specEntries = fileEntries workspace.Root Schema.specEntry pinned.Specs
+        let! pinEntries = fileEntries workspace.Root Schema.pinEntry pinned.Pins
 
         let entries =
-            List.concat runs
+            policyEntry
+            @ specEntries
+            @ pinEntries
+            @ List.concat runs
             @ List.collect (attestationEntries directory) records.Attestations
             @ List.concat tracked
 
@@ -263,11 +292,12 @@ let private buildManifest
     (request: Request)
     (records: Records)
     (entries: Bundle.Entry list)
+    (pinned: Pinned)
     (cancel: CancellationToken)
     : TaskResult<Manifest> =
     taskResult {
-        let! specs = specRevision workspace.Root policy cancel
-        let! pins = digestTracked workspace.Root policy.Pins cancel
+        let! specs = specRevision workspace.Root policy pinned.Specs cancel
+        let! pins = digestFiles workspace.Root pinned.Pins cancel
 
         let! policyDigest =
             TaskResult.ofTask (
@@ -372,8 +402,9 @@ let collect
         do! Check.require (not (Directory.Exists destination)) (AlreadyExists destination)
         let! records = readRecords workspace policy gate commit cancel
         do! Check.require records.Findings.IsEmpty (MissingEvidence records.Findings)
-        let! entries = gatherEntries workspace policy commit records cancel
-        let! manifest = buildManifest workspace policy gate request records entries cancel
+        let! pinned = selectPinned workspace.Root policy cancel
+        let! entries = gatherEntries workspace policy commit records pinned cancel
+        let! manifest = buildManifest workspace policy gate request records entries pinned cancel
         Directory.CreateDirectory destination |> ignore
         let! record = writeCollected destination manifest entries cancel
 

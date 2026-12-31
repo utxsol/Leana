@@ -66,18 +66,36 @@ module Files =
             return! digestStream path stream cancel
         }
 
-    /// Every file below a directory as sorted relative paths; none when it does not exist.
+    let isLink (path: string) : bool =
+        File.GetAttributes(path).HasFlag FileAttributes.ReparsePoint
+
+    /// Files and links below a directory. A link is listed, never followed.
+    let rec private walk (directory: string) : string seq =
+        seq {
+            for path in Directory.EnumerateFileSystemEntries directory do
+                if not (isLink path) && Directory.Exists path then
+                    yield! walk path
+                else
+                    yield path
+        }
+
+    /// Every file and link below a directory as sorted relative paths; none when it does not exist.
     let listRelative (directory: string) : string list =
         if Directory.Exists directory then
-            Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+            walk directory
             |> Seq.map (fun file -> Path.GetRelativePath(directory, file))
             |> Seq.sortWith (fun left right -> String.CompareOrdinal(left, right))
             |> List.ofSeq
         else
             []
 
-    let isLink (path: string) : bool =
-        File.GetAttributes(path).HasFlag FileAttributes.ReparsePoint
+    /// A tracked path must stay below the repository without traversing a symbolic link.
+    let hasLinkedParent (root: string) (path: string) : bool =
+        let segments = path.Split('/')
+
+        seq { 1 .. segments.Length - 1 }
+        |> Seq.map (fun length -> Path.Combine([| root; yield! segments[.. length - 1] |]))
+        |> Seq.exists isLink
 
     /// Runs work with a private temporary directory that is removed afterwards.
     let withTemporaryDirectory (work: string -> Task<'T>) : Task<'T> =
@@ -93,9 +111,10 @@ module Files =
     /// Writes a new file; an existing one is never replaced.
     let writeNew (path: string) (bytes: byte[]) (cancel: CancellationToken) : TaskResult<unit> =
         task {
-            if File.Exists path then
-                return Error(AlreadyExists path)
-            else
-                do! File.WriteAllBytesAsync(path, bytes, cancel)
+            try
+                use stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write)
+                do! stream.WriteAsync(bytes.AsMemory(), cancel)
                 return Ok()
+            with :? IOException when File.Exists path ->
+                return Error(AlreadyExists path)
         }

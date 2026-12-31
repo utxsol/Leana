@@ -88,7 +88,8 @@ let private expand
     }
 
 let private entryFault (limits: Limits) (seen: IReadOnlySet<string>) (entry: TarEntry) =
-    if not (Files.isSafeRelativePath entry.Name) then Some(UnsafePath entry.Name)
+    if entry.Format <> TarEntryFormat.Ustar then Some(CorruptArchive $"entry '{entry.Name}' is not ustar")
+    elif not (Files.isSafeRelativePath entry.Name) then Some(UnsafePath entry.Name)
     elif entry.EntryType <> TarEntryType.RegularFile then Some(NotRegularFile entry.Name)
     elif seen.Contains entry.Name then Some(DuplicateEntry entry.Name)
     elif entry.Length > limits.MaxEntryBytes then Some(OversizedEntry(entry.Name, limits.MaxEntryBytes))

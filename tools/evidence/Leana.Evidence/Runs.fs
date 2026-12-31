@@ -43,16 +43,10 @@ let private locate (executable: string) : Result<string, EvidenceError> =
     | Some path -> Ok path
     | None -> Error(CommandUnavailable(executable, "it is not on PATH; run inside `nix develop`"))
 
-let private resolveLinks (path: string) : string =
-    match File.ResolveLinkTarget(path, true) |> Option.ofObj with
-    | Some target -> target.FullName
-    | None -> path
-
 let private recordTool (root: string) (cancel: CancellationToken) (tool: ToolPolicy) : TaskResult<ToolRecord> =
     taskResult {
         let! path = locate tool.Executable
-        let target = resolveLinks path
-        let! digest = TaskResult.ofTask (Files.digestAs tool.Name target cancel)
+        let! digest = TaskResult.ofTask (Files.digestAs tool.Name path cancel)
 
         let! version =
             ChildProcess.output
@@ -64,7 +58,7 @@ let private recordTool (root: string) (cancel: CancellationToken) (tool: ToolPol
 
         return
             { Name = tool.Name
-              Executable = target
+              Executable = tool.Executable
               Sha256 = digest.Sha256
               Version = Encoding.UTF8.GetString(version).Trim() }
     }
@@ -99,11 +93,18 @@ let private execute
     }
 
 let digestOutputs (directory: string) (cancel: CancellationToken) : TaskResult<FileDigest list> =
-    let outputs = Path.Combine(directory, Schema.OutputsDirectory)
+    taskResult {
+        let outputs = Path.Combine(directory, Schema.OutputsDirectory)
+        let paths = Files.listRelative outputs
+        let links = paths |> List.filter (fun path -> Files.isLink (Path.Combine(outputs, path)))
+        let findings = links |> List.map (fun path -> $"output '{path}' is a link")
+        do! Check.require findings.IsEmpty (MissingEvidence findings)
 
-    Files.listRelative outputs
-    |> TaskResult.traverse (fun path ->
-        TaskResult.ofTask (Files.digestAs path (Path.Combine(outputs, path)) cancel))
+        return!
+            paths
+            |> TaskResult.traverse (fun path ->
+                TaskResult.ofTask (Files.digestAs path (Path.Combine(outputs, path)) cancel))
+    }
 
 let private digestLog (directory: string) (file: string) (cancel: CancellationToken) : TaskResult<FileDigest> =
     TaskResult.ofTask (Files.digestAs file (Path.Combine(directory, file)) cancel)
