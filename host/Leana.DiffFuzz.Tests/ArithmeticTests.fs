@@ -151,6 +151,13 @@ let ``every 32-bit operation clears the upper half`` () : Task =
             let program = upperHalfProgram $"upper_{operator}" (fun body inputs -> apply body Alu32 operator inputs[0] inputs[1])
             do! agree program (upperHalfCases (Reference.binary Alu32 operator))
 
+        // A divisor of one keeps bit 31 in the quotient; all ones keeps it in the remainder.
+        for operator, divisor in [ UDivNz, 1UL; URemNz, 0xFFFFFFFFUL ] do
+            let program =
+                upperHalfProgram $"upper_{operator}" (fun body inputs -> apply body Alu32 operator inputs[0] (lit divisor))
+
+            do! agree program (upperHalfCases (fun a _ -> Reference.binary Alu32 operator a divisor))
+
         let complement = upperHalfProgram "upper_not" (fun body inputs -> applyUnary body Alu32 Not inputs[0])
         do! agree complement (upperHalfCases (fun a _ -> Reference.unary Alu32 Not a))
     }
