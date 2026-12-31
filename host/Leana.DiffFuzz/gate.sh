@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Runs the dual-target acceptance checks. Stages 1-4 only; no program is certified by this gate.
+# A missing tool, failed build, failing test or skipped test makes the gate fail loudly.
+set -euo pipefail
+
+readonly ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+cd "$ROOT"
+if [[ -z ${IN_NIX_SHELL:-} ]]; then
+    exec nix develop --no-warn-dirty "$ROOT" -c \
+        bash "$ROOT/host/Leana.DiffFuzz/gate.sh" "$@"
+fi
+
+readonly BASELINE=$(realpath -m "${LEANA_EVIDENCE_DIR:-artifacts/evidence}")
+readonly LOGS=$BASELINE/dual-target
+readonly GENERATED=$BASELINE/kernel
+readonly CACHE=$(mktemp -d "$BASELINE/fstar-cache.XXXXXXXXXX")
+readonly NATIVE=$BASELINE/native
+readonly RUNNER=$ROOT/host/Leana.DiffFuzz/runner
+readonly CARGO_OUTPUT=$BASELINE/cargo-target
+readonly ENVIRONMENT=$LOGS/environment
+readonly PROJECTS=(
+    host/Leana.LLIR.Tests/Leana.LLIR.Tests.fsproj
+    host/Leana.Codegen.SBPF.Tests/Leana.Codegen.SBPF.Tests.fsproj
+    host/Leana.Codegen.X64.Tests/Leana.Codegen.X64.Tests.fsproj
+    host/Leana.DiffFuzz.Tests/Leana.DiffFuzz.Tests.fsproj
+)
+
+for path in dual-target kernel/c kernel/fsharp native logs/kernel-proofs cargo-target; do
+    mkdir -p "$BASELINE/$path"
+done
+: > "$ENVIRONMENT"
+chmod 600 "$ENVIRONMENT"
+trap 'rm -rf -- "$CACHE"' EXIT
+export CARGO_BUILD_JOBS=2
+: "${LITESVM_SRC:?The pinned toolchain must supply LITESVM_SRC.}"
+[[ -f $LITESVM_SRC/crates/litesvm/Cargo.toml ]]
+
+step() {
+    printf '\n== %s\n' "$1"
+}
+
+# Every command leaves a complete transcript, even when set -e stops the gate.
+run() {
+    local name=$1
+    shift
+    printf '%s: ' "$name" | tee -a "$ENVIRONMENT"
+    if "$@" > "$LOGS/$name.log" 2>&1; then
+        printf 'exit 0\n' | tee -a "$ENVIRONMENT"
+    else
+        local status=$?
+        printf 'exit %d\n' "$status" | tee -a "$ENVIRONMENT"
+        tail -n 30 "$LOGS/$name.log"
+        exit "$status"
+    fi
+}
+
+count_tests() {
+    local project=$1
+    local log=$LOGS/test-$project.log
+    if ! grep -qE 'Failed: *0, Passed: *[1-9][0-9]*, Skipped: *0, Total: *[1-9][0-9]*' "$log"; then
+        printf 'No all-passed, nonzero, zero-skipped test count in %s\n' "$log" >&2
+        return 1
+    fi
+    if grep -qE 'Skipped: *[1-9][0-9]*|No test (matches|is available)|Failed: *[1-9][0-9]*' "$log"; then
+        printf 'A failed or skipped test is not a passing result: %s\n' "$log" >&2
+        return 1
+    fi
+}
+
+step 'Fresh F* proof check, scans, extraction and three extraction self-checks'
+run kernel-check make -C "$ROOT/kernel" proofs scans extraction selftest \
+    CACHE="$CACHE" GEN_C="$GENERATED/c" GEN_FS="$GENERATED/fsharp" \
+    LOG="$BASELINE/logs/kernel-proofs"
+
+step 'Restore all owned F# projects from committed NuGet locks'
+for project in "${PROJECTS[@]}"; do
+    name=$(basename "$project" .Tests.fsproj)
+    run "restore-$name" dotnet restore "$ROOT/$project" --locked-mode --nologo
+done
+
+step 'Build with warnings as errors'
+for project in "${PROJECTS[@]}"; do
+    name=$(basename "$project" .Tests.fsproj)
+    run "build-$name" dotnet build "$ROOT/$project" -c Release --no-restore --no-incremental -m:2 --nologo
+done
+
+step 'Build the locked runner against pinned LiteSVM and its Agave 4.3.2 / solana-sbpf 0.23.0'
+ln -sfn "$LITESVM_SRC" "$RUNNER/litesvm-src"
+run litesvm-locked cargo build --manifest-path "$RUNNER/Cargo.toml" --release --locked \
+    --target-dir "$CARGO_OUTPUT"
+readonly RUNNER_BIN=$CARGO_OUTPUT/release/leana-litesvm-runner
+[[ -x $RUNNER_BIN ]]
+run pinned-versions bash -c \
+    "cargo tree --manifest-path '$RUNNER/Cargo.toml' --locked --prefix none | grep -E '^solana-sbpf v|^litesvm v|^solana-program-runtime v' | sort -u"
+grep -q '^solana-sbpf v0.23.0$' "$LOGS/pinned-versions.log"
+grep -q '^solana-program-runtime v4.3.2$' "$LOGS/pinned-versions.log"
+
+step 'Build leana-verify normally and with ASan/UBSan against this fresh C11 extraction'
+run verifier-build make -B -C "$ROOT/native/leana-verify" leana-verify leana-verify-sanitized \
+    OUT="$NATIVE" KERNEL_SOURCES="$GENERATED/c/kernel.c"
+export LEANA_LITESVM_RUNNER=$RUNNER_BIN
+export LEANA_VERIFY=$NATIVE/leana-verify
+export LEANA_VERIFY_SANITIZED=$NATIVE/leana-verify-sanitized
+
+step 'Run the verifier tests normally and sanitized, including the extracted-kernel corpus'
+for mode in plain sanitized; do
+    tool=$NATIVE/stub-verify
+    if [[ $mode == sanitized ]]; then
+        tool=$NATIVE/stub-verify-sanitized
+    fi
+    run "stub-$mode-build" make -B -C "$ROOT/native/leana-verify" "$tool"
+    run "stub-$mode-tests" bash "$ROOT/native/leana-verify/tests/run-tests.sh" "$tool"
+    tool=$NATIVE/leana-verify
+    if [[ $mode == sanitized ]]; then
+        tool=$NATIVE/leana-verify-sanitized
+    fi
+    run "corpus-$mode" bash "$ROOT/native/leana-verify/tests/run-corpus.sh" "$tool"
+done
+
+step 'Run all LLIR, sBPF, x86-64 and three-engine differential tests with no skips'
+for project in "${PROJECTS[@]}"; do
+    name=$(basename "$project" .Tests.fsproj)
+    run "test-$name" dotnet test "$ROOT/$project" -c Release --no-build --nologo -m:1
+    count_tests "$name"
+done
+
+step 'Confirm that no routine gate rewrote tracked evidence or source files'
+changed=$(git -C "$ROOT" status --porcelain=v1 --untracked-files=normal -- audit host/Leana.DiffFuzz.Tests)
+if [[ -n $changed ]]; then
+    printf 'The gate changed tracked or test inputs:\n%s\n' "$changed" | tee "$LOGS/dirty-tree.log" >&2
+    exit 1
+fi
+printf 'Dual-target Stage 1-4 checks passed; Stage 5/6 were not checked. Logs: %s\n' "$LOGS"
