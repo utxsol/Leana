@@ -22,7 +22,8 @@ let private smokeOperands: (uint64 * uint64) list =
 
 let private describe (run: DualRun) : string =
     let verdict = if run.Divergences.IsEmpty then "agree" else $"DIVERGE {run.Divergences}"
-    $"{Convert.ToHexStringLower run.Account}: {verdict}, {Comparison.cuOf run.Svm} CU"
+    let interpreter, jit = Comparison.cuOf run.Svm.Interpreter, Comparison.cuOf run.Svm.Jit
+    $"{Convert.ToHexStringLower run.Account}: {verdict}, interpreter {interpreter} CU, JIT {jit} CU"
 
 /// Writes `smoke.kcert` next to the two programs.
 let private writeCertificate directory (build: DualBuild) cancel : Task<Result<unit, string>> =

@@ -1375,8 +1375,10 @@ dependencies = [
  "solana-instruction-error",
  "solana-keypair",
  "solana-message",
+ "solana-program-runtime",
  "solana-signer",
  "solana-transaction",
+ "solana-transaction-context",
  "solana-transaction-error",
 ]
 

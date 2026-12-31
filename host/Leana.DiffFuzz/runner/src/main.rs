@@ -1,20 +1,25 @@
-//! Loads one sBPF program into LiteSVM and runs it once per stdin line.
+//! Loads one sBPF program into LiteSVM and runs it twice per stdin line: interpreted and compiled.
 //!
 //! Usage: `leana-litesvm-runner <program.so>`
 //!
 //! Each input line is the hex content of the program's single writable account.
 //! The replies on stdout, one line each:
 //!   `loaded` or `rejected <loader error>`   once, for the program itself
+//!   `<engine> <result>`                     first `interpreter`, then `jit`, for each input line
+//! where the result is one of
 //!   `returned <cu> <account hex>`           the program returned 0
 //!   `code <cu> <status>`                    the program returned this non-zero status
 //!   `aborted <cu>`                          the program called `abort`
 //!   `faulted <cu> <error and logs>`         anything else, such as an access violation
 //!
 //! A program that Agave refuses to load is a normal answer, so the exit code stays 0.
-//! It is non-zero only when the runner itself could not do its job.
+//! It is non-zero when the runner itself could not do its job, or a run did not use its engine.
+
+mod engine;
 
 use {
-    litesvm::{types::FailedTransactionMetadata, LiteSVM},
+    engine::{Engine, EngineSwitch, Runs},
+    litesvm::{LiteSVM, types::FailedTransactionMetadata},
     solana_account::{Account, ReadableAccount},
     solana_address::Address,
     solana_compute_budget::compute_budget::ComputeBudget,
@@ -28,6 +33,7 @@ use {
     std::{
         error::Error,
         io::{self, BufRead, Write},
+        sync::Arc,
     },
 };
 
@@ -50,30 +56,39 @@ fn main() -> Result<(), Box<dyn Error>> {
     let path = std::env::args()
         .nth(1)
         .ok_or("usage: leana-litesvm-runner <program.so>")?;
-    let program = std::fs::read(path)?;
+    let program = Arc::new(std::fs::read(path)?);
     let mut out = io::stdout().lock();
 
-    let mut session = Session::new()?;
-    if let Err(error) = session.svm.add_program(PROGRAM_ID, &program) {
-        writeln!(out, "rejected {}", one_line(&error.to_string()))?;
-        return Ok(());
+    let mut sessions = Vec::new();
+    for engine in Engine::ALL {
+        let mut session = Session::new(engine, &program)?;
+        if let Err(error) = session.svm.add_program(PROGRAM_ID, &program) {
+            writeln!(out, "rejected {}", one_line(&error.to_string()))?;
+            return Ok(());
+        }
+        sessions.push(session);
     }
     writeln!(out, "loaded")?;
 
     for line in io::stdin().lock().lines() {
-        let reply = session.run(hex::decode(line?)?)?;
-        writeln!(out, "{reply}")?;
+        let data = hex::decode(line?)?;
+        for session in &mut sessions {
+            let reply = session.run(data.clone())?;
+            writeln!(out, "{} {reply}", session.engine.name())?;
+        }
     }
     Ok(())
 }
 
 struct Session {
+    engine: Engine,
+    runs: Arc<Runs>,
     svm: LiteSVM,
     payer: Keypair,
 }
 
 impl Session {
-    fn new() -> Result<Self, Box<dyn Error>> {
+    fn new(engine: Engine, program: &Arc<Vec<u8>>) -> Result<Self, Box<dyn Error>> {
         let budget = ComputeBudget {
             compute_unit_limit: MAX_COMPUTE_UNITS,
             ..ComputeBudget::new_with_defaults(false)
@@ -92,7 +107,18 @@ impl Session {
         let payer = Keypair::new();
         svm.airdrop(&payer.pubkey(), ACCOUNT_LAMPORTS)
             .map_err(|failure| failure.err)?;
-        Ok(Self { svm, payer })
+        let runs = Arc::new(Runs::default());
+        svm.set_invocation_inspect_callback(EngineSwitch {
+            engine,
+            program: Arc::clone(program),
+            runs: Arc::clone(&runs),
+        });
+        Ok(Self {
+            engine,
+            runs,
+            svm,
+            payer,
+        })
     }
 
     fn run(&mut self, data: Vec<u8>) -> Result<String, Box<dyn Error>> {
@@ -111,7 +137,9 @@ impl Session {
         let message = Message::new(&[instruction], Some(&self.payer.pubkey()));
         let transaction = Transaction::new(&[&self.payer], message, self.svm.latest_blockhash());
 
-        match self.svm.simulate_transaction(transaction) {
+        let outcome = self.svm.simulate_transaction(transaction);
+        self.runs.require_one(self.engine)?;
+        match outcome {
             Ok(success) => {
                 let (_, after) = success
                     .post_accounts
@@ -130,10 +158,18 @@ fn describe_failure(failure: &FailedTransactionMetadata) -> String {
     let cu = failure.meta.compute_units_consumed;
     match &failure.err {
         TransactionError::InstructionError(0, InstructionError::Custom(code)) => {
-            let status = if *code == 0 { CUSTOM_ZERO } else { u64::from(*code) };
+            let status = if *code == 0 {
+                CUSTOM_ZERO
+            } else {
+                u64::from(*code)
+            };
             format!("code {cu} {status}")
         }
-        _ if failure.meta.logs.contains(&format!("Program {PROGRAM_ID} failed: {ABORT_MESSAGE}")) => {
+        _ if failure
+            .meta
+            .logs
+            .contains(&format!("Program {PROGRAM_ID} failed: {ABORT_MESSAGE}")) =>
+        {
             format!("aborted {cu}")
         }
         error => {

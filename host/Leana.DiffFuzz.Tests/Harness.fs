@@ -85,8 +85,9 @@ let agreeValidated (program: ValidatedModule) (cases: (byte array * Expected) li
             if not outcome.Divergences.IsEmpty then
                 Assert.Fail $"{name} on {Convert.ToHexString outcome.Account}: {outcome.Divergences}"
 
-            if not (meets expected outcome.Svm) then
-                Assert.Fail $"{name} on {Convert.ToHexString outcome.Account}: expected {expected}, got {outcome.Svm}"
+            for reply in [ outcome.Svm.Interpreter; outcome.Svm.Jit ] do
+                if not (meets expected reply) then
+                    Assert.Fail $"{name} on {Convert.ToHexString outcome.Account}: expected {expected}, got {reply}"
     }
 
 /// The same for LLIR that still needs frames and claims.

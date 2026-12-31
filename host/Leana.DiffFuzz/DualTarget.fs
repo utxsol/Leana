@@ -33,7 +33,7 @@ type DualError =
 /// What both targets did with one account content.
 type DualRun =
     { Account: byte array
-      Svm: SvmReply
+      Svm: SvmRun
       Native: NativeReply
       Divergences: Divergence list }
 
@@ -95,7 +95,8 @@ module DualTarget =
               Native = native
               Divergences = Comparison.compare build.Sbpf.WorstCaseCu input svm native })
 
-    /// Runs both programs over each account content and compares them.
+    /// Runs both programs over each account content, the sBPF one interpreted and compiled, and
+    /// compares the three results.
     let run
         (config: RunnerConfig)
         (build: DualBuild)
