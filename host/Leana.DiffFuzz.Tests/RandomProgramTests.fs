@@ -176,7 +176,7 @@ let ``random functions under register pressure match the interpreter`` (seed: in
             computing $"random_{seed}" Parameters plans.Length callees (fun body inputs ->
                 plans |> List.mapi (fun index _ -> body.Call(index + 1, inputs)))
 
-        let compiled = SbpfCompiler.compile (validated program) Leana.DiffFuzz.Interop.EntryPoint.Symbol |> orFail
+        let compiled = SbpfCompiler.compile (validated program) Leana.DiffFuzz.EntryPoint.Symbol |> orFail
         Assert.True(usesSpillSlots compiled)
 
         do!

@@ -287,3 +287,34 @@ let ``unsupported entries and small accounts are refused`` () : Task =
                     Assert.Equal(expected, Result.map ignore tooSmall)
                 })
     }
+
+// ---- Deployment replies and the native entry ----
+
+[<Fact>]
+let ``a deployment reply is read`` () =
+    Assert.StrictEqual(ValueSome Deployed, Replies.tryDeployment "deployed\n")
+    Assert.StrictEqual(ValueSome(DeploymentRefused "some logs"), Replies.tryDeployment "rejected some logs\n")
+
+[<Theory>]
+[<InlineData("")>]
+[<InlineData("deployed")>]
+[<InlineData("deployed\ndeployed\n")>]
+[<InlineData("deployed now\n")>]
+[<InlineData("loaded\n")>]
+let ``a malformed deployment reply is refused`` (output: string) =
+    Assert.StrictEqual(ValueNone, Replies.tryDeployment output)
+
+[<Fact>]
+let ``a missing library and a missing export are errors, not exceptions`` () : Task =
+    task {
+        let load path = NativeEntry.load path |> Result.map ignore
+        Assert.Equal(Error(ProgramNotLoaded "/nonexistent.so"), load "/nonexistent.so")
+        Assert.Equal(Error(EntryExportMissing "leana_entry"), load "libc.so.6")
+        let! replies = Runners.runNative (config ()) "libc.so.6" [ input ] CancellationToken.None
+
+        match replies with
+        | Error(RunnerExited(_, code, message)) ->
+            Assert.Equal(ExitCode.NoResult, code)
+            Assert.Contains("EntryExportMissing", message)
+        | other -> Assert.Fail $"{other}"
+    }

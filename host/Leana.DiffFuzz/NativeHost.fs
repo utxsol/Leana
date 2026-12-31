@@ -5,12 +5,11 @@ open System.IO
 open System.Runtime.InteropServices
 open System.Threading
 open System.Threading.Tasks
-open Leana.DiffFuzz.Interop
 
-/// The child process that runs one x86-64 program through `LibraryImport`.
+/// The child process that runs one x86-64 program.
 ///
-/// It has a process of its own because the runtime binds the declaration to one library for good,
-/// and because a program that traps, hangs or corrupts memory must not take the harness with it.
+/// It has a process of its own because a program that traps, hangs or corrupts memory must not take
+/// the harness with it.
 module NativeHost =
 
     [<Literal>]
@@ -25,23 +24,18 @@ module NativeHost =
     [<Literal>]
     let private GuardByte = 0xA5uy
 
-    let private bindTo (library: string) : unit =
-        let resolve =
-            DllImportResolver(fun name _ _ -> if name = EntryPoint.Library then NativeLibrary.Load library else 0n)
-
-        NativeLibrary.SetDllImportResolver(typeof<EntryResult>.Assembly, resolve)
 
     let private isGuard (bytes: ReadOnlySpan<byte>) : bool = not (bytes.ContainsAnyExcept GuardByte)
 
     /// Runs the program on a copy of `input` that has guard bytes on both sides.
-    let private invoke (input: byte array) : string =
+    let private invoke (entry: NativeEntry) (input: byte array) : string =
         // Pinned, so the address taken before the call is the one the program sees.
         let buffer = GC.AllocateUninitializedArray<byte>(input.Length + 2 * GuardBytes, pinned = true)
         Array.Fill(buffer, GuardByte)
         let region = buffer.AsSpan(GuardBytes, input.Length)
         input.AsSpan().CopyTo region
         let address = Marshal.UnsafeAddrOfPinnedArrayElement(buffer, GuardBytes)
-        let result = EntryPoint.Invoke region
+        let result = entry.Invoke address
         let before = ReadOnlySpan<byte>(buffer, 0, GuardBytes)
         let after = ReadOnlySpan<byte>(buffer, GuardBytes + input.Length, GuardBytes)
 
@@ -56,10 +50,13 @@ module NativeHost =
         else
             Replies.tryBytes (line.Length / 2) line
 
-    /// Answers each hexadecimal input line with one reply line. Returns the process exit code.
-    let run (library: string) (input: TextReader) (output: TextWriter) (cancel: CancellationToken) : Task<int> =
+    let private answer
+        (entry: NativeEntry)
+        (input: TextReader)
+        (output: TextWriter)
+        (cancel: CancellationToken)
+        : Task<int> =
         task {
-            bindTo library
             let mutable exitCode = ExitCode.Success
             let mutable isOpen = true
 
@@ -69,7 +66,7 @@ module NativeHost =
                 | line ->
                     match tryInput line with
                     | ValueSome bytes ->
-                        do! output.WriteLineAsync((invoke bytes).AsMemory(), cancel)
+                        do! output.WriteLineAsync((invoke entry bytes).AsMemory(), cancel)
                         // The next input may end the process.
                         do! output.FlushAsync cancel
                     | ValueNone ->
@@ -77,4 +74,16 @@ module NativeHost =
                         isOpen <- false
 
             return exitCode
+        }
+
+    /// Answers each hexadecimal input line with one reply line. Returns the process exit code.
+    let run (library: string) (input: TextReader) (output: TextWriter) (cancel: CancellationToken) : Task<int> =
+        task {
+            match NativeEntry.load library with
+            | Error error ->
+                eprintfn $"leana-diff: {error}"
+                return ExitCode.NoResult
+            | Ok entry ->
+                use entry = entry
+                return! answer entry input output cancel
         }

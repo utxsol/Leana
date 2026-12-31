@@ -3,7 +3,6 @@ namespace Leana.DiffFuzz
 open Leana.LLIR
 open Leana.LLIR.LittleEndian
 open Leana.Frontend
-open Leana.DiffFuzz.Interop
 
 /// The dual-target smoke program of gate G1 (docs/L3-PBO.md section 2), from surface source.
 ///

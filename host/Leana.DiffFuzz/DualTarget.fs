@@ -1,12 +1,10 @@
 namespace Leana.DiffFuzz
 
-open System.IO
 open System.Threading
 open System.Threading.Tasks
 open Leana.LLIR
 open Leana.Codegen.SBPF
 open Leana.Codegen.X64
-open Leana.DiffFuzz.Interop
 
 /// One PORTABLE_DUAL program, compiled by both backends into files.
 type DualBuild =
@@ -22,7 +20,9 @@ type DualError =
     | SbpfRefused of SbpfError
     | X64Refused of X64Error
     | NativeBuildFailed of NativeBuildError
-    /// The entry must have the exported signature `Region -> Pair(bv64, Region)`: `LibraryImport`
+    | SbpfOutputRefused of OutputFault
+    /// The entry must have the exported signature `Region -> Pair(bv64, Region)`: the native host
+    /// calls every program through one delegate.
     /// needs one fixed shape for every program.
     | EntryShapeUnsupported
     /// The entry's region reaches past the end of the input of an account this small.
@@ -49,6 +49,20 @@ module DualTarget =
         | Some _
         | None -> Error EntryShapeUnsupported
 
+    let private writeSbpf
+        (directory: string)
+        (name: string)
+        (sbpf: SbpfProgram)
+        (cancel: CancellationToken)
+        : Task<Result<string, DualError>> =
+        task {
+            match OutputFile.claim directory "" name ".sbpf.so" with
+            | Error fault -> return Error(SbpfOutputRefused fault)
+            | Ok path ->
+                do! OutputFile.write path sbpf.Elf cancel
+                return Ok path
+        }
+
     /// Compiles a module with both backends and writes the programs into
     /// `directory`, named after the module.
     let build (directory: string) (validated: ValidatedModule) (cancel: CancellationToken) : Task<Result<DualBuild, DualError>> =
@@ -66,20 +80,21 @@ module DualTarget =
             match compiled with
             | Error error -> return Error error
             | Ok(region, sbpf, x64) ->
-                let sbpfFile = Path.Combine(directory, $"{llir.Name}.sbpf.so")
-                do! File.WriteAllBytesAsync(sbpfFile, sbpf.Elf, cancel)
-                let! library = Toolchain.build x64 directory llir.Name cancel
+                match! writeSbpf directory llir.Name sbpf cancel with
+                | Error error -> return Error error
+                | Ok sbpfFile ->
+                    let! library = Toolchain.build x64 directory llir.Name cancel
 
-                return
-                    library
-                    |> Result.mapError NativeBuildFailed
-                    |> Result.map (fun library ->
-                        { Constants = llir.Rodata
-                          Sbpf = sbpf
-                          X64 = x64
-                          SbpfFile = sbpfFile
-                          NativeLibrary = library
-                          RegionBytes = region })
+                    return
+                        library
+                        |> Result.mapError NativeBuildFailed
+                        |> Result.map (fun library ->
+                            { Constants = llir.Rodata
+                              Sbpf = sbpf
+                              X64 = x64
+                              SbpfFile = sbpfFile
+                              NativeLibrary = library
+                              RegionBytes = region })
         }
 
     let private requireCovered (build: DualBuild) (account: byte array, input: byte array) : Result<unit, DualError> =

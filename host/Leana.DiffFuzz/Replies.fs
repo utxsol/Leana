@@ -23,6 +23,11 @@ type SvmSession =
     | ProgramRejected of reason: string
     | ProgramRan of SvmRun list
 
+/// What loader v3, with Agave's deploy-time checks, did with a program.
+type Deployment =
+    | Deployed
+    | DeploymentRefused of logs: string
+
 /// How one run ended natively.
 type NativeReply =
     /// `regionOffset` is how far the returned region is from the one passed in, and `input` the
@@ -37,6 +42,9 @@ type NativeReply =
 ///
 /// Replies are untrusted: a program under test shares its process with the native host.
 module Replies =
+
+    [<Literal>]
+    let private DeployedWord = "deployed"
 
     [<Literal>]
     let Loaded = "loaded"
@@ -139,6 +147,15 @@ module Replies =
         | ValueSome(Loaded :: replies) -> 
             tryAll trySvmRun dataLengths (List.chunkBySize EnginesPerInput replies)
             |> ValueOption.map ProgramRan
+        | ValueSome _
+        | ValueNone -> ValueNone
+
+    /// Reads the one line of a deployment.
+    let tryDeployment (output: string) : Deployment voption =
+        match completeLines output with
+        | ValueSome [ line ] when line = DeployedWord -> ValueSome Deployed
+        | ValueSome [ line ] when fst (splitOnce line) = Rejected ->
+            ValueSome(DeploymentRefused(snd (splitOnce line)))
         | ValueSome _
         | ValueNone -> ValueNone
 

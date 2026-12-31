@@ -6,6 +6,7 @@ open System.IO
 open System.Threading
 open System.Threading.Tasks
 open Leana.LLIR
+open Leana.Codegen.X64
 
 [<Literal>]
 let private CrossTarget = "--cross-target"
@@ -31,8 +32,11 @@ let private writeCertificate directory (build: DualBuild) cancel : Task<Result<u
         match CertificateDraft.encode build with
         | Error error -> return Error $"no certificate: {error}"
         | Ok bytes ->
-            do! File.WriteAllBytesAsync(Path.Combine(directory, "smoke.kcert"), bytes, cancel)
-            return Ok()
+            match OutputFile.claim directory "" "smoke" ".kcert" with
+            | Error fault -> return Error $"no certificate: {fault}"
+            | Ok path ->
+                do! OutputFile.write path bytes cancel
+                return Ok()
     }
 
 let private compareTargets config (build: DualBuild) cancel : Task<int> =

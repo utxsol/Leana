@@ -4,7 +4,6 @@ module Leana.DiffFuzz.Tests.Programs
 open Leana.LLIR
 open Leana.LLIR.Tests.Fixtures
 open Leana.DiffFuzz
-open Leana.DiffFuzz.Interop
 
 /// Straight-line code under construction: fresh value names, and the current name of the region and
 /// of the CuToken, which every use changes.
@@ -69,6 +68,21 @@ type Body(firstId: int, region: int, cu: int) =
         let after = body.Fresh()
         body.Add(make (cuFrom cu after))
         cu <- after
+
+    /// A syscall that is lent the current region ahead of the regions among `others`, and gives all of
+    /// them back: the current one under a new name, the rest as `othersOut`.
+    member body.SyscallWithRegion(syscall: Syscall, others: Operand list, othersOut: ValueId list) : unit =
+        let result, lent = body.Fresh(), body.Fresh()
+
+        body.Spend(fun thread ->
+            SyscallStatic
+                { Result = v result
+                  RegionsOut = v lent :: othersOut
+                  Syscall = syscall
+                  Arguments = use' region :: others
+                  Cu = thread })
+
+        region <- lent
 
     /// Calls a function that returns a scalar and takes and gives back the current region, which
     /// `arguments` places among its parameters.
