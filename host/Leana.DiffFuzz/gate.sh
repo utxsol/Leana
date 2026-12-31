@@ -13,6 +13,7 @@ fi
 readonly BASELINE=$(realpath -m "${LEANA_EVIDENCE_DIR:-artifacts/evidence}")
 readonly LOGS=$BASELINE/dual-target
 readonly GENERATED=$BASELINE/kernel
+mkdir -p "$BASELINE"
 readonly CACHE=$(mktemp -d "$BASELINE/fstar-cache.XXXXXXXXXX")
 readonly NATIVE=$BASELINE/native
 readonly RUNNER=$ROOT/host/Leana.DiffFuzz/runner
