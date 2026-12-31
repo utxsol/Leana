@@ -1,6 +1,6 @@
 id	kind	expected	masked	later_stage	source	quote
 valid-minimal	kcert	0x0000	-	-	.kcert.md	All enabled stages passed
-valid-minor-version-1	kcert	0x0000	-	-	.kcert.md	Currently 0; forward-compatible only if reserved bits remain 0
+valid-minor-version-1	kcert	0x0000	-	-	.kcert.md	Writers set 0. The kernel accepts any value and gives it no meaning; reserved flag bits must still be 0
 valid-every-unflagged-tag	kcert	0x0000	-	-	.kcert.md	Allowed Node Tags (node_tag)
 valid-sbpf-program	kcert	0x0000	-	-	.kcert.md	0x0003 | SBPF_REGION | 4 words
 valid-x64-metadata	kcert	0x0000	-	-	.kcert.md	Section 2 includes System V AMD64 lowering metadata records.
@@ -258,7 +258,7 @@ order-0401-over-0404	kcert	0x0401	0x0404	-	.kcert.md	op_word (0x0403), full reco
 order-0404-id-over-0403	kcert	0x0404	0x0403	-	.kcert.md	op_word (0x0403), full record in bounds (0x0401), clause_id (0x0404), literals (0x0403), hint IDs (0x0404), RUP/RAT (0x0405/0x0406)
 order-0403-over-0404-hint	kcert	0x0403	0x0404	-	.kcert.md	op_word (0x0403), full record in bounds (0x0401), clause_id (0x0404), literals (0x0403), hint IDs (0x0404), RUP/RAT (0x0405/0x0406)
 order-0404-hint-over-0405	kcert	0x0404	0x0405	-	.kcert.md	op_word (0x0403), full record in bounds (0x0401), clause_id (0x0404), literals (0x0403), hint IDs (0x0404), RUP/RAT (0x0405/0x0406)
-order-0405-over-0402-discharge	kcert	0x0405	0x0402	-	.kcert.md	then check that every 0x0C node names an existing obligation (0x0402)
+order-0405-over-0402-discharge	kcert	0x0405	0x0402	-	.kcert.md	Then check that every 0x0C node names an existing obligation (0x0402)
 order-obligation-0-0405-over-obligation-1-0403	kcert	0x0405	0x0403	-	.kcert.md	Validate all Section 3 obligations in stream order, stopping at the first fault
 order-obligation-0-0405-over-obligation-1-0402	kcert	0x0405	0x0402	-	.kcert.md	Validate all Section 3 obligations in stream order, stopping at the first fault
 order-0401-header-over-0402	kcert	0x0401	0x0402	-	ruling:v1.0.1-kcert	header in bounds (0x0401), obligation_id (0x0402), max_var_id (0x0403)
