@@ -1,0 +1,262 @@
+id	kind	expected	masked	later_stage	source	quote
+valid-minimal	kcert	0x0000	-	-	.kcert.md	All enabled stages passed
+valid-minor-version-1	kcert	0x0000	-	-	.kcert.md	Currently 0; forward-compatible only if reserved bits remain 0
+valid-every-unflagged-tag	kcert	0x0000	-	-	.kcert.md	Allowed Node Tags (node_tag)
+valid-sbpf-program	kcert	0x0000	-	-	.kcert.md	0x0003 | SBPF_REGION | 4 words
+valid-x64-metadata	kcert	0x0000	-	-	.kcert.md	Section 2 includes System V AMD64 lowering metadata records.
+valid-everything	kcert	0x0000	-	-	.kcert.md	Total file length in bytes must equal exactly 64 + (node_count * 16) + ((aux_pool_words + lrat_word_count + sbpf_word_count) * 4).
+valid-literal-width-1	kcert	0x0000	-	-	.kcert.md	bits above declared width must be 0
+valid-literal-width-32	kcert	0x0000	-	-	.kcert.md	bits above declared width must be 0
+valid-literal-width-33	kcert	0x0000	-	-	.kcert.md	bits above declared width must be 0
+valid-literal-width-63	kcert	0x0000	-	-	.kcert.md	bits above declared width must be 0
+valid-literal-width-64	kcert	0x0000	-	-	.kcert.md	bits above declared width must be 0
+valid-lrat-one-step	kcert	0x0000	-	-	.kcert.md	The final Add Clause step of every obligation must have lit_count == 0
+valid-lrat-two-steps	kcert	0x0000	-	-	.kcert.md	The final Add Clause step of every obligation must have lit_count == 0
+valid-lrat-delete	kcert	0x0000	-	-	.kcert.md	del_count words of active clause_ids to retire
+valid-lrat-sparse-clause-ids	kcert	0x0000	-	-	.kcert.md	every ID must be below 2^31
+valid-lrat-largest-variable	kcert	0x0000	-	-	.kcert.md	strictly positive, capped at 262,144
+valid-lrat-rat-step	kcert	0x0000	-	-	.kcert.md	each marker word names one active clause containing the negated pivot and is followed by the RUP hints that refute its resolvent
+valid-lrat-two-obligations	kcert	0x0000	-	-	.kcert.md	strictly sequential 0, 1, 2, ...
+valid-sha256-payload-52	kcert	0x0000	-	-	.kcert.md	Full SHA-256 digest computed over all payload bytes from offset 0x40 to EOF
+valid-sha256-payload-56	kcert	0x0000	-	-	.kcert.md	Full SHA-256 digest computed over all payload bytes from offset 0x40 to EOF
+valid-sha256-payload-60	kcert	0x0000	-	-	.kcert.md	Full SHA-256 digest computed over all payload bytes from offset 0x40 to EOF
+valid-sha256-payload-64	kcert	0x0000	-	-	.kcert.md	Full SHA-256 digest computed over all payload bytes from offset 0x40 to EOF
+0101-empty-file	kcert	0x0101	-	-	LSEC-QA.md	0-byte empty payload
+0101-one-byte	kcert	0x0101	-	-	LSEC-QA.md	1-byte payload
+0101-63-bytes	kcert	0x0101	-	-	LSEC-QA.md	63-byte off-by-one truncated header
+0102-byte-swapped	kcert	0x0102	-	-	LSEC-QA.md	Byte-swapped magic ("CANL")
+0102-lowercase	kcert	0x0102	-	-	LSEC-QA.md	lowercase ("lnac")
+0102-bit-flip-in-byte-3	kcert	0x0102	-	-	LSEC-QA.md	1-bit flip in byte 0x03
+0103-major-0	kcert	0x0103	-	-	LSEC-QA.md	major_version = 0;
+0103-major-2	kcert	0x0103	-	-	LSEC-QA.md	major_version = 2;
+0103-major-ffff	kcert	0x0103	-	-	LSEC-QA.md	major_version = 0xFFFF with valid magic
+0104-bit-4	kcert	0x0104	-	-	LSEC-QA.md	feature_flags bit 4 set (0x0010)
+0104-bit-31	kcert	0x0104	-	-	LSEC-QA.md	bit 31 set (0x80000000)
+0104-every-reserved-bit	kcert	0x0104	-	-	LSEC-QA.md	valid major = 1 with non-zero reserved bits
+0105-four-trailing-zero-bytes	kcert	0x0105	-	-	LSEC-QA.md	4 extra trailing zero bytes appended after valid payload
+0105-one-byte-short	kcert	0x0105	-	-	LSEC-QA.md	payload truncated by 1 byte
+0105-one-trailing-byte	kcert	0x0105	-	-	.kcert.md	Actual file byte length does not equal the exact sum of header plus declared sections
+0105-header-only	kcert	0x0105	-	-	.kcert.md	Actual file byte length does not equal the exact sum of header plus declared sections
+0105-node-count-at-ceiling	kcert	0x0105	-	-	.kcert.md	Number of 16-byte Arena nodes; must be at least 1 and at most 1,048,576 (16 MiB)
+0105-aux-pool-words-at-ceiling	kcert	0x0105	-	-	.kcert.md	at most 2,097,152 words (8 MiB)
+0105-lrat-word-count-at-ceiling	kcert	0x0105	-	-	.kcert.md	at most 4,194,304 words (16 MiB)
+0105-sbpf-word-count-at-ceiling	kcert	0x0105	-	-	.kcert.md	must be even and at most 262,144 words (1 MiB)
+0106-node-count	kcert	0x0106	-	-	LSEC-QA.md	node_count = 1,048,577
+0106-aux-pool-words	kcert	0x0106	-	-	LSEC-QA.md	aux_pool_words = 2,097,153
+0106-lrat-word-count	kcert	0x0106	-	-	LSEC-QA.md	lrat_word_count = 4,194,305
+0106-sbpf-word-count	kcert	0x0106	-	-	LSEC-QA.md	sbpf_word_count = 262,146
+0106-size-sum-wraps	kcert	0x0106	-	-	LSEC-QA.md	section counts whose byte sum would overflow u32
+0106-node-count-ffffffff	kcert	0x0106	-	-	LSEC-QA.md	section counts whose byte sum would overflow u32
+0107-lrat-words-without-flag	kcert	0x0107	-	-	LSEC-QA.md	HAS_LRAT = 0 with lrat_word_count = 4
+0107-lrat-flag-without-words	kcert	0x0107	-	-	LSEC-QA.md	HAS_LRAT = 1 with lrat_word_count = 0
+0107-sbpf-words-without-flag	kcert	0x0107	-	-	.kcert.md	If 0, sbpf_word_count must be 0. If 1, sbpf_word_count must be at least 8.
+0107-sbpf-flag-without-words	kcert	0x0107	-	-	.kcert.md	If 0, sbpf_word_count must be 0. If 1, sbpf_word_count must be at least 8.
+0107-sbpf-seven-words	kcert	0x0107	-	-	.kcert.md	If 0, sbpf_word_count must be 0. If 1, sbpf_word_count must be at least 8.
+0107-sbpf-six-words	kcert	0x0107	-	-	LSEC-QA.md	HAS_SBPF_V3 = 1 with sbpf_word_count = 6
+0107-sbpf-without-strict-qtt	kcert	0x0107	-	-	LSEC-QA.md	LINEAR_QTT_STRICT = 0
+0108-bit-flip-in-last-payload-word	kcert	0x0108	-	-	LSEC-QA.md	Valid container with 1 bit flipped in final payload word
+0108-zero-digest	kcert	0x0108	-	-	LSEC-QA.md	valid payload with zeroed payload_sha256 field
+0108-bit-flip-in-first-digest-byte	kcert	0x0108	-	-	.kcert.md	does not match payload_sha256
+0108-bit-flip-in-last-digest-byte	kcert	0x0108	-	-	.kcert.md	does not match payload_sha256
+0206-kind-0	kcert	0x0206	-	-	LSEC-QA.md	Unknown record_kind = 0x0000 or 0x0008
+0206-kind-9	kcert	0x0206	-	-	ruling:R7	the unknown-kind fixture moves from 0x0008 to 0x0009
+0206-lockstep-witness-empty	kcert	0x0206	-	-	ruling:R7	flag off, or payload length 0, is 0x0206
+0206-lockstep-witness-without-flag	kcert	0x0206	-	-	ruling:R7	flag off, or payload length 0, is 0x0206
+0206-kind-ffff	kcert	0x0206	-	-	.kcert.md	Unknown record_kind (or one whose required feature flag is off)
+0206-literal-one-word	kcert	0x0206	-	-	.kcert.md	A record whose payload_word_len differs from its listed length is ERR_AUX_MALFORMED_RECORD (0x0206).
+0206-literal-three-words	kcert	0x0206	-	-	.kcert.md	A record whose payload_word_len differs from its listed length is ERR_AUX_MALFORMED_RECORD (0x0206).
+0206-region-three-words	kcert	0x0206	-	-	.kcert.md	A record whose payload_word_len differs from its listed length is ERR_AUX_MALFORMED_RECORD (0x0206).
+0206-lower-map-five-words	kcert	0x0206	-	-	.kcert.md	A record whose payload_word_len differs from its listed length is ERR_AUX_MALFORMED_RECORD (0x0206).
+0206-x64-map-three-words	kcert	0x0206	-	-	.kcert.md	A record whose payload_word_len differs from its listed length is ERR_AUX_MALFORMED_RECORD (0x0206).
+0206-loop-bound-three-words	kcert	0x0206	-	-	ruling:R2	Stages 1-4 check only the record's kind, flag gating and length
+0206-loop-bound-five-words	kcert	0x0206	-	-	ruling:R2	Stages 1-4 check only the record's kind, flag gating and length
+0206-descriptor-empty	kcert	0x0206	-	-	.kcert.md	2 + N words | inductive_id, arm_count (N), followed by N Arena term_ids
+0206-descriptor-without-arm-count	kcert	0x0206	-	-	.kcert.md	2 + N words | inductive_id, arm_count (N), followed by N Arena term_ids
+0206-descriptor-too-few-arms	kcert	0x0206	-	-	.kcert.md	2 + N words | inductive_id, arm_count (N), followed by N Arena term_ids
+0206-descriptor-too-many-arms	kcert	0x0206	-	-	.kcert.md	2 + N words | inductive_id, arm_count (N), followed by N Arena term_ids
+0206-descriptor-arm-count-wraps	kcert	0x0206	-	-	.kcert.md	2 + N words | inductive_id, arm_count (N), followed by N Arena term_ids
+0206-rodata-empty	kcert	0x0206	-	-	.kcert.md	RODATA_DATA | 1..65,535 words
+0206-x64-map-without-flag	kcert	0x0206	-	-	.kcert.md	(requires HAS_X64_METADATA)
+0206-loop-bound-without-flag	kcert	0x0206	-	-	.kcert.md	One record per backward jump in Section 4 (requires HAS_SBPF_V3)
+0206-rodata-without-flag	kcert	0x0206	-	-	.kcert.md	must total exactly rodata_byte_len bytes (requires HAS_SBPF_V3)
+0206-payload-overruns-pool	kcert	0x0206	-	-	LSEC-QA.md	payload_word_len extending past aux_pool_words
+0206-largest-length-overruns-pool	kcert	0x0206	-	-	LSEC-QA.md	payload_word_len extending past aux_pool_words
+0206-one-leftover-word	kcert	0x0206	-	-	LSEC-QA.md	1 leftover unconsumed trailing word
+0207-literal-mid-record	kcert	0x0207	-	-	LSEC-QA.md	BV64_LIT Arena node pointing to mid-record offset
+0207-literal-at-decoy-inside-record	kcert	0x0207	-	-	LSEC-QA.md	BV64_LIT Arena node pointing to mid-record offset
+0207-literal-at-region	kcert	0x0207	-	-	LSEC-QA.md	offset pointing to SBPF_REGION instead of BV64_LIT
+0207-literal-at-descriptor	kcert	0x0207	-	-	.kcert.md	Arena node points to an out-of-bounds or mismatched-kind offset in Section 2
+0207-literal-ffffffff	kcert	0x0207	-	-	.kcert.md	Arena node points to an out-of-bounds or mismatched-kind offset in Section 2
+0207-literal-with-empty-pool	kcert	0x0207	-	-	.kcert.md	Arena node points to an out-of-bounds or mismatched-kind offset in Section 2
+0207-anchor-at-region	kcert	0x0207	-	-	.kcert.md	Arena node points to an out-of-bounds or mismatched-kind offset in Section 2
+0207-literal-at-pool-end	kcert	0x0207	-	-	LSEC-QA.md	offset ≥ aux_pool_words
+0207-descriptor-mid-record	kcert	0x0207	-	-	.kcert.md	Points to an IND_DESC record in Section 2
+0207-descriptor-at-literal	kcert	0x0207	-	-	.kcert.md	Points to an IND_DESC record in Section 2
+0208-width-8-bit-8	kcert	0x0208	-	-	LSEC-QA.md	BitVec 8 literal with bit 8 set (0x0100)
+0208-width-32-high-word	kcert	0x0208	-	-	LSEC-QA.md	BitVec 32 literal with non-zero hi32
+0208-width-1-value-2	kcert	0x0208	-	-	LSEC-QA.md	BitVec 1 literal with value 2
+0208-width-33-bit-33	kcert	0x0208	-	-	.kcert.md	BV64_LIT contains non-zero bits above the referencing node's declared bitwidth
+0208-width-63-bit-63	kcert	0x0208	-	-	.kcert.md	BV64_LIT contains non-zero bits above the referencing node's declared bitwidth
+0201-no-nodes	kcert	0x0201	-	-	LSEC-QA.md	node_count = 0; root_theorem_id == node_count (off-by-one)
+0201-root-equals-count	kcert	0x0201	-	-	LSEC-QA.md	node_count = 0; root_theorem_id == node_count (off-by-one)
+0201-root-ffffffff	kcert	0x0201	-	-	LSEC-QA.md	root_theorem_id = 0xFFFFFFFF
+0202-tag-00	kcert	0x0202	-	-	LSEC-QA.md	node_tag = 0x00
+0202-tag-0e	kcert	0x0202	-	-	LSEC-QA.md	node_tag = 0x0E
+0202-tag-ff	kcert	0x0202	-	-	LSEC-QA.md	node_tag = 0xFF
+0202-discharge-without-lrat	kcert	0x0202	-	-	.kcert.md	0x0C without HAS_LRAT
+0202-anchor-without-sbpf	kcert	0x0202	-	-	.kcert.md	0x0D without HAS_SBPF_V3
+0203-multiplicity-3	kcert	0x0203	-	-	LSEC-QA.md	multiplicity = 3 or 7
+0203-multiplicity-7	kcert	0x0203	-	-	LSEC-QA.md	multiplicity = 3 or 7
+0203-multiplicity-4	kcert	0x0203	-	-	.kcert.md	Reserved multiplicity value (3..7)
+0203-flag-bit-13	kcert	0x0203	-	-	LSEC-QA.md	reserved flag bit 13, 14, or 15 set
+0203-flag-bit-14	kcert	0x0203	-	-	LSEC-QA.md	reserved flag bit 13, 14, or 15 set
+0203-flag-bit-15	kcert	0x0203	-	-	LSEC-QA.md	reserved flag bit 13, 14, or 15 set
+0203-universe-multiplicity-1	kcert	0x0203	-	-	LSEC-QA.md	non-zero multiplicity on a Universe (0x01) node
+0203-universe-multiplicity-2	kcert	0x0203	-	-	LSEC-QA.md	non-zero multiplicity on a Universe (0x01) node
+0203-universe-aux16	kcert	0x0203	-	-	.kcert.md	or a field the node-tag table fixes at 0 is non-zero
+0203-universe-payload-b	kcert	0x0203	-	-	.kcert.md	or a field the node-tag table fixes at 0 is non-zero
+0203-var-aux16	kcert	0x0203	-	-	.kcert.md	or a field the node-tag table fixes at 0 is non-zero
+0203-var-payload-b	kcert	0x0203	-	-	.kcert.md	or a field the node-tag table fixes at 0 is non-zero
+0203-pi-aux16	kcert	0x0203	-	-	.kcert.md	or a field the node-tag table fixes at 0 is non-zero
+0203-lambda-aux16	kcert	0x0203	-	-	.kcert.md	or a field the node-tag table fixes at 0 is non-zero
+0203-app-aux16	kcert	0x0203	-	-	.kcert.md	or a field the node-tag table fixes at 0 is non-zero
+0203-let-aux16	kcert	0x0203	-	-	.kcert.md	or a field the node-tag table fixes at 0 is non-zero
+0203-bitvec-type-payload-a	kcert	0x0203	-	-	.kcert.md	or a field the node-tag table fixes at 0 is non-zero
+0203-bitvec-type-payload-b	kcert	0x0203	-	-	.kcert.md	or a field the node-tag table fixes at 0 is non-zero
+0203-literal-payload-b	kcert	0x0203	-	-	.kcert.md	or a field the node-tag table fixes at 0 is non-zero
+0203-discharge-aux16	kcert	0x0203	-	-	.kcert.md	or a field the node-tag table fixes at 0 is non-zero
+0203-anchor-aux16	kcert	0x0203	-	-	.kcert.md	or a field the node-tag table fixes at 0 is non-zero
+0204-pi-payload-a-self	kcert	0x0204	-	-	LSEC-QA.md	Self-loop (payload_a == i)
+0204-pi-payload-b-self	kcert	0x0204	-	-	.kcert.md	Any child term_id is greater than or equal to its parent node index i
+0204-lambda-payload-a-self	kcert	0x0204	-	-	.kcert.md	Any child term_id is greater than or equal to its parent node index i
+0204-lambda-payload-b-self	kcert	0x0204	-	-	.kcert.md	Any child term_id is greater than or equal to its parent node index i
+0204-app-payload-a-self	kcert	0x0204	-	-	.kcert.md	Any child term_id is greater than or equal to its parent node index i
+0204-app-payload-b-self	kcert	0x0204	-	-	.kcert.md	Any child term_id is greater than or equal to its parent node index i
+0204-let-payload-a-self	kcert	0x0204	-	-	.kcert.md	Any child term_id is greater than or equal to its parent node index i
+0204-let-payload-b-self	kcert	0x0204	-	-	.kcert.md	Any child term_id is greater than or equal to its parent node index i
+0204-op-payload-a-self	kcert	0x0204	-	-	.kcert.md	Any child term_id is greater than or equal to its parent node index i
+0204-op-payload-b-self	kcert	0x0204	-	-	.kcert.md	Any child term_id is greater than or equal to its parent node index i
+0204-region-payload-b-self	kcert	0x0204	-	-	.kcert.md	Any child term_id is greater than or equal to its parent node index i
+0204-inductive-payload-a-self	kcert	0x0204	-	-	.kcert.md	Any child term_id is greater than or equal to its parent node index i
+0204-discharge-payload-a-self	kcert	0x0204	-	-	.kcert.md	Any child term_id is greater than or equal to its parent node index i
+0204-anchor-payload-a-self	kcert	0x0204	-	-	.kcert.md	Any child term_id is greater than or equal to its parent node index i
+0204-child-ffffffff	kcert	0x0204	-	-	.kcert.md	Any child term_id is greater than or equal to its parent node index i
+0204-first-node-has-children	kcert	0x0204	-	-	.kcert.md	Any child term_id is greater than or equal to its parent node index i
+0204-descriptor-arm-self	kcert	0x0204	-	-	.kcert.md	(all strictly less than referencing node)
+0204-forward-reference	kcert	0x0204	-	-	LSEC-QA.md	forward reference (payload_b == i + 1)
+0204-mutual-cycle	kcert	0x0204	-	-	LSEC-QA.md	2-node mutual cycle across Pi/App
+0205-bit-flip-in-hash	kcert	0x0205	-	-	LSEC-QA.md	Valid DAG with 1 bit flipped in Word 3 (hash32)
+0205-stale-hash	kcert	0x0205	-	-	LSEC-QA.md	valid Word 0..2 mutation without recomputing FNV-1a (with valid outer SHA-256)
+0401-header-cut-after-three-words	kcert	0x0401	-	-	LSEC-QA.md	Obligation header cut mid-word
+0401-one-leftover-word	kcert	0x0401	-	-	LSEC-QA.md	Obligation header cut mid-word
+0401-add-overruns-stream	kcert	0x0401	-	-	LSEC-QA.md	Add Clause step whose lit_count + hint_count exceeds remaining lrat_word_count
+0401-add-counts-wrap	kcert	0x0401	-	-	LSEC-QA.md	Add Clause step whose lit_count + hint_count exceeds remaining lrat_word_count
+0401-add-counts-wrap-in-bytes	kcert	0x0401	-	-	LSEC-QA.md	Add Clause step whose lit_count + hint_count exceeds remaining lrat_word_count
+0401-delete-overruns-stream	kcert	0x0401	-	-	LSEC-QA.md	truncated Delete list
+0401-add-cut-after-clause-id	kcert	0x0401	-	-	.kcert.md	Obligation or step record extends past lrat_word_count
+0401-delete-cut-after-op	kcert	0x0401	-	-	.kcert.md	Obligation or step record extends past lrat_word_count
+0401-step-missing	kcert	0x0401	-	-	.kcert.md	Obligation or step record extends past lrat_word_count
+0401-initial-literals-overrun	kcert	0x0401	-	-	ruling:R1	out of bounds is 0x0401
+0401-initial-clause-missing	kcert	0x0401	-	-	ruling:R1	out of bounds is 0x0401
+0402-first-id-1	kcert	0x0402	-	-	LSEC-QA.md	Obligation IDs starting at 1 instead of 0
+0402-skipped-id	kcert	0x0402	-	-	LSEC-QA.md	skipped ID (0, 2)
+0402-repeated-id	kcert	0x0402	-	-	.kcert.md	Referenced obligation_id does not exist or IDs are non-sequential
+0402-discharge-names-ffffffff	kcert	0x0402	-	-	.kcert.md	Referenced obligation_id does not exist or IDs are non-sequential
+0402-discharge-names-next-id	kcert	0x0402	-	-	LSEC-QA.md	0x0C node referencing non-existent obligation_id
+0403-op-0	kcert	0x0403	-	-	LSEC-QA.md	Step op_word set to 0, 3, or non-zero high 16 bits
+0403-op-3	kcert	0x0403	-	-	LSEC-QA.md	Step op_word set to 0, 3, or non-zero high 16 bits
+0403-add-with-high-bits	kcert	0x0403	-	-	LSEC-QA.md	Step op_word set to 0, 3, or non-zero high 16 bits
+0403-delete-with-high-bits	kcert	0x0403	-	-	LSEC-QA.md	Step op_word set to 0, 3, or non-zero high 16 bits
+0403-max-var-0	kcert	0x0403	-	-	LSEC-QA.md	max_var_id = 0 or 262,145
+0403-max-var-262145	kcert	0x0403	-	-	LSEC-QA.md	max_var_id = 0 or 262,145
+0403-positive-literal-above-max-var	kcert	0x0403	-	-	LSEC-QA.md	literal 2 * var_id exceeding max_var_id
+0403-negative-literal-above-max-var	kcert	0x0403	-	-	.kcert.md	literal exceeds max_var_id
+0403-literal-word-0	kcert	0x0403	-	-	ruling:R1	Literal words 0 and 1 are invalid
+0403-literal-word-1	kcert	0x0403	-	-	ruling:R1	Literal words 0 and 1 are invalid
+0403-initial-literal-above-max-var	kcert	0x0403	-	-	ruling:R1	Initial clauses are checked like Add Clause records
+0403-initial-literal-word-0	kcert	0x0403	-	-	ruling:R1	Initial clauses are checked like Add Clause records
+0403-initial-literal-word-1	kcert	0x0403	-	-	ruling:R1	Initial clauses are checked like Add Clause records
+0404-repeated-clause-id	kcert	0x0404	-	-	LSEC-QA.md	Non-increasing clause_id (duplicate or decreasing)
+0404-decreasing-clause-id	kcert	0x0404	-	-	LSEC-QA.md	Non-increasing clause_id (duplicate or decreasing)
+0404-first-id-equals-initial-count	kcert	0x0404	-	-	.kcert.md	the first must exceed initial_clause_count
+0404-clause-id-2-to-the-31	kcert	0x0404	-	-	.kcert.md	every ID must be below 2^31
+0404-hint-names-deleted-clause	kcert	0x0404	-	-	LSEC-QA.md	hint referencing deleted clause_id
+0404-hint-names-future-clause	kcert	0x0404	-	-	LSEC-QA.md	hint referencing future clause_id
+0404-hint-names-own-clause	kcert	0x0404	-	-	.kcert.md	or references inactive clause
+0404-hint-0	kcert	0x0404	-	-	.kcert.md	or references inactive clause
+0404-rat-marker-names-missing-clause	kcert	0x0404	-	-	.kcert.md	or references inactive clause
+0404-delete-names-missing-clause	kcert	0x0404	-	-	.kcert.md	or references inactive clause
+0404-delete-names-clause-twice	kcert	0x0404	-	-	.kcert.md	or references inactive clause
+0404-delete-repeats-earlier-delete	kcert	0x0404	-	-	.kcert.md	or references inactive clause
+0405-missing-hint	kcert	0x0405	-	-	LSEC-QA.md	Add Clause with missing propagation hint
+0405-chain-ends-without-conflict	kcert	0x0405	-	-	LSEC-QA.md	hint chain terminating without falsifying all literals
+0405-hint-is-not-unit	kcert	0x0405	-	-	.kcert.md	Unit propagation over supplied hints did not derive a conflict
+0405-no-hints	kcert	0x0405	-	-	LSEC-QA.md	hint_count = 0
+0406-missing-resolution-partner	kcert	0x0406	-	-	LSEC-QA.md	missing resolution partner for negated pivot
+0406-wrong-pivot	kcert	0x0406	-	-	LSEC-QA.md	valid-looking RAT hint on wrong pivot literal
+0407-stops-at-unit-clause	kcert	0x0407	-	-	LSEC-QA.md	Valid RUP steps that stop at a unit clause (lit_count = 1) without deriving lit_count = 0
+0407-no-steps	kcert	0x0407	-	-	LSEC-QA.md	zero-step obligation
+0407-only-a-delete-step	kcert	0x0407	-	-	.kcert.md	Obligation stream ended without deriving the empty clause (lit_count == 0)
+0407-second-obligation	kcert	0x0407	-	-	.kcert.md	Obligation stream ended without deriving the empty clause (lit_count == 0)
+later-loop-bound-zero-trips	kcert	0x0000	-	0x0506	ruling:R2	a bad field there must NOT be rejected in Phase 1
+later-loop-bound-witness-out-of-range	kcert	0x0000	-	0x0506	ruling:R2	a bad field there must NOT be rejected in Phase 1
+later-sbpf-version-2	kcert	0x0000	-	0x0501	LSEC-QA.md	sbpf_version = 0 or 2
+later-sbpf-odd-word-count	kcert	0x0000	-	0x0501	LSEC-QA.md	odd sbpf_word_count
+later-sbpf-no-instructions	kcert	0x0000	-	0x0501	LSEC-QA.md	insn_count == 0
+later-sbpf-instruction-count	kcert	0x0000	-	0x0501	LSEC-QA.md	insn_count != (sbpf_word_count - 8) / 2
+later-rodata-length	kcert	0x0000	-	0x0501	.kcert.md	or rodata_byte_len not equal to the RODATA_DATA total
+later-region-write-and-execute	kcert	0x0000	-	0x0505	LSEC-QA.md	W+X region (perm = 6)
+later-lockstep-witness	kcert	0x0000	-	0x0508	ruling:R7	From Phase 2, Stage 6 rejects any certificate carrying it (0x0508)
+later-universe-65	kcert	0x0000	-	0x0302	LSEC-QA.md	Universe 65 (exceeds ceiling 64)
+later-unbound-variable	kcert	0x0000	-	0x0301	.kcert.md	De Bruijn index exceeds current binder context depth
+later-bitvec-type-width-0	kcert	0x0000	-	0x0305	LSEC-QA.md	BitVec width 0 or 65
+later-bitvec-type-width-65	kcert	0x0000	-	0x0305	LSEC-QA.md	BitVec width 0 or 65
+later-literal-width-0	kcert	0x0000	-	0x0305	.kcert.md	A literal whose width is outside 1..64 skips the 0x0208 check and is rejected in Stage 5 (0x0305)
+later-literal-width-65	kcert	0x0000	-	0x0305	.kcert.md	A literal whose width is outside 1..64 skips the 0x0208 check and is rejected in Stage 5 (0x0305)
+order-0101-over-0102	kcert	0x0101	0x0102	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106), exact size (0x0105), flag/section conflict (0x0107), SHA-256 (0x0108)
+order-0102-over-0103	kcert	0x0102	0x0103	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106), exact size (0x0105), flag/section conflict (0x0107), SHA-256 (0x0108)
+order-0103-over-0104	kcert	0x0103	0x0104	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106), exact size (0x0105), flag/section conflict (0x0107), SHA-256 (0x0108)
+order-0104-over-0106	kcert	0x0104	0x0106	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106), exact size (0x0105), flag/section conflict (0x0107), SHA-256 (0x0108)
+order-0106-over-0105	kcert	0x0106	0x0105	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106), exact size (0x0105), flag/section conflict (0x0107), SHA-256 (0x0108)
+order-0105-over-0107	kcert	0x0105	0x0107	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106), exact size (0x0105), flag/section conflict (0x0107), SHA-256 (0x0108)
+order-0107-over-0108	kcert	0x0107	0x0108	-	.kcert.md	truncated (0x0101), magic (0x0102), version (0x0103), reserved bits (0x0104), ceilings (0x0106), exact size (0x0105), flag/section conflict (0x0107), SHA-256 (0x0108)
+order-0108-over-0204	kcert	0x0108	0x0204	-	LSEC-QA.md	Bad SHA-256 (0x0108) + cyclic Arena (0x0204) → must return 0x0108.
+order-0108-over-0206	kcert	0x0108	0x0206	-	.kcert.md	Stage 2 — Aux Pool Walk (0x0206): Linear scan validating every Section 2 record before the Arena indexes into it.
+order-0206-over-0201	kcert	0x0206	0x0201	-	.kcert.md	Stage 2 — Aux Pool Walk (0x0206): Linear scan validating every Section 2 record before the Arena indexes into it.
+order-0206-over-0202	kcert	0x0206	0x0202	-	LSEC-QA.md	Malformed Aux Pool (0x0206) + unknown Arena tag (0x0202) → must return 0x0206
+order-0201-over-0202	kcert	0x0201	0x0202	-	.kcert.md	Root bounds (0x0201) first, then one pass over nodes in ascending index
+order-0202-over-0203	kcert	0x0202	0x0203	-	.kcert.md	tag (0x0202), reserved bits (0x0203), acyclicity (0x0204), hash32 (0x0205), aux offset (0x0207)
+order-0203-over-0204	kcert	0x0203	0x0204	-	.kcert.md	tag (0x0202), reserved bits (0x0203), acyclicity (0x0204), hash32 (0x0205), aux offset (0x0207)
+order-0204-over-0205	kcert	0x0204	0x0205	-	.kcert.md	tag (0x0202), reserved bits (0x0203), acyclicity (0x0204), hash32 (0x0205), aux offset (0x0207)
+order-0205-over-0207	kcert	0x0205	0x0207	-	.kcert.md	tag (0x0202), reserved bits (0x0203), acyclicity (0x0204), hash32 (0x0205), aux offset (0x0207)
+order-node-2-0208-over-node-5-0202	kcert	0x0208	0x0202	-	.kcert.md	Each node is fully checked before the next
+order-node-2-0207-over-node-3-0204	kcert	0x0207	0x0204	-	.kcert.md	Each node is fully checked before the next
+order-0204-over-0405	kcert	0x0204	0x0405	-	LSEC-QA.md	Cyclic Arena (0x0204) + broken LRAT RUP (0x0405) → must return 0x0204
+order-0403-op-over-0401	kcert	0x0403	0x0401	-	.kcert.md	op_word (0x0403), full record in bounds (0x0401), clause_id (0x0404), literals (0x0403), hint IDs (0x0404), RUP/RAT (0x0405/0x0406)
+order-0401-over-0404	kcert	0x0401	0x0404	-	.kcert.md	op_word (0x0403), full record in bounds (0x0401), clause_id (0x0404), literals (0x0403), hint IDs (0x0404), RUP/RAT (0x0405/0x0406)
+order-0404-id-over-0403	kcert	0x0404	0x0403	-	.kcert.md	op_word (0x0403), full record in bounds (0x0401), clause_id (0x0404), literals (0x0403), hint IDs (0x0404), RUP/RAT (0x0405/0x0406)
+order-0403-over-0404-hint	kcert	0x0403	0x0404	-	.kcert.md	op_word (0x0403), full record in bounds (0x0401), clause_id (0x0404), literals (0x0403), hint IDs (0x0404), RUP/RAT (0x0405/0x0406)
+order-0404-hint-over-0405	kcert	0x0404	0x0405	-	.kcert.md	op_word (0x0403), full record in bounds (0x0401), clause_id (0x0404), literals (0x0403), hint IDs (0x0404), RUP/RAT (0x0405/0x0406)
+order-0405-over-0402-discharge	kcert	0x0405	0x0402	-	.kcert.md	then check that every 0x0C node names an existing obligation (0x0402)
+order-obligation-0-0405-over-obligation-1-0403	kcert	0x0405	0x0403	-	.kcert.md	Validate all Section 3 obligations in stream order, stopping at the first fault
+order-obligation-0-0405-over-obligation-1-0402	kcert	0x0405	0x0402	-	.kcert.md	Validate all Section 3 obligations in stream order, stopping at the first fault
+0106-scratch-one-word-short	kcert-short-scratch	0x0106	0x0000	-	ruling:scratch-sizing	section ceilings (0x0106), scratch too small (0x0106), 0x0105, 0x0107, 0x0108
+order-0106-scratch-over-0105	kcert-short-scratch	0x0106	0x0105	-	ruling:scratch-sizing	section ceilings (0x0106), scratch too small (0x0106), 0x0105, 0x0107, 0x0108
+order-0104-over-0106-scratch	kcert-short-scratch	0x0104	0x0104	-	ruling:scratch-sizing	section ceilings (0x0106), scratch too small (0x0106), 0x0105, 0x0107, 0x0108
+host-null-arena	host	0x0601	-	-	LSEC-QA.md	Null ArenaWords/LratWords/SbpfWords array passed into Leana.KernelBridge
+host-null-lrat	host	0x0601	-	-	LSEC-QA.md	Null ArenaWords/LratWords/SbpfWords array passed into Leana.KernelBridge
+host-null-sbpf	host	0x0601	-	-	LSEC-QA.md	Null ArenaWords/LratWords/SbpfWords array passed into Leana.KernelBridge
+host-null-file	host	0x0601	-	-	.kcert.md	F# KernelBridge received a null array or mismatched declared slice length before calling Pulse
+host-null-header	host	0x0601	-	-	.kcert.md	F# KernelBridge received a null array or mismatched declared slice length before calling Pulse
+host-null-aux-pool	host	0x0601	-	-	.kcert.md	F# KernelBridge received a null array or mismatched declared slice length before calling Pulse
+host-header-length	host	0x0601	-	-	.kcert.md	F# KernelBridge received a null array or mismatched declared slice length before calling Pulse
+host-aux-pool-count-mismatch	host	0x0601	-	-	.kcert.md	F# KernelBridge received a null array or mismatched declared slice length before calling Pulse
+host-lrat-count-mismatch	host	0x0601	-	-	.kcert.md	F# KernelBridge received a null array or mismatched declared slice length before calling Pulse
+host-sbpf-count-mismatch	host	0x0601	-	-	.kcert.md	F# KernelBridge received a null array or mismatched declared slice length before calling Pulse
+host-node-count-wraps	host	0x0601	-	-	.kcert.md	F# KernelBridge received a null array or mismatched declared slice length before calling Pulse
+host-node-count-mismatch	host	0x0601	-	-	LSEC-QA.md	declared NodeCount * 4 != ArenaWords.Length
+host-divergence-accept-reject	host	0x0602	-	-	LSEC-QA.md	catches and fails loudly on any F# vs. C11 mismatch
+host-divergence-reject-accept	host	0x0602	-	-	LSEC-QA.md	catches and fails loudly on any F# vs. C11 mismatch
+host-divergence-between-rejections	host	0x0602	-	-	LSEC-QA.md	catches and fails loudly on any F# vs. C11 mismatch
+order-host-0601-over-0108	host	0x0601	0x0108	-	.kcert.md	before calling Pulse
+order-host-0601-over-0602	host	0x0601	0x0602	-	.kcert.md	before calling Pulse

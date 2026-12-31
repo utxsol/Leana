@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarnOn>1182;3390</WarnOn>
+    <Deterministic>true</Deterministic>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="StatusCode.fs" />
+    <Compile Include="Layout.fs" />
+    <Compile Include="Fnv1a.fs" />
+    <Compile Include="Words.fs" />
+    <Compile Include="Container.fs" />
+    <Compile Include="Certificate.fs" />
+    <Compile Include="Decoding.fs" />
+    <Compile Include="Framing.fs" />
+    <Compile Include="AuxCodec.fs" />
+    <Compile Include="ArenaCodec.fs" />
+    <Compile Include="LratCodec.fs" />
+    <Compile Include="SbpfCodec.fs" />
+    <Compile Include="CertificateCodec.fs" />
+  </ItemGroup>
+
+</Project>

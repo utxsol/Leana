@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarnOn>1182;3390</WarnOn>
+    <Deterministic>true</Deterministic>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Manifest.fs" />
+    <Compile Include="Draft.fs" />
+    <Compile Include="Baselines.fs" />
+    <Compile Include="ValidFixtures.fs" />
+    <Compile Include="FramingFixtures.fs" />
+    <Compile Include="AuxPoolFixtures.fs" />
+    <Compile Include="ArenaFixtures.fs" />
+    <Compile Include="LratStream.fs" />
+    <Compile Include="LratFixtures.fs" />
+    <Compile Include="LaterStageFixtures.fs" />
+    <Compile Include="PrecedenceFixtures.fs" />
+    <Compile Include="ScratchFixtures.fs" />
+    <Compile Include="Catalog.fs" />
+    <Compile Include="Mutator.fs" />
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../host/Leana.Wire/Leana.Wire.fsproj" />
+  </ItemGroup>
+
+</Project>
