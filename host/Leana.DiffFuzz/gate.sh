@@ -14,7 +14,7 @@ readonly BASELINE=$(realpath -m "${LEANA_EVIDENCE_DIR:-artifacts/evidence}")
 readonly LOGS=$BASELINE/dual-target
 readonly GENERATED=$BASELINE/kernel
 mkdir -p "$BASELINE"
-readonly CACHE=$(mktemp -d "$BASELINE/fstar-cache.XXXXXXXXXX")
+readonly CACHE=$(mktemp -d "${TMPDIR:-/tmp}/leana-dual-fstar.XXXXXXXXXX")
 readonly NATIVE=$BASELINE/native
 readonly RUNNER=$ROOT/host/Leana.DiffFuzz/runner
 readonly CARGO_OUTPUT=$BASELINE/cargo-target
@@ -31,7 +31,6 @@ for path in dual-target kernel/c kernel/fsharp native logs/kernel-proofs cargo-t
 done
 : > "$ENVIRONMENT"
 chmod 600 "$ENVIRONMENT"
-trap 'rm -rf -- "$CACHE"' EXIT
 export CARGO_BUILD_JOBS=2
 : "${LITESVM_SRC:?The pinned toolchain must supply LITESVM_SRC.}"
 [[ -f $LITESVM_SRC/crates/litesvm/Cargo.toml ]]
@@ -70,6 +69,7 @@ count_tests() {
 
 step 'Fresh F* proof check, scans, extraction and three extraction self-checks'
 run kernel-check make -C "$ROOT/kernel" proofs scans extraction selftest \
+rm -rf -- "$CACHE"
     CACHE="$CACHE" GEN_C="$GENERATED/c" GEN_FS="$GENERATED/fsharp" \
     LOG="$BASELINE/logs/kernel-proofs"
 
