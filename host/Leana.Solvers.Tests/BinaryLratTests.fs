@@ -109,6 +109,18 @@ let ``clause IDs of 2^31 and above are refused`` () =
     assertFails (ProofError.ClauseIdOutOfRange 0x100000000UL) (convert square [ add 0x80000000L [] [ 1L ] ])
 
 [<Fact>]
+let ``hand-built steps cannot name a clause ID of 2^31 or more`` () =
+    let tooLarge = 0x80000005u
+    let refused (proof: LratStep list) =
+        let words = LratObligation.create (ObligationId 0u) square proof
+        assertFails (ProofError.ClauseIdOutOfRange(uint64 tooLarge)) words
+
+    refused [ LratStep.AddClause(tooLarge, [], [ LratHint.Rup 1u ]) ]
+    refused [ LratStep.AddClause(6u, [], [ LratHint.Rup tooLarge ]) ]
+    refused [ LratStep.AddClause(6u, [], [ LratHint.Rat tooLarge ]) ]
+    refused [ LratStep.DeleteClauses [ tooLarge ]; LratStep.AddClause(6u, [], [ LratHint.Rup 1u ]) ]
+
+[<Fact>]
 let ``negative clause IDs are refused where only a hint may be negative`` () =
     assertFails (ProofError.ClauseIdOutOfRange 13UL) (convert square [ add -6L [] [ 1L ] ])
     assertFails (ProofError.ClauseIdOutOfRange 3UL) (convert square [ delete [ -1L ]; add 6L [] [ 1L ] ])
