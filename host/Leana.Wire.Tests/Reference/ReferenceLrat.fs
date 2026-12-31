@@ -2,14 +2,13 @@ namespace Leana.Reference
 
 open System.Collections.Generic
 
-/// Stage 4. Where the spec allows two readings, the comment names the one taken here; no corpus
-/// fixture depends on such a choice.
+/// Stage 4, following the RUP and RAT checking rules of section 5.
 module internal ReferenceLrat =
 
     type private Propagation =
         | Conflict
         | Open
-        /// A hint was neither falsified nor unit.
+        /// Two or more distinct literals of a hint clause were not false.
         | BadHint
 
     type private Reader(words: uint32[]) =
@@ -32,8 +31,8 @@ module internal ReferenceLrat =
         literals
         |> forEach (fun literal -> failUnless (literal / 2u >= 1u && literal / 2u <= maxVar) 0x0403u)
 
-    /// Reading taken: a hint clause that is already satisfied counts as a bad hint, and hints after
-    /// the conflict are not needed.
+    /// Applies hint clauses in order until one of them is a conflict. A clause whose only literal that
+    /// is not false is already true changes nothing.
     let private propagate (truths: HashSet<uint32>) (clauses: uint32[] list) : Propagation =
         let rec step remaining =
             match remaining with
@@ -41,7 +40,9 @@ module internal ReferenceLrat =
             | clause :: rest ->
                 match clause |> Array.distinct |> Array.filter (fun lit -> not (truths.Contains(negate lit))) with
                 | [||] -> Conflict
-                | [| unit' |] when truths.Add unit' -> step rest
+                | [| unit' |] ->
+                    truths.Add unit' |> ignore
+                    step rest
                 | _ -> BadHint
 
         step clauses
@@ -60,19 +61,15 @@ module internal ReferenceLrat =
 
         Array.foldBack folder hints ([], [])
 
+    /// Whether the hints after a marker refute the resolvent. A tautological one gets no exemption.
     let private refutes (active: Active) (truths: HashSet<uint32>) (pivot: uint32) (id: uint32, hints: uint32 list) =
         let others = active[id] |> Array.filter (fun lit -> lit <> negate pivot)
+        let local = HashSet truths
+        local.UnionWith(Array.map negate others)
+        propagate local (hints |> List.map (fun hint -> active[hint])) = Conflict
 
-        if others |> Array.exists truths.Contains then
-            // Reading taken: a tautological resolvent needs no hints.
-            true
-        else
-            let local = HashSet truths
-            local.UnionWith(Array.map negate others)
-            propagate local (hints |> List.map (fun hint -> active[hint])) = Conflict
-
-    /// Reading taken: every fault in a step that has a marker is 0x0406, and a conflict found by the
-    /// hints before the first marker already proves the clause.
+    /// Every fault in a step that has a marker is 0x0406. A conflict found by the hints before the
+    /// first marker already proves the clause.
     let private checkRat (active: Active) (literals: uint32[]) (plain: uint32 list) groups : Result<unit, uint32> =
         let truths = HashSet(Array.map negate literals)
 
@@ -121,7 +118,7 @@ module internal ReferenceLrat =
             return! ids |> forEach (fun id -> failUnless (active.Remove id) 0x0404u)
         }
 
-    /// Reading taken: section 5 is literal, so a non-empty Add after the empty clause is 0x0407.
+    /// The last Add step must add the empty clause, so a non-empty Add after the empty clause is 0x0407.
     let private steps (reader: Reader) (active: Active) (maxVar: uint32) (initial: uint32) (count: uint32) =
         let rec next (remaining: uint32) (lastId: uint32) (endsEmpty: bool) =
             if remaining = 0u then

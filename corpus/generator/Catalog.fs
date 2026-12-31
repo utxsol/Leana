@@ -16,6 +16,7 @@ module Catalog =
         @ AuxPoolFixtures.all
         @ ArenaFixtures.all
         @ LratFixtures.all
+        @ LratRuleFixtures.all
         @ LaterStageFixtures.all
         @ PrecedenceFixtures.all
         @ ScratchFixtures.all

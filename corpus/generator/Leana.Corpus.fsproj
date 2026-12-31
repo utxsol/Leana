@@ -21,6 +21,7 @@
     <Compile Include="ArenaFixtures.fs" />
     <Compile Include="LratStream.fs" />
     <Compile Include="LratFixtures.fs" />
+    <Compile Include="LratRuleFixtures.fs" />
     <Compile Include="LaterStageFixtures.fs" />
     <Compile Include="PrecedenceFixtures.fs" />
     <Compile Include="ScratchFixtures.fs" />

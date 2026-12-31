@@ -17,6 +17,17 @@ valid-lrat-sparse-clause-ids	kcert	0x0000	-	-	.kcert.md	every ID must be below 2
 valid-lrat-largest-variable	kcert	0x0000	-	-	.kcert.md	strictly positive, capped at 262,144
 valid-lrat-rat-step	kcert	0x0000	-	-	.kcert.md	each marker word names one active clause containing the negated pivot and is followed by the RUP hints that refute its resolvent
 valid-lrat-two-obligations	kcert	0x0000	-	-	.kcert.md	strictly sequential 0, 1, 2, ...
+valid-minor-version-ffff	kcert	0x0000	-	-	ruling:v1.0.1-kcert	The kernel accepts any value and gives it no meaning
+valid-sbpf-records-without-flag	kcert	0x0000	-	-	ruling:record-kinds-3-and-4	Kinds 0x0003 and 0x0004 do not need HAS_SBPF_V3
+valid-lrat-tautological-resolvent-refuted	kcert	0x0000	-	-	ruling:v1.0.1-kcert	A tautological resolvent is not exempt from this last rule.
+valid-lrat-satisfied-unit-hint	kcert	0x0000	-	-	ruling:v1.0.1-kcert	Exactly one makes its negation false, even if that was already so, and checking continues.
+valid-lrat-hint-after-conflict	kcert	0x0000	-	-	ruling:v1.0.1-kcert	Hints after a conflict are not applied
+valid-lrat-conflict-before-marker	kcert	0x0000	-	-	ruling:v1.0.1-kcert	If the hints before the first marker reach a conflict, the step succeeds.
+valid-lrat-second-empty-clause	kcert	0x0000	-	-	ruling:v1.0.1-kcert	The final Add Clause step of every obligation must have lit_count == 0
+valid-lrat-delete-after-empty-clause	kcert	0x0000	-	-	ruling:v1.0.1-kcert	Delete Clause steps may follow it.
+valid-lrat-delete-count-0	kcert	0x0000	-	-	ruling:v1.0.1-kcert	del_count may be 0.
+valid-lrat-repeated-literal	kcert	0x0000	-	-	ruling:v1.0.1-kcert	Repeated literals count once.
+valid-lrat-opposite-literals	kcert	0x0000	-	-	ruling:v1.0.1-kcert	A clause that holds both a literal and its negation is allowed and gets no special treatment.
 valid-sha256-payload-52	kcert	0x0000	-	-	.kcert.md	Full SHA-256 digest computed over all payload bytes from offset 0x40 to EOF
 valid-sha256-payload-56	kcert	0x0000	-	-	.kcert.md	Full SHA-256 digest computed over all payload bytes from offset 0x40 to EOF
 valid-sha256-payload-60	kcert	0x0000	-	-	.kcert.md	Full SHA-256 digest computed over all payload bytes from offset 0x40 to EOF
@@ -147,8 +158,8 @@ valid-sha256-payload-64	kcert	0x0000	-	-	.kcert.md	Full SHA-256 digest computed 
 0204-mutual-cycle	kcert	0x0204	-	-	LSEC-QA.md	2-node mutual cycle across Pi/App
 0205-bit-flip-in-hash	kcert	0x0205	-	-	LSEC-QA.md	Valid DAG with 1 bit flipped in Word 3 (hash32)
 0205-stale-hash	kcert	0x0205	-	-	LSEC-QA.md	valid Word 0..2 mutation without recomputing FNV-1a (with valid outer SHA-256)
-0401-header-cut-after-three-words	kcert	0x0401	-	-	LSEC-QA.md	Obligation header cut mid-word
-0401-one-leftover-word	kcert	0x0401	-	-	LSEC-QA.md	Obligation header cut mid-word
+0401-header-cut-after-three-words	kcert	0x0401	-	-	ruling:header-cut	Obligation header cut mid-header
+0401-one-leftover-word	kcert	0x0401	-	-	ruling:header-cut	Obligation header cut mid-header
 0401-add-overruns-stream	kcert	0x0401	-	-	LSEC-QA.md	Add Clause step whose lit_count + hint_count exceeds remaining lrat_word_count
 0401-add-counts-wrap	kcert	0x0401	-	-	LSEC-QA.md	Add Clause step whose lit_count + hint_count exceeds remaining lrat_word_count
 0401-add-counts-wrap-in-bytes	kcert	0x0401	-	-	LSEC-QA.md	Add Clause step whose lit_count + hint_count exceeds remaining lrat_word_count
@@ -198,6 +209,16 @@ valid-sha256-payload-64	kcert	0x0000	-	-	.kcert.md	Full SHA-256 digest computed 
 0407-no-steps	kcert	0x0407	-	-	LSEC-QA.md	zero-step obligation
 0407-only-a-delete-step	kcert	0x0407	-	-	.kcert.md	Obligation stream ended without deriving the empty clause (lit_count == 0)
 0407-second-obligation	kcert	0x0407	-	-	.kcert.md	Obligation stream ended without deriving the empty clause (lit_count == 0)
+0406-tautological-resolvent-without-hints	kcert	0x0406	-	-	ruling:v1.0.1-kcert	A tautological resolvent is not exempt from this last rule.
+0405-satisfied-hint-with-open-literal	kcert	0x0405	-	-	ruling:v1.0.1-kcert	Two or more fail the step, even if one of those literals is known to be true.
+0404-hint-after-conflict-names-missing-clause	kcert	0x0404	-	-	ruling:v1.0.1-kcert	every hint ID in the step must name an active clause (0x0404), and this is checked before any hint is applied
+0406-hint-before-marker-fails	kcert	0x0406	-	-	ruling:v1.0.1-kcert	A step with at least one marker is a RAT step, and every fault in it is 0x0406.
+0406-hint-after-marker-fails	kcert	0x0406	-	-	ruling:v1.0.1-kcert	A step with at least one marker is a RAT step, and every fault in it is 0x0406.
+0406-hints-after-marker-end-open	kcert	0x0406	-	-	ruling:v1.0.1-kcert	the hints after each marker must reach a conflict
+0406-marker-names-clause-without-negated-pivot	kcert	0x0406	-	-	ruling:v1.0.1-kcert	each marker must name a clause that contains the negated pivot
+0406-marker-in-empty-clause-step	kcert	0x0406	-	-	ruling:v1.0.1-kcert	Otherwise the clause must not be empty
+0407-non-empty-add-after-empty-clause	kcert	0x0407	-	-	ruling:v1.0.1-kcert	or with a non-empty Add Clause step after the empty clause, fails with 0x0407
+0405-opposite-literals-without-conflict	kcert	0x0405	-	-	ruling:v1.0.1-kcert	A clause that holds both a literal and its negation is allowed and gets no special treatment.
 later-loop-bound-zero-trips	kcert	0x0000	-	0x0506	ruling:R2	a bad field there must NOT be rejected in Phase 1
 later-loop-bound-witness-out-of-range	kcert	0x0000	-	0x0506	ruling:R2	a bad field there must NOT be rejected in Phase 1
 later-sbpf-version-2	kcert	0x0000	-	0x0501	LSEC-QA.md	sbpf_version = 0 or 2
@@ -240,6 +261,8 @@ order-0404-hint-over-0405	kcert	0x0404	0x0405	-	.kcert.md	op_word (0x0403), full
 order-0405-over-0402-discharge	kcert	0x0405	0x0402	-	.kcert.md	then check that every 0x0C node names an existing obligation (0x0402)
 order-obligation-0-0405-over-obligation-1-0403	kcert	0x0405	0x0403	-	.kcert.md	Validate all Section 3 obligations in stream order, stopping at the first fault
 order-obligation-0-0405-over-obligation-1-0402	kcert	0x0405	0x0402	-	.kcert.md	Validate all Section 3 obligations in stream order, stopping at the first fault
+order-0401-header-over-0402	kcert	0x0401	0x0402	-	ruling:v1.0.1-kcert	header in bounds (0x0401), obligation_id (0x0402), max_var_id (0x0403)
+order-0402-over-0403-max-var	kcert	0x0402	0x0403	-	ruling:v1.0.1-kcert	header in bounds (0x0401), obligation_id (0x0402), max_var_id (0x0403)
 0106-scratch-one-word-short	kcert-short-scratch	0x0106	0x0000	-	ruling:scratch-sizing	section ceilings (0x0106), scratch too small (0x0106), 0x0105, 0x0107, 0x0108
 order-0106-scratch-over-0105	kcert-short-scratch	0x0106	0x0105	-	ruling:scratch-sizing	section ceilings (0x0106), scratch too small (0x0106), 0x0105, 0x0107, 0x0108
 order-0104-over-0106-scratch	kcert-short-scratch	0x0104	0x0104	-	ruling:scratch-sizing	section ceilings (0x0106), scratch too small (0x0106), 0x0105, 0x0107, 0x0108

@@ -158,6 +158,12 @@ module Baselines =
 
     let program: Draft = Draft.ofCertificate programCertificate
 
+    /// SBPF_REGION and SBPF_LOWER_MAP are the two sBPF record kinds that do not need HAS_SBPF_V3.
+    let unflaggedSbpfRecords: Draft =
+        Draft.ofCertificate
+            { minimalCertificate with
+                AuxPool = Array.truncate 2 programCertificate.AuxPool }
+
     /// `program` with a literal node after its two nodes, and that literal's record at the end of the pool.
     let programWithLiteral: Draft =
         let literalOffset = uint32 program.Sections.AuxPool.Length

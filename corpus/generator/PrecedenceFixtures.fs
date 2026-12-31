@@ -108,4 +108,14 @@ module PrecedenceFixtures =
           "order-obligation-0-0405-over-obligation-1-0402",
           Precedence(pair, Edit.lratWord (lastStep + 4) 2u, Edit.lratWord second 5u) ]
 
-    let all: (string * Recipe) list = framing @ structure @ lratOrder @ streamOrder
+    let private cutSecondHeader: Edit =
+        Edit.sections (fun sections ->
+            { sections with
+                Lrat = Array.truncate (second + 3) sections.Lrat })
+
+    let private headerOrder: (string * Recipe) list =
+        [ "order-0401-header-over-0402", Precedence(pair, cutSecondHeader, Edit.lratWord second 5u)
+          "order-0402-over-0403-max-var",
+          Precedence(pair, Edit.lratWord second 5u, Edit.lratWord (second + 1) 0u) ]
+
+    let all: (string * Recipe) list = framing @ structure @ lratOrder @ streamOrder @ headerOrder

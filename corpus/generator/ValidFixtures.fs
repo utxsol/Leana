@@ -99,6 +99,9 @@ module ValidFixtures =
     let all: (string * Recipe) list =
         [ "valid-minimal", Valid Baselines.minimal
           "valid-minor-version-1", Valid(Draft.ofCertificate { Baselines.minimalCertificate with MinorVersion = 1us })
+          "valid-minor-version-ffff",
+          Valid(Draft.ofCertificate { Baselines.minimalCertificate with MinorVersion = 0xFFFFus })
+          "valid-sbpf-records-without-flag", Valid Baselines.unflaggedSbpfRecords
           "valid-every-unflagged-tag", Valid Baselines.terms
           "valid-sbpf-program", Valid Baselines.program
           "valid-x64-metadata", Valid Baselines.x64
