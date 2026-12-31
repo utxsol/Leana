@@ -22,9 +22,15 @@ let shiftCounts: uint64 list = [ 0UL; 1UL; 31UL; 32UL; 63UL; 64UL; 65UL; 255UL ]
 let private Seed = 20261231
 
 /// The same values on every run.
-let randomWords (count: int) : uint64 list =
-    let random = Random Seed
+let private wordsFrom (seed: int) (count: int) : uint64 list =
+    let random = Random seed
     List.init count (fun _ -> uint64 (random.NextInt64(Int64.MinValue, Int64.MaxValue)))
+
+let randomWords (count: int) : uint64 list = wordsFrom Seed count
+
+/// A stream of its own for each of a family of programs, so that they do not repeat one another's
+/// inputs.
+let randomWordsFor (program: int) (count: int) : uint64 list = wordsFrom (Seed + program) count
 
 let edgePairs: (uint64 * uint64) list =
     List.allPairs edges edges @ List.pairwise (randomWords 33)
