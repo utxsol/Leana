@@ -75,6 +75,7 @@ module U32 = FStar.UInt32
 [@@CMacro] let kind_x64_lower_map : U32.t = 0x0005ul
 [@@CMacro] let kind_loop_bound : U32.t = 0x0006ul
 [@@CMacro] let kind_rodata_data : U32.t = 0x0007ul
+[@@CMacro] let kind_lockstep_witness : U32.t = 0x0008ul
 [@@CMacro] let bv64_lit_words : U32.t = 2ul
 [@@CMacro] let ind_desc_fixed_words : U32.t = 2ul
 [@@CMacro] let fixed_record_words : U32.t = 4ul

@@ -116,3 +116,23 @@ fn region_join (a: A.array U32.t) (base n len: U32.t) (#s1 #s2: erased words)
   R.pts_to_range_join a (U32.v base) (U32.v base + U32.v n) (U32.v base + U32.v len);
   fold (region a base len (Seq.append s1 s2));
 }
+
+/// The words of a payload section, for use where its bounds are a separate fact.
+let view (s: bytes) (base len: U32.t) : GTot words =
+  if 4 * (U32.v base + U32.v len) <= Seq.length s then section s (U32.v base) (U32.v len) else Seq.empty
+
+/// A section that lies inside an input whose byte offsets all fit 32 bits.
+let in_bounds (s: bytes) (base len: U32.t) : prop =
+  4 * (U32.v base + U32.v len) <= Seq.length s /\ Seq.length s < pow2 32
+
+/// Reads word `i` of a section.
+inline_for_extraction
+fn read_view (b: A.array U8.t) (base i: U32.t) (#len: erased U32.t) (#p: perm) (#s: erased bytes)
+  preserves A.pts_to b #p s
+  requires pure (in_bounds s base len /\ U32.v i < U32.v len)
+  returns r: U32.t
+  ensures pure (Seq.length (view s base len) == U32.v len /\ U32.v i < U32.v len /\
+                r == Seq.index (view s base len) (U32.v i))
+{
+  read_word b base i
+}
