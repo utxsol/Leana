@@ -25,12 +25,35 @@ evidence for any later commit:
 
 `axiom-ledger.md` is a maintained document, not a log.
 
+## Names in the bundle
+
+`docs/LTCB-AUDIT.md` section 4 names the extracted C11 sources `libleana_kernel.c/.h`. The extraction
+writes them as `kernel.c` and `kernel.h`, and the bundle holds them under `audit/c11-tcb/` by those
+names. They are not renamed for G1.
+
 ## Archiving a gate
 
 The tool is `tools/evidence/Leana.Evidence`; run it without arguments for its options.
 `tools/evidence/policy.json` names, for each gate, the evidence classes it needs, the command behind
 each class and the outputs that command must leave. It also names the stores that must hold the
 evidence, and any allowance for the scan below. `tools/evidence/stores.json` says where they are.
+
+### Which requirements count
+
+Accepting evidence never takes its requirements from the commit under test. `upload`, `validate`,
+`record-approval`, `publish` and `approve` fetch `main` from the clone's `origin` remote and use the
+`policy.json` and `stores.json` found there, whatever the working tree says. They require that:
+
+- the evidence's commit is on that branch;
+- at least two stores are required, among them a directory and a GitHub release repository;
+- the specs, pinned inputs, tracked files and toolchain that the manifest states are the ones derived
+  again from the git objects of that commit and tag, and from the run records;
+- `validate`, `record-approval`, `publish` and `approve` run in a clean checkout of a commit on that
+  branch;
+- `approve` runs inside the commit's dev shell, where the tools are the ones the runs recorded.
+
+So a commit is merged before its evidence can be accepted. An accepted `archive.json` keeps the commit
+of the branch whose requirements it met, and `audit` judges it by those.
 
 A bundle is identified by gate, full source commit and revision, for example `g1-<commit>-r1`. It is
 first a *candidate*, then *accepted*. Nothing ever replaces it: a correction is a higher revision
@@ -43,7 +66,6 @@ directory**, because tool output names the checkout path and the scan rejects ho
 evidence() { dotnet run --project tools/evidence/Leana.Evidence -c Release -- "$@"; }
 commit=$(git rev-parse HEAD)
 record=artifacts/evidence/collected/g1-r1
-stores=tools/evidence/stores.json
 
 # 1. Run every command class of the gate. Command, exit code, times, tools and log digests are recorded.
 evidence run --class kernel --commit "$commit"
@@ -55,19 +77,19 @@ evidence attest --class independent-review --statement statement.json --report r
 evidence collect --gate g1 --commit "$commit" --revision 1 --out "$record"
 
 # 4. Upload a candidate to each store (`github` is a draft release, `vps` a candidates/ directory).
-evidence upload --record "$record" --stores "$stores" --store github
+evidence upload --record "$record" --store github
 
 # 5. An independent reviewer fetches and checks each copy; the result is recorded.
-evidence validate --record "$record" --stores "$stores" --store github --reviewer NAME
+evidence validate --record "$record" --store github --reviewer NAME
 
 # 6. Record the project owner's approval and where it was given.
-evidence record-approval --record "$record" --stores "$stores" --by NAME --reference TEXT
+evidence record-approval --record "$record" --by NAME --reference TEXT
 
 # 7. Publish each candidate. From here on it is accepted and immutable.
-evidence publish --record "$record" --stores "$stores" --store github
+evidence publish --record "$record" --store github
 
 # 8. Check everything again and write audit/gates/g1/<commit>/r1/ for review and commit.
-evidence approve --record "$record" --stores "$stores"
+evidence approve --record "$record"
 ```
 
 Steps 4, 5 and 7 are repeated for each store. The approval can be recorded only once every required
@@ -77,8 +99,8 @@ intact copy that is accepted and immutable. No gate may be tagged before it has 
 A failed validation stays on record. Collect a new revision with
 `--revision 2 --corrects <earlier record> --reason TEXT`.
 
-`audit` repeats every check of step 8 for a record in `audit/gates/`. `fetch` recovers the copy in one
-store, and `verify` checks a recovered bundle offline.
+`audit` repeats every check of step 8 for a record in `audit/gates/`. `fetch --stores FILE` recovers
+the copy in one store of any configuration, and `verify` checks a recovered bundle offline.
 
 A code review statement looks like this. `report` names the report file, its size and its SHA-256:
 
@@ -97,6 +119,15 @@ A code review statement looks like this. `report` names the report file, its siz
 The `rehearsal` gate exercises these steps without the classes that need other work. The stores in
 `stores.json` refuse it, and the tool never approves it.
 
+## What a run record proves
+
+Run records and attestations are **not authenticated**. They are files written on the collecting
+machine, and they do not prove that a command ran or who signed a report. `collect` and the accepting
+commands reject records that cannot be true (other commands or tools than the policy's, times before
+the commit or out of order, empty logs, reports or required outputs), but someone who controls that
+machine can write a plausible one. The independent validation and the owner's approval are what stand
+against this. Every manifest states it in `runRecordTrust`.
+
 ## Scan for sensitive data
 
 Bundles, manifests and every record written to `audit/gates/` are scanned for credentials, secret
@@ -106,7 +137,8 @@ Remove the cause and run the gate again; logs are not redacted. An exception for
 reviewed entry with a reason under `scanAllowances` in `policy.json`.
 
 The scan knows patterns, not meaning. It lowers the risk of a leak and does not rule one out. It
-knows the user and machine names only on the machine it runs on, so collect where the gate ran.
+knows the user and machine names only on the machine it runs on, so collect where the gate ran. It
+reads a compressed or encoded file inside a bundle as bytes and does not open it.
 
 ## What immutability does not cover
 
@@ -115,10 +147,15 @@ knows the user and machine names only on the machine it runs on, so collect wher
 - The attribute protects the file, not its place: whoever may write a directory above it can rename
   that directory, which makes the copy look missing.
 - The names of reviewers and approvers are recorded, not authenticated.
+- The trusted branch is whatever the `origin` remote of the clone holds, and the tool is whatever was
+  built in that clone. Whoever controls the clone or the remote controls what is accepted, so accept
+  from a fresh clone of the real repository.
+- Uploads to GitHub are locked against each other only on one machine. Drafts made at the same time
+  from two machines share a tag; the tool then refuses both until one is removed by hand.
 
 The tool cannot prevent these. `approve` and `audit` detect a missing or altered copy in either store,
 and the bundle can then be recovered from the other one. Run `audit` before relying on old evidence.
 
 Another store, such as an off-site one, needs an implementation of `IEvidenceStore` or an entry in
-`stores.json`, and its name under `requiredStores` in `policy.json`. Each gate keeps the requirements
-of its own commit.
+`stores.json`, and its name under `requiredStores` in `policy.json`, both merged to `main`. Records
+accepted earlier keep their requirements.
