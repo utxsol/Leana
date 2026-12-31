@@ -2,6 +2,7 @@
 module Leana.Spec.Wire
 
 open Leana.Types
+open Leana.Layout
 module U8 = FStar.UInt8
 module U32 = FStar.UInt32
 module Cast = FStar.Int.Cast
@@ -81,8 +82,12 @@ let digest_field (b: bytes{64 <= Seq.length b}) : SHA.state = {
   e = digest_word b 4; f = digest_word b 5; g = digest_word b 6; h = digest_word b 7;
 }
 
-/// Stage 1, in the order fixed by section 8.
-let stage1 (b: bytes) : U32.t =
+/// Scratch words this header needs in order to be verified.
+let needed_scratch (h: header) : U32.t =
+  required_words h.node_count h.aux_words h.lrat_words h.sbpf_words
+
+/// Stage 1, in the order fixed by section 8, for a caller that supplies `scratch_len` scratch words.
+let stage1 (b: bytes) (scratch_len: nat) : U32.t =
   if Seq.length b < 64 then err_hdr_truncated
   else
     let h = parse_header b in
@@ -90,6 +95,7 @@ let stage1 (b: bytes) : U32.t =
     else if major_version h.version <> supported_major_version then err_hdr_unsupported_version
     else if U32.gte h.flags first_reserved_flag then err_hdr_reserved_bits
     else if exceeds_ceiling h then err_hdr_capacity_exceeded
+    else if scratch_len < U32.v (needed_scratch h) then err_hdr_capacity_exceeded
     else if Seq.length b <> 4 * file_words h then err_hdr_length_mismatch
     else if flag_section_conflict h then err_hdr_flag_section_conflict
     else if digest_field b <> SHA.sha256 (Seq.slice b 64 (Seq.length b)) then err_hdr_sha256_mismatch

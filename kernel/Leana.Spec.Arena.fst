@@ -78,14 +78,19 @@ let aux_status (flags: U32.t) (aux: words) (i w0 a b: U32.t) : U32.t =
   else if tag = tag_sbpf_anchor then anchor_status flags aux b
   else ok
 
-/// All checks of one node, in the order of section 8.
-let node_status (flags: U32.t) (aux: words) (i w0 a b hash: U32.t) : U32.t =
+/// The checks of a node's own four words, in the order of section 8.
+let own_status (flags i w0 a b hash: U32.t) : U32.t =
   let tag = node_tag w0 in
   if not (tag_allowed flags tag) then err_arena_unknown_tag
   else if not (reserved_bits_ok tag w0 a b) then err_arena_reserved_node_bits
   else if not (children_below tag i a b) then err_arena_acyclicity_violation
   else if hash <> Leana.FNV1a.hash_node w0 a b then err_arena_hash32_mismatch
-  else aux_status flags aux i w0 a b
+  else ok
+
+/// All checks of one node: its own words first, then what it points to in the auxiliary pool.
+let node_status (flags: U32.t) (aux: words) (i w0 a b hash: U32.t) : U32.t =
+  let own = own_status flags i w0 a b hash in
+  if own <> ok then own else aux_status flags aux i w0 a b
 
 let node_word (arena: words) (i j: nat) : U32.t = at arena (4 * i + j)
 

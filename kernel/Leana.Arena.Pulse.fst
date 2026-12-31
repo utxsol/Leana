@@ -127,15 +127,6 @@ fn check_reference (input: A.array U8.t) (base len flags: U32.t) (scratch: A.arr
   }
 }
 
-/// The checks of a node's own four words.
-let own_status (flags i w0 a b hash: U32.t) : U32.t =
-  let tag = node_tag w0 in
-  if not (tag_allowed flags tag) then err_arena_unknown_tag
-  else if not (reserved_bits_ok tag w0 a b) then err_arena_reserved_node_bits
-  else if not (children_below tag i a b) then err_arena_acyclicity_violation
-  else if hash <> Leana.FNV1a.hash_node w0 a b then err_arena_hash32_mismatch
-  else ok
-
 /// Where the Arena and the auxiliary pool lie in the input.
 let arena_context (s: bytes) (arena_base n base len: U32.t) : prop =
   U32.v n <= U32.v max_node_count /\ U32.v len <= U32.v max_aux_pool_words /\
