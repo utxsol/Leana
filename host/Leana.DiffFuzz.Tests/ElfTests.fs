@@ -165,7 +165,7 @@ let ``damaged headers are refused by Agave and by leana-verify`` () : Task =
     }
 
 [<Fact>]
-let ``a program other than the certified bytes is refused by leana-verify`` () : Task =
+let ``a program other than the accepted bytes is refused by leana-verify`` () : Task =
     task {
         let cases = [ oneSegment, rejectedByVerifier; twoSegments, rejectedByVerifier @ rejectedRodata ]
 
