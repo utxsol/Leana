@@ -40,11 +40,16 @@ let verify (certificate: Certificate) : uint32 =
 let private obligationOf (words: uint32[]) : Obligation =
     Refutation.ofWords words |> orFail |> _.Obligations |> Array.exactlyOne
 
+let private section3 (certificate: Certificate) : uint32[] =
+    let container = CertificateCodec.encode certificate |> orFail |> Framing.split |> orFail
+    container.Sections.Lrat
+
 let verifyWords (words: uint32[]) : uint32 =
     Assert.True((reference words).Additions > 0)
     let certificate = Refutation.ofWords words |> orFail
     let decoded = CertificateCodec.encode certificate |> orFail |> CertificateCodec.decode |> orFail
     Assert.Equal(certificate, decoded)
+    Assert.Equal<uint32[]>(words, section3 certificate)
     verify certificate
 
 let private wireWord (literal: Leana.Wire.Literal) : uint32 =

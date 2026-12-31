@@ -110,7 +110,6 @@
         "type": "Project",
         "dependencies": {
           "FSharp.Core": "[10.1.405, 10.1.405]",
-          "Leana.Solvers": "[1.0.0, )",
           "Leana.Wire": "[1.0.0, )"
         }
       },

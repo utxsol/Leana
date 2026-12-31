@@ -12,13 +12,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="LratBlock.fs" />
     <Compile Include="Refutation.fs" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="FSharp.Core" Version="[10.1.405]" />
-    <ProjectReference Include="../Leana.Solvers/Leana.Solvers.fsproj" />
     <ProjectReference Include="../Leana.Wire/Leana.Wire.fsproj" />
   </ItemGroup>
 

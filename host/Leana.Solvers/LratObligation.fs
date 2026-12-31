@@ -29,6 +29,24 @@ module LratObligation =
         | LratStep.AddClause(id, _, _) :: rest -> checkSteps id rest
         | LratStep.DeleteClauses _ :: rest -> checkSteps previousId rest
 
+    let private hintClause (hint: LratHint) : uint32 =
+        match hint with
+        | LratHint.Rup id
+        | LratHint.Rat id -> id
+
+    let private namedIds (step: LratStep) : uint32 list =
+        match step with
+        | LratStep.AddClause(id, _, hints) -> id :: List.map hintClause hints
+        | LratStep.DeleteClauses ids -> ids
+
+    /// Bit 31 marks a RAT hint, so a larger ID would change meaning on the wire.
+    let private checkRange (steps: LratStep list) : Result<unit, ProofError> =
+        steps
+        |> List.tryPick (namedIds >> List.tryFind (fun id -> id > uint32 KcertLrat.MaxClauseId))
+        |> function
+            | Some id -> Error(ProofError.ClauseIdOutOfRange(uint64 id))
+            | None -> Ok()
+
     let private clauseWords (clause: Literal list) : uint32 list =
         uint32 clause.Length :: List.map Literal.toWord clause
 
@@ -83,5 +101,6 @@ module LratObligation =
             if words > int64 KcertLrat.MaxSectionWords then
                 Error(ProofError.ObligationTooLarge words)
             else
-                checkSteps (uint32 (Cnf.clauses formula).Length) steps
+                checkRange steps
+                |> Result.bind (fun () -> checkSteps (uint32 (Cnf.clauses formula).Length) steps)
                 |> Result.map (fun () -> encode obligation formula steps))

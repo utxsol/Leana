@@ -43,7 +43,7 @@ let bitBlastedAdditionRefutationsAreAcceptedByBothKernels (width: int) : Task =
     }
 
 [<Fact>]
-let aSatisfiableFormulaCannotBeConvertedToACertificate () : Task =
+let aSatisfiableFormulaYieldsNoObligationWords () : Task =
     task {
         let! result =
             Cadical.refuteAsync
@@ -56,7 +56,7 @@ let aSatisfiableFormulaCannotBeConvertedToACertificate () : Task =
     }
 
 [<Fact>]
-let theFirewallRejectsAnEncodableStructurallyInvalidObligation () : unit =
+let theKernelRejectsADeletionOfAnInactiveClause () : unit =
     let obligation =
         { MaxVarId = 1u
           InitialClauses = [| [| Positive(VarId 1u) |]; [| Negative(VarId 1u) |] |]
