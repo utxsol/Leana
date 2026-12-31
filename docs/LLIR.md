@@ -65,7 +65,7 @@ Every instruction inside a basic block is pure with respect to @ω scalars and s
    * mem_set(dst : RW, byte : bv8, len, cu) → (dst', cu'): Lowers to sol_memset_ or bounded loop.
    * mem_cmp(a : R, b : R, len, cu) → (i32_res, a', b', cu'): Lowers to sol_memcmp_ or bounded loop.
  * Direct Function Call: call_direct(func_id, args..., cu) → (ret_val, cu'). Deducts callee's verified max_cu_claim plus call/exit overhead from cu; verified acyclic/depth-bounded call graph guarantees call depth at most 64.
- * Static Syscall (PORTABLE_DUAL / sBPF): syscall_static(bit_idx, args..., cu) → (ret_val, returned_regions..., cu'). Validates bit_idx ∈ 0..17, enforces exact per-syscall R/W region contracts from LSBPF v1.0, and deducts exact Mainnet CU cost.
+ * Static Syscall (sBPF; PORTABLE_DUAL from G2): syscall_static(bit_idx, args..., cu) → (ret_val, returned_regions..., cu'). Validates bit_idx ∈ 0..17, enforces exact per-syscall R/W region contracts from LSBPF v1.0, and deducts exact Mainnet CU cost.
  * Sealevel Zero-Copy Entrypoint Cursor Ops: Structured prologue primitives (sealevel_read_account_count, sealevel_advance_account, sealevel_guard_non_dup_writable, sealevel_extract_ix_and_program_id) that split the root MM_INPUT_START @1 Region into disjoint account tokens, assign align = 1 to the trailing program_id, and compute the exact 8-byte aligned stride 10,336 + ((data_len + 7) & ~7) with statically exact CU cost.
 5. Dual-Backend Lowering Invariants & Mapping Table
 Both Leana.Codegen.SBPF and Leana.Codegen.X64 consume the identical validated LLIR graph and must satisfy every preservation invariant below.
@@ -81,7 +81,10 @@ Side-by-Side Lowering Contract
 | udiv_nz / urem_nz | Standard eBPF div / mod (ALU64/ALU32; no v2 PQR) | xor edx, edx + unsigned div r64/r32 (isolating rax/rdx) |
 | br_loop_back | Backward ja/jcc + Section 2 loop-bound witness | Backward jmp/jcc rel32 within enclosing function .text |
 | call_direct | 0x85 with src = 1, signed PC-relative imm | call rel32 (R_X86_64_PLT32), rsp % 16 == 0 enforced |
-| syscall_static | 0x85 with src = 0, compile-time Murmur32 hash | Lowered to deterministic host shim during leana-diff simulation |
+| syscall_static | 0x85 with src = 0, compile-time Murmur32 hash | Rejected with an explicit compilation error until G2; from G2, lowered to a deterministic host shim during leana-diff simulation |
+
+Until G2, x86-64 compilation of a module that uses syscall_static MUST fail explicitly: no stub, fabricated return value or portability claim is permitted (trap_abort is unaffected). The G2 host shims implement the applicable syscall contracts, are verified against the pinned sBPF runtime for return values, memory effects and failure cases, and MUST NOT expose arbitrary host OS operations or weaken the ABI or sandbox restrictions.
+
 Six Mandatory Lowering Preservation Invariants
  * Bit-Exact Operational Refinement: For every PORTABLE_DUAL function and every valid input buffer satisfying the entrypoint's preconditions, executing the emitted sBPF v3 .so (on Agave/LiteSVM) and the emitted x86-64 .o/.so (on Linux AMD64) must produce bit-for-bit identical return values and output Region bytes.
  * Zero Undocumented Control-Flow Edges: Neither backend may synthesize indirect jumps, jump tables, tail-call trampolines, or hidden helper calls not present in the LLIR call graph.
