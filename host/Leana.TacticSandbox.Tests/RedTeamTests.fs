@@ -258,13 +258,10 @@ let ``dynamic codegen: a second AssemblyLoadContext is blocked by the metadata w
 
 // Infinite loops and recursion: stopped by fuel, in scripts and in raw CIL
 
-/// Generous for a loaded build machine. A run that is not stopped would take years.
-let private timeLimit = TimeSpan.FromSeconds 5.0
-
 let private assertStopsQuickly (expected: TacticAbort) (limits: SandboxLimits) (source: TacticProgram) createHost =
     task {
         let tactic = compileWith limits source
-        let! run = (TacticEngine.runAsync createHost tactic CancellationToken.None).WaitAsync timeLimit
+        let! run = (TacticEngine.runAsync createHost tactic CancellationToken.None).WaitAsync stopLimit
         assertAborted expected run
     }
 
@@ -311,7 +308,7 @@ let ``denial of service: an endless tactic leaves the caller free until it is ca
         Assert.Equal(TacticOutcome.Finished TacticStatus.Succeeded, other.Outcome)
         Assert.False running.IsCompleted
         cancellation.Cancel()
-        let! run = running.WaitAsync timeLimit
+        let! run = running.WaitAsync stopLimit
         assertAborted TacticAbort.Cancelled run
     }
 

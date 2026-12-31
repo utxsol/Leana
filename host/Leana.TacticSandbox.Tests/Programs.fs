@@ -32,3 +32,7 @@ let endless: Tactic =
 
 let assertAborted (expected: TacticAbort) (run: TacticRun) : unit =
     Assert.Equal(TacticOutcome.Aborted expected, run.Outcome)
+
+/// How long a stopped tactic may take to return. Generous for a loaded build machine; a tactic
+/// that nothing stops would take years.
+let stopLimit = System.TimeSpan.FromSeconds 5.0

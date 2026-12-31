@@ -10,5 +10,6 @@ cd "$host_dir"
 for project in Leana.TacticContracts.Tests Leana.TacticSandbox.Tests Leana.Solvers.Tests; do
   dotnet test "$project" --configuration Release --maxcpucount:2 \
     -p:RestoreLockedMode=true \
+    --blame-hang-timeout 2m --blame-hang-dump-type none \
     -- RunConfiguration.TreatNoTestsAsError=true
 done

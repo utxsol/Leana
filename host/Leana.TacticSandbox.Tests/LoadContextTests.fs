@@ -72,7 +72,7 @@ let ``the load context unloads after a tactic is cancelled in mid-flight`` () =
             let running = TacticEngine.runAsync createHost tactic cancellation.Token
             do! started.WaitAsync()
             cancellation.Cancel()
-            let! run = running
+            let! run = running.WaitAsync stopLimit
             assertAborted TacticAbort.Cancelled run
             assertUnloaded run.LoadContext
     }
