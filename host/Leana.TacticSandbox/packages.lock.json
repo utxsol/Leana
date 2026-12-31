@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "FSharp.Core": {
+        "type": "Direct",
+        "requested": "[10.1.405, 10.1.405]",
+        "resolved": "10.1.405",
+        "contentHash": "uHt1YdyTdtPKtcD/OWkaxqRsG4RMOfWWxiCQjJ/VkkkJXHns5T5S/N7vBbz7F9Bsvv54ZJEVPaMLToIAomaocg=="
+      },
+      "Microsoft.ILVerification": {
+        "type": "Direct",
+        "requested": "[10.0.16, 10.0.16]",
+        "resolved": "10.0.16",
+        "contentHash": "2Y99nRDwObX8PY2PHkjdlRRyTyaQcE5mLf8k3/+rSm8VWVeRC6njUCnnXQu2Wg3PRxuGrvlYsu3KdsiAet/rOQ=="
+      },
+      "leana.tacticcontracts": {
+        "type": "Project",
+        "dependencies": {
+          "FSharp.Core": "[10.1.405, 10.1.405]"
+        }
+      }
+    }
+  }
+}

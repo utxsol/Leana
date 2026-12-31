@@ -15,6 +15,7 @@
     <Compile Include="Limits.fs" />
     <Compile Include="TacticIr.fs" />
     <Compile Include="ProgramValidation.fs" />
+    <Compile Include="TacticShape.fs" />
     <Compile Include="CilEmitter.fs" />
     <Compile Include="GateTypes.fs" />
     <Compile Include="Allowlist.fs" />
