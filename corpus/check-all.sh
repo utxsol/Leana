@@ -14,7 +14,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
 
 if [[ -z ${IN_NIX_SHELL:-} ]]; then
-  exec nix develop "$root" -c bash "${BASH_SOURCE[0]}"
+  exec nix develop "path:$root" -c bash "${BASH_SOURCE[0]}"
 fi
 
 readonly GENERATOR=corpus/generator

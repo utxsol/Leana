@@ -44,8 +44,9 @@ module internal LoopBounds =
             ValueNone
 
     /// Passes made when the counter starts at `start` and the loop repeats while the next value is
-    /// below `limit`. `ValueNone` if the counter could wrap around.
-    let private passes (width: AluWidth) (start: uint64) (step: uint64) (limit: uint64) : uint64 voption =
+    /// below `limit`. `ValueNone` if the counter could wrap around. Producers reach this through
+    /// `Planner.countedTrips` so a claimed bound and the checked one cannot drift apart.
+    let internal passes (width: AluWidth) (start: uint64) (step: uint64) (limit: uint64) : uint64 voption =
         let largest = Widths.maxValue (Widths.ofAlu width)
         let highestCounter = if limit = 0UL then start else max start (limit - 1UL)
 

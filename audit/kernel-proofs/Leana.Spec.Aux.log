@@ -1,4 +1,3 @@
-warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
 Quake: query (Leana.Spec.Aux.length_matches, 1) 	proved 1/1 goals
 Quake: query (Leana.Spec.Aux.at, 1) 	proved 1/1 goals
 Quake: query (Leana.Spec.Aux.record_ok, 1) 	proved 1/1 goals

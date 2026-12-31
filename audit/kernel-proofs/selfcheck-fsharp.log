@@ -1,4 +1,3 @@
-warning: Git tree '/home/brandon/leana-work/a1-kernel' is dirty
 sha-256: NIST vectors pass
 pass ok-universe                0x0000 (3 scratch fills)
 pass truncated                  0x0101
