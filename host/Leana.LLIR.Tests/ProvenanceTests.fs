@@ -271,6 +271,95 @@ let ``a call still uses up its argument`` () =
     let main = straight [ rw64 ] (Single low) [ split 1 2 0 16u; call 1 [ 3 ] [ 1 ] (Cu, 91) ] (Return([ use' 3 ], v 91))
     moduleOf [ main; identity low ] |> rejects LinearValueDropped
 
+/// Returns its two parameters in the other order.
+let private trades = straight [ low; low ] (Pair(low, low)) [] (ret [ use' 1; use' 0 ]) |> numbered 1
+
+[<Fact>]
+let ``a helper that trades its arguments trades their places too`` () =
+    // 1 and 2 are the low and high halves, so result 3 is the high one and 4 the low one.
+    let main whole =
+        let body = [ split 1 2 0 16u; call 1 [ 3; 4 ] [ 1; 2 ] (Cu, 91); whole ]
+        straight [ rw 32u ] (Single(rw 32u)) body (Return([ use' 5 ], v 91))
+
+    moduleOf [ main (join 5 4 3); trades ] |> accepts
+    refusedJoin [ main (join 5 3 4); trades ]
+
+[<Fact>]
+let ``places are added up through two levels of calls`` () =
+    let passesOn =
+        straight [ low ] (Pair(rw 8u, rw 8u)) [ call 2 [ 1; 2 ] [ 0 ] (Cu, 91) ] (Return([ use' 1; use' 2 ], v 91))
+        |> numbered 1
+
+    let inner = halving |> numbered 2
+    let halves = call 1 [ 3; 4 ] [ 1 ] (Cu, 91)
+    moduleOf [ caller [ halves; join 5 4 2; join 6 3 5 ] 6 91; passesOn; inner ] |> accepts
+    // Bytes 0 to 8 and 16 to 64 have a gap between them.
+    refusedJoin [ caller [ halves; join 5 3 2; join 6 5 4 ] 6 91; passesOn; inner ]
+
+// ---- Regions that have nothing to do with each other ----
+
+let private view region start : Instruction =
+    RegionFromRodata
+        { Region = v region
+          Symbol = RodataId 0
+          Start = start
+          Length = 16u }
+
+let private withTable (functions: Function list) : Module =
+    let table =
+        { Id = RodataId 0
+          Name = "table"
+          Offset = 8u
+          Align = 8u
+          Bytes = List.replicate 32 0uy }
+
+    { moduleOf functions with
+        Rodata = [ table ] }
+
+[<Fact>]
+let ``views of the same constant do not join, even where their bytes overlap`` () =
+    let joined start =
+        let body = [ view 1 0u; view 2 start; join 3 1 2 ]
+        straight [] (Single(Region(regionOf 32u 8u ReadOnly))) body (ret [ use' 3 ])
+
+    for start in [ 0u; 8u; 16u ] do
+        withTable [ joined start ] |> rejects JoinNotAdjacent
+
+[<Fact>]
+let ``a region a callee brings along is no part of its argument`` () =
+    let sealedLow = ro 16u
+    let brings = straight [ sealedLow ] (Pair(sealedLow, sealedLow)) [ view 1 0u ] (ret [ use' 0; use' 1 ]) |> numbered 1
+
+    let main (whole: int) (other: int) =
+        let body =
+            [ split 1 2 0 16u
+              RegionDowngrade(v 3, v 1)
+              RegionDowngrade(v 4, v 2)
+              call 1 [ 5; 6 ] [ 3 ] (Cu, 91)
+              join 7 whole 4 ]
+
+        straight [ rw 32u ] (Pair(ro 32u, sealedLow)) body (Return([ use' 7; use' other ], v 91))
+
+    withTable [ main 5 6; brings ] |> accepts
+    withTable [ main 6 5; brings ] |> rejects JoinNotAdjacent
+
+[<Fact>]
+let ``a stack region still cannot be passed to a function`` () =
+    let body =
+        [ StackAlloc(v 1, SlotId 0)
+          StackAsRegion(v 2, v 1)
+          split 3 4 2 16u
+          call 1 [ 5 ] [ 3 ] (Cu, 91) ]
+
+    let main = straight [] (Single bv64) body (Return([ lit 0UL ], v 91)) |> withSlots [ slot 0 32u 8u ]
+
+    let carved =
+        Region
+            { regionOf 16u 8u ReadWrite with
+                Window = ValueSome { Slot = SlotId 0; Start = 0u } }
+
+    moduleOf [ main; identity low ] |> rejects (TypeMismatch(low, carved))
+
 // ---- Loops ----
 
 /// Halves 1 and 2 of 32 bytes enter a loop's latch as 10 and 11, and go back as `back`. They leave
@@ -421,6 +510,11 @@ let ``a callee is checked before its caller uses it`` () =
 let ``a callee that never returns says nothing about its result`` () =
     let diverges = straight [ low ] (Single low) [] (TrapAbort 0u) |> numbered 1
     refusedJoin [ caller [ call 1 [ 3 ] [ 1 ] (Cu, 91); join 4 3 2 ] 4 91; diverges ]
+
+[<Fact>]
+let ``edges that pass too little are refused, forward or backward`` () =
+    moduleOf [ fork ([], [ use' 3; use' 4 ]) 5 ([], [ use' 6 ]) 8 ] |> rejects (EdgeArgumentCount(3, 2))
+    moduleOf [ loopWith [] [ use' 10 ] 12 ] |> rejects (EdgeArgumentCount(4, 3))
 
 // ---- What backends see ----
 

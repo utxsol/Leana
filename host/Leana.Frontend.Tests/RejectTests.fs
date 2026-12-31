@@ -248,3 +248,38 @@ let ``a function cannot join two of its parameters`` () =
 join x y
 def f (@1 r : LinearRegion 8 RW) : LinearRegion 8 RW :=
 let (x, y) := split_at r 4; g x y"
+
+/// Two 4 byte regions of separate origin, or one of 8 bytes, and helpers on them.
+let private twoRegions (body: string) : string =
+    $"def f (@1 r : LinearRegion 4 RW) (@1 s : LinearRegion 4 RW) : LinearRegion 8 RW :=\n{body}\n
+      def same (@1 r : LinearRegion 4 RW) : LinearRegion 4 RW := r"
+
+[<Fact>]
+let ``regions from two parameters do not join, with or without calls`` () =
+    twoRegions "join r s" |> rejects 2 1 (Refused JoinNotAdjacent)
+    twoRegions "join (same r) (same s)" |> rejects 2 1 (Refused JoinNotAdjacent)
+
+[<Fact>]
+let ``pieces with a gap between them do not join`` () =
+    let source =
+        "def f (@1 r : LinearRegion 8 RW) : LinearRegion 4 RW × LinearRegion 4 RW :=
+           let (a, rest) := split_at r 2; let (b, c) := split_at rest 4;
+           (join a c, b)"
+
+    rejects 3 13 (Refused JoinNotAdjacent) source
+
+[<Fact>]
+let ``a helper cannot return only part of its region`` () =
+    "def f (@1 r : LinearRegion 4 RW) : LinearRegion 2 RW :=
+let (a, b) := split_at r 2; a"
+    |> rejects 2 9 (LinearValueUnused "b")
+
+[<Fact>]
+let ``a helper that trades its regions trades their places too`` () =
+    let source (order: string) =
+        $"def f (@1 r : LinearRegion 8 RW) : LinearRegion 8 RW :=
+let (x, y) := split_at r 4; let (p, q) := trade x y; join {order}
+def trade (@1 x : LinearRegion 4 RW) (@1 y : LinearRegion 4 RW) : LinearRegion 4 RW × LinearRegion 4 RW := (y, x)"
+
+    accept (source "q p") |> ignore
+    source "p q" |> rejects 2 54 (Refused JoinNotAdjacent)
