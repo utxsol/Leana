@@ -116,6 +116,40 @@ fn region_join (a: A.array U32.t) (base n: U32.t)
   fold (region a base len (Seq.append s1 s2));
 }
 
+/// Everything in `a` after its first `n` words.
+let beyond (a: A.array U32.t) (n: U32.t) : slprop =
+  exists* s. R.pts_to_range a (U32.v n) (A.length a) s
+
+/// Narrows a whole scratch buffer to its first `n` words.
+ghost
+fn open_prefix (a: A.array U32.t) (n: U32.t) (#s: erased words)
+  requires A.pts_to a s
+  requires pure (U32.v n <= Seq.length s)
+  ensures beyond a n
+  ensures exists* s1. region a 0ul n s1
+{
+  A.pts_to_len a;
+  R.pts_to_range_intro a 1.0R s;
+  R.pts_to_range_split a 0 (U32.v n) (A.length a);
+  with s1. assert (R.pts_to_range a 0 (U32.v n) s1);
+  fold (beyond a n);
+  fold (region a 0ul n s1);
+}
+
+/// Inverse of `open_prefix`. The length is unchanged; the contents may differ.
+ghost
+fn close_prefix (a: A.array U32.t) (n: U32.t) (#s1: erased words)
+  requires region a 0ul n s1
+  requires beyond a n
+  ensures exists* s. A.pts_to a s ** pure (Seq.length s == A.length a)
+{
+  unfold (region a 0ul n s1);
+  unfold (beyond a n);
+  R.pts_to_range_join a 0 (U32.v n) (A.length a);
+  R.pts_to_range_elim a 1.0R _;
+  A.pts_to_len a;
+}
+
 /// The words of a payload section, for use where its bounds are a separate fact.
 let view (s: bytes) (base len: U32.t) : GTot words =
   if 4 * (U32.v base + U32.v len) <= Seq.length s then section s (U32.v base) (U32.v len) else Seq.empty
