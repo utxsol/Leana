@@ -3,8 +3,8 @@
 Leana is a proof assistant and sBPF/x86-64 compiler: a verified F*/Pulse kernel, extracted to C11 and F#, with an untrusted F# host around it. Rules for one area live in its own `AGENTS.md` (`kernel/`, `host/`, `native/leana-verify/`).
 
 ## Authority
-- The specs in `docs/*.md`, including the hidden `docs/.kcert.md`, are frozen (`v1.0.1-frozen`) and read-only. If code and spec disagree, the code is wrong. If a spec looks wrong or unclear, stop on that point and ask; changes go through the contract-change process.
-- Cite a spec by file and section (`docs/LLIR.md` section 5). Do not paste it into prompts, briefs, comments or reports.
+- The specs in `docs/*.md`, including the hidden `docs/.kcert.md`, are frozen (`v1.0.2-frozen`) and read-only. If code and spec disagree, the code is wrong. If a spec looks wrong or unclear, stop on that point and ask; changes go through the contract-change process.
+- Cite a spec by file and section (`docs/LLIR.md` section 5). Do not paste it into prompts, briefs, comments or reports, except the minimal quotation required when reporting spec ambiguity or requesting a contract decision.
 - Gates in `docs/L3-PBO.md` and `docs/LSEC-QA.md` are hard stops. Never weaken, skip or delete a check to pass one.
 - Stages 5 and 6 are not implemented. Say "accepted at Stages 1-4", never "certified" or "verified program".
 
@@ -30,7 +30,7 @@ Leana is a proof assistant and sBPF/x86-64 compiler: a verified F*/Pulse kernel,
 ## Running
 - Everything runs in the pinned toolchain: `nix develop -c <command>`. No Python in anything we write or build with.
 - Keep the whole output and report the summary:
-  `mkdir -p artifacts/logs; set -o pipefail; <command> 2>&1 | tee artifacts/logs/<name>.log | tail -n 20`
+  `mkdir -p "${LEANA_EVIDENCE_DIR:-artifacts/evidence}/logs"`; then run `bash -c 'set -o pipefail; nix develop -c <command> 2>&1 | tee "${LEANA_EVIDENCE_DIR:-artifacts/evidence}/logs/<name>.log" | tail -n 20'`.
   Report the exit code, counts, failing lines and log path. Never drop output that was not saved.
 - Judge by exit code, not by text. F* can print `Verified module` for a module that failed.
 - Routine runs must not change tracked files. `git status --porcelain` is empty after every gate.
