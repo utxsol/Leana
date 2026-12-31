@@ -144,6 +144,8 @@ let main _ =
   expect "arena-acyclicity" (run (build 0u 0u [ node 0x05u 0u 0u ] [] [] []) 0u) 0x0204u
   expect "arena-hash"
     (run (refillDigest (edit (fun b -> put32 b 76 (hashNode 0x01u 0u 0u + 1u)))) 0u) 0x0205u
+  expect "aux-bad-offset"
+    (run (build 0u 0u [ node 0x50008u 0u 0u ] [] [] []) 0u) 0x0207u
   expect "aux-noncanonical-literal"
     (run (build 0u 0u [ node 0x50008u 0u 0u ] [ 0x00020001u; 0x1FFu; 0u ] [] []) 0u) 0x0208u
   sameAllFills "ok-canonical-literal"

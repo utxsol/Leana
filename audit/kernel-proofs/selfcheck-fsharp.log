@@ -23,6 +23,7 @@ pass arena-unknown-tag          0x0202
 pass arena-reserved-bits        0x0203
 pass arena-acyclicity           0x0204
 pass arena-hash                 0x0205
+pass aux-bad-offset             0x0207
 pass aux-noncanonical-literal   0x0208
 pass ok-canonical-literal       0x0000 (3 scratch fills)
 pass aux-record-length          0x0206
