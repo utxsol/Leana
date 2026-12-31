@@ -244,3 +244,34 @@ let ``claims cover the callees`` () =
 [<Fact>]
 let ``the same source always gives the same module`` () =
     Assert.Equal((accept Sample).Module, (accept Sample).Module)
+
+// ---- Split regions through calls ----
+
+let private throughHelper (helper: string) (calls: string) : string =
+    $"def main (@1 r : LinearRegion 32 RW) (a : BitVec 64) : LinearRegion 32 RW :=
+        let (low, high) := split_at r 16;
+        {calls}
+        join low high
+      def touch (@1 r : LinearRegion 16 RW) (a : BitVec 64) : LinearRegion 16 RW := {helper}
+      def write (@1 r : LinearRegion 16 RW) (a : BitVec 64) : LinearRegion 16 RW := store_u64 r 8 a"
+
+let helperRows: objnull array list =
+    [ for helper in
+          [ "r"
+            "store_u64 r 0 a"
+            "if a == 0 then r else store_u64 r 0 a"
+            "let (x, y) := split_at r 4; join x y"
+            "write (write r a) 1"
+            "if a < 5 then write r a else r" ] do
+          for calls in
+              [ "let low := touch low a;"
+                "let high := touch high a;"
+                "let low := touch low a; let high := touch high a;"
+                "let high := touch (touch high a) 2; let low := touch low a;"
+                "let low := if a == 3 then touch low a else low;"
+                "let (low, high) := if a == 3 then (touch low a, high) else (low, touch high a);" ] do
+              [| box helper; box calls |] ]
+
+[<Theory; MemberData(nameof helperRows)>]
+let ``halves passed through calls can be joined again`` (helper: string, calls: string) =
+    accept (throughHelper helper calls)

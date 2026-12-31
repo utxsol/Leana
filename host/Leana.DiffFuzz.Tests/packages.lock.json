@@ -126,6 +126,13 @@
       "leana.difffuzz.interop": {
         "type": "Project"
       },
+      "leana.frontend": {
+        "type": "Project",
+        "dependencies": {
+          "FSharp.Core": "[10.1.405, )",
+          "Leana.LLIR": "[1.0.0, )"
+        }
+      },
       "leana.llir": {
         "type": "Project",
         "dependencies": {

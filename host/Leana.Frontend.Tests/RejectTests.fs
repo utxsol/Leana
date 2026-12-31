@@ -210,3 +210,41 @@ let ``whole functions and modules can be refused`` () =
     let six = [ 1..6 ] |> List.map (fun i -> $"(a{i} : BitVec 64)") |> String.concat " "
     rejects 1 5 (Refused(TooManyParameters(5, 6))) $"def f {six} : BitVec 64 := a1"
     rejects 1 5 (Refused(NotASignatureType(bv Bits64))) "def f : BitVec 64 × BitVec 64 := (1, 2)"
+
+// ---- Split regions through calls ----
+
+/// Runs `body` on line 2 with a region of 8 bytes in reach of these helpers.
+let private withHelpers (body: string) : string =
+    $"def f {oneRegion} :=\n{body}\n
+      def same (@1 r : LinearRegion 4 RW) : LinearRegion 4 RW := r
+      def swap (@1 r : LinearRegion 4 RW) (@1 s : LinearRegion 4 RW) (a : BitVec 64)
+          : LinearRegion 4 RW × LinearRegion 4 RW :=
+        if a == 0 then (r, s) else (s, r)
+      def halve (@1 r : LinearRegion 4 RW) : LinearRegion 2 RW × LinearRegion 2 RW := split_at r 2"
+
+let private refuseCall body column fault = withHelpers body |> rejects 2 column fault
+
+[<Fact>]
+let ``calls that do not keep the parts in place prevent a join`` () =
+    refuseCall "let (x, y) := split_at r 4; join (same y) (same x)" 29 (Refused JoinNotAdjacent)
+    refuseCall "let (x, y) := split_at r 4; let (x, y) := swap x y a; join x y" 55 (Refused JoinNotAdjacent)
+    // A gap: bytes 2 to 4 are missing between the first part and `y`.
+    refuseCall "let (x, y) := split_at r 4; let (p, q) := halve x; join (join p y) q" 58 (Refused JoinNotAdjacent)
+
+[<Fact>]
+let ``calls use up their regions like anything else`` () =
+    refuseCall "let (x, y) := split_at r 4; let z := same x; join x y" 51 (LinearValueUsedTwice "x")
+    refuseCall "let (x, y) := split_at r 4; let z := same x; join z z" 53 (LinearValueUsedTwice "z")
+    refuseCall "let (x, y) := split_at r 4; let y := same y; r" 46 (LinearValueUsedTwice "r")
+    refuseCall "let (x, y) := split_at r 8; x" 9 (LinearValueUnused "y")
+
+[<Fact>]
+let ``a function cannot join two of its parameters`` () =
+    rejects
+        2
+        1
+        (Refused JoinNotAdjacent)
+        "def g (@1 x : LinearRegion 4 RW) (@1 y : LinearRegion 4 RW) : LinearRegion 8 RW :=
+join x y
+def f (@1 r : LinearRegion 8 RW) : LinearRegion 8 RW :=
+let (x, y) := split_at r 4; g x y"
