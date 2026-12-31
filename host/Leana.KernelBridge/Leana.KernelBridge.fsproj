@@ -11,8 +11,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="../../generated/fsharp/FStarCustard.fs" Link="Extracted/FStarCustard.fs" />
-    <Compile Include="../../generated/fsharp/kernel.fs" Link="Extracted/kernel.fs" />
+    <Compile Include="../../artifacts/kernel/fsharp/FStarCustard.fs" Link="Extracted/FStarCustard.fs" />
+    <Compile Include="../../artifacts/kernel/fsharp/kernel.fs" Link="Extracted/kernel.fs" />
     <Compile Include="Kernel.fs" />
     <Compile Include="NativeKernel.fs" />
     <Compile Include="ExtractedKernel.fs" />

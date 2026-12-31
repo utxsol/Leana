@@ -1,6 +1,6 @@
 /// The two real extractions of the verified kernel, as build artifacts next to this assembly:
 /// the C11 shared library and the standalone leana-verify tool, both built by this project's
-/// make targets from the read-only `generated/` sources.
+/// make targets from the read-only `artifacts/kernel/` extraction.
 module Leana.KernelBridge.Tests.KernelArtifacts
 
 open System
@@ -10,7 +10,7 @@ open Leana.KernelBridge
 let nativeDirectory: string =
     Path.Combine(AppContext.BaseDirectory, "native")
 
-/// `generated/c/kernel.c` built into `libleana_kernel.so`. The caller disposes the result.
+/// `artifacts/kernel/c/kernel.c` built into `libleana_kernel.so`. The caller disposes the result.
 let libraryPath: string =
     Path.Combine(nativeDirectory, "libleana_kernel.so")
 

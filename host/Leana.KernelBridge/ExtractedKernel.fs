@@ -4,7 +4,7 @@ open System
 open Kernel
 
 /// The Custard F# extraction of the verified kernel, compiled into this assembly as the read-only
-/// artifact `generated/fsharp/kernel.fs`. Nothing else may open `Kernel`: this facade is the only
+/// artifact `artifacts/kernel/fsharp/kernel.fs`. Nothing else may open `Kernel`: this facade is the only
 /// route from this assembly to the extraction, and turns its two exported entry points into
 /// `IKernel` members.
 ///

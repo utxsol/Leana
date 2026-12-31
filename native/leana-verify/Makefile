@@ -1,5 +1,5 @@
 # leana-verify needs the C sources of a kernel. The default is the Custard C11 extraction in
-# generated/; the tests of the tool itself still supply the stub, which verifies nothing.
+# artifacts/kernel/; the tests of the tool itself still supply the stub, which verifies nothing.
 #
 #   make check                     run the tool's tests against the stub, then the corpus against
 #                                  the extracted kernel, plain and under ASan and UBSan
@@ -10,7 +10,7 @@
 
 CC := clang
 OUT ?= obj
-KERNEL_SOURCES ?= ../../generated/c/kernel.c
+KERNEL_SOURCES ?= ../../artifacts/kernel/c/kernel.c
 
 SOURCES := src/leana_verify.c src/kcert_file.c src/kernel_status.c
 HEADERS := $(wildcard src/*.h)
