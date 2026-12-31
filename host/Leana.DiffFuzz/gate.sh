@@ -109,7 +109,7 @@ for mode in plain sanitized; do
     if [[ $mode == sanitized ]]; then
         tool=$NATIVE/stub-verify-sanitized
     fi
-    run "stub-$mode-build" make -B -C "$ROOT/native/leana-verify" "$tool"
+    run "stub-$mode-build" make -B -C "$ROOT/native/leana-verify" "$NATIVE/stub-verify$(if [[ $mode == sanitized ]]; then printf -- -sanitized; fi)" OUT="$NATIVE" KERNEL_SOURCES="$GENERATED/c/kernel.c"
     run "stub-$mode-tests" bash "$ROOT/native/leana-verify/tests/run-tests.sh" "$tool"
     tool=$NATIVE/leana-verify
     if [[ $mode == sanitized ]]; then
