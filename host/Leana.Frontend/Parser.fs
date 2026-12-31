@@ -175,6 +175,8 @@ module internal Parser =
                 let! first, rest = newName tokens.Tail
                 let! rest = expect (Symbol ",") rest
                 let! second, rest = newName rest
+                let repeated = Fault.at second.Position (DuplicateName second.Name)
+                do! Results.require (first.Name <> second.Name) repeated
                 let! rest = expect (Symbol ")") rest
                 return [ first; second ], rest
             }

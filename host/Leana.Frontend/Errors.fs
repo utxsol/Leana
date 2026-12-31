@@ -37,6 +37,9 @@ type FrontendFault =
     | LinearValueUnused of string
     /// One arm of an `if` uses up a linear value that the other leaves alone.
     | ArmsDisagreeOnLinearValue of string
+    /// The arms hand on the parts of one split region in different orders, or one arm got a part back
+    /// from a call, after which LLIR no longer knows it as a neighbour of the others.
+    | ArmsDisagreeOnLayout
     /// An LLIR rule refuses the code, for example an offset it cannot show to be in bounds.
     | Refused of Violation
 

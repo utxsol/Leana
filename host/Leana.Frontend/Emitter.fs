@@ -7,15 +7,33 @@ open Leana.LLIR
 [<Struct>]
 type internal LinearId = LinearId of int
 
+/// Where a region lies in the region it was split from.
+[<Struct>]
+type internal Place = { Root: ValueId; Start: uint32 }
+
 type internal LiveRegion =
     { Value: ValueId
       Type: RegionType
-      Origin: Position }
+      Place: Place }
 
 /// One part of an expression's result. A region part is owned by whoever holds it.
 type internal Component =
     | ScalarPart of Operand * ScalarWidth
     | RegionPart of LinearId * RegionType
+
+/// What a region is to the block that receives it.
+type internal Slot =
+    /// Part of the result of the code before, by position.
+    | ResultSlot of int
+    /// Still held by its owner.
+    | OwnedSlot of LinearId
+
+/// The regions that cross a block boundary, as runs of neighbours.
+///
+/// LLIR forgets where a region came from once it is a block parameter, so two halves passed one by
+/// one could never be joined again. Each run therefore crosses joined, and is split again on the
+/// other side. Neither costs an instruction in either target.
+type internal Layout = (Slot * RegionType) list list
 
 type internal OpenBlock =
     { Id: BlockId
@@ -190,10 +208,10 @@ module internal Emitter =
         }
 
     /// Uses up a region that an expression produced.
-    let consume (position: Position) (id: LinearId) : Emit<ValueId> =
+    let consume (position: Position) (id: LinearId) : Emit<LiveRegion> =
         emit {
             let! live = release position ProducedRegion id
-            return! fun state -> Ok(live.Value, locateValue live.Value position state)
+            return! fun state -> Ok(live, locateValue live.Value position state)
         }
 
     /// Uses up a part of an expression's result, and returns the value to pass on.
@@ -202,46 +220,104 @@ module internal Emitter =
         | ScalarPart(operand, _) -> emit { return operand }
         | RegionPart(id, _) ->
             emit {
-                let! value = consume position id
-                return Value value
+                let! region = consume position id
+                return Value region.Value
             }
 
-    let live: Emit<Map<LinearId, LiveRegion>> = fun state -> Ok(state.Live, state)
+    /// Gives a region that an operation produced its owner.
+    let place (region: LiveRegion) : Emit<Component> =
+        emit {
+            let! owner = own region
+            return RegionPart(owner, region.Type)
+        }
 
-    let restoreLive (regions: Map<LinearId, LiveRegion>) : Emit<unit> =
-        fun state -> Ok((), { state with Live = regions })
-
-    /// Wraps values of known types as components, and starts tracking the regions among them.
+    /// Wraps values of known types as components. Each region among them is a root of its own.
     let toComponents (position: Position) (values: (ValueId * ValueType) list) : Emit<Component list> =
         values
         |> map (fun (value, valueType) ->
             match valueType with
             | Scalar width -> emit { return ScalarPart(Value value, width) }
             | Region region ->
-                emit {
-                    let! owner =
-                        own
-                            { Value = value
-                              Type = region
-                              Origin = position }
-
-                    return RegionPart(owner, region)
-                }
+                place
+                    { Value = value
+                      Type = region
+                      Place = { Root = value; Start = 0u } }
             | StackToken _
             | CuToken -> failAt position (NotAScalar valueType))
 
-    // ---- Blocks ----
+    let live: Emit<Map<LinearId, LiveRegion>> = fun state -> Ok(state.Live, state)
 
-    /// An edge that hands over `results`, then every live region, then the compute-unit token.
-    let edgeTo (target: BlockId) (results: Operand list) : Emit<Edge> =
-        fun state ->
-            let regions = state.Live |> Map.toList |> List.map (fun (_, region) -> Value region.Value)
+    // ---- Leaving a block ----
 
-            Ok(
-                { Target = target
-                  Arguments = results @ regions @ [ Value state.Cu ] },
-                state
-            )
+    let private follows (low: LiveRegion) (high: LiveRegion) : bool =
+        low.Place.Root = high.Place.Root
+        && uint64 low.Place.Start + uint64 low.Type.Length = uint64 high.Place.Start
+
+    /// The order of the runs depends only on the slots, so that two arms can be compared.
+    let private runsOf (regions: (Slot * LiveRegion) list) : (Slot * LiveRegion) list list =
+        let extend runs (slot, region) =
+            match runs with
+            | ((_, previous) :: _ as run) :: others when follows previous region -> ((slot, region) :: run) :: others
+            | _ -> [ slot, region ] :: runs
+
+        regions
+        |> List.sortBy (fun (slot, region) -> region.Place.Root, region.Place.Start, region.Type.Length, slot)
+        |> List.fold extend []
+        |> List.map List.rev
+        |> List.sortBy (List.map fst >> List.min)
+
+    let private joinRun position (run: (Slot * LiveRegion) list) : Emit<Operand> =
+        let joinNext low (_, high: LiveRegion) =
+            emit {
+                let! joined = freshValue position
+
+                do!
+                    append
+                        position
+                        (RegionJoin
+                            { Joined = joined
+                              Low = low
+                              High = high.Value })
+
+                return joined
+            }
+
+        emit {
+            let! whole = fold joinNext (snd run.Head).Value run.Tail
+            return Value whole
+        }
+
+    let private slotsOf (results: Component list) (regions: Map<LinearId, LiveRegion>) : (Slot * LiveRegion) list =
+        let resultSlots =
+            results
+            |> List.indexed
+            |> List.choose (fun (index, part) ->
+                match part with
+                | RegionPart(id, _) -> Some(id, ResultSlot index)
+                | ScalarPart _ -> None)
+            |> Map.ofList
+
+        regions
+        |> Map.toList
+        |> List.map (fun (id, region) -> resultSlots.TryFind id |> Option.defaultValue (OwnedSlot id), region)
+
+    /// The arguments of an edge that hands over `results`, every other live region and the
+    /// compute-unit token, with the layout the target needs to unpack them.
+    let packUp (position: Position) (results: Component list) : Emit<Layout * Operand list> =
+        let scalars =
+            results
+            |> List.choose (fun part ->
+                match part with
+                | ScalarPart(operand, _) -> Some operand
+                | RegionPart _ -> None)
+
+        emit {
+            let! regions = live
+            let runs = slotsOf results regions |> runsOf
+            let! joined = map (joinRun position) runs
+            let layout = runs |> List.map (List.map (fun (slot, region) -> slot, region.Type))
+            return! fun state -> Ok((layout, scalars @ joined @ [ Value state.Cu ]), state)
+        }
 
     let closeBlock (terminator: Terminator) : Emit<unit> =
         fun state ->
@@ -254,45 +330,107 @@ module internal Emitter =
 
             Ok((), { state with Finished = finished :: state.Finished })
 
-    let private renameLive: Emit<(LinearId * LiveRegion) list> =
-        emit {
-            let! regions = live
+    // ---- Entering a block ----
 
-            return!
-                regions
-                |> Map.toList
-                |> map (fun (id, region) ->
-                    emit {
-                        let! value = freshValue region.Origin
-                        return id, { region with Value = value }
-                    })
+    let private wholeOf (run: (Slot * RegionType) list) : ValueType =
+        Region
+            { snd run.Head with
+                Length = run |> List.sumBy (fun (_, region) -> region.Length) }
+
+    /// Splits a run that arrived as one region.
+    let private splitRun position (root: ValueId, run: (Slot * RegionType) list) : Emit<(Slot * LiveRegion) list> =
+        let piece value start (slot, region) =
+            slot,
+            { Value = value
+              Type = region
+              Place = { Root = root; Start = start } }
+
+        let splitNext (rest, start, found) (slot, region: RegionType) =
+            emit {
+                let! low = freshValue position
+                let! high = freshValue position
+
+                do!
+                    append
+                        position
+                        (RegionSplit
+                            { Low = low
+                              High = high
+                              Region = rest
+                              At = region.Length })
+
+                return high, start + region.Length, piece low start (slot, region) :: found
+            }
+
+        let last = List.last run
+
+        emit {
+            let! rest, start, found = run |> List.take (run.Length - 1) |> fold splitNext (root, 0u, [])
+            return piece rest start last :: found
         }
 
-    /// Opens a block whose parameters match what `edgeTo` passes, and returns the results.
-    let openBlock (position: Position) (id: BlockId) (results: ValueType list) : Emit<Component list> =
+    /// Makes each unpacked region available again, and returns those that are results.
+    let private settle (regions: (Slot * LiveRegion) list) : Emit<Map<int, Component>> =
+        regions
+        |> fold
+            (fun results (slot, region) ->
+                match slot with
+                | OwnedSlot id ->
+                    fun state -> Ok(results, { state with Live = state.Live.Add(id, region) })
+                | ResultSlot index ->
+                    emit {
+                        let! part = place region
+                        return Map.add index part results
+                    })
+            Map.empty
+
+    let private beginBlock (id: BlockId) (parameters: Parameter list) (cu: ValueId) : Emit<unit> =
+        fun state ->
+            Ok(
+                (),
+                { state with
+                    Block =
+                        { Id = id
+                          Parameters = parameters @ [ { Id = cu; Type = CuToken } ]
+                          Instructions = [] }
+                    Cu = cu
+                    Live = Map.empty }
+            )
+
+    let private freshParameters position (types: ValueType list) : Emit<Parameter list> =
+        types
+        |> map (fun valueType ->
+            emit {
+                let! value = freshValue position
+                return { Id = value; Type = valueType }
+            })
+
+    /// Opens a block whose parameters match what `packUp` passes, and returns the results.
+    let openBlock position (id: BlockId) (results: ValueType list) (layout: Layout) : Emit<Component list> =
+        let isScalar (_, valueType) = not (RegionTypes.isRegion valueType)
+        let scalarResults = results |> List.indexed |> List.filter isScalar
+
         emit {
-            let! numbers = map (fun _ -> freshValue position) results
-            let values = List.zip numbers results
-            let! renamed = renameLive
+            let! scalars = scalarResults |> List.map snd |> freshParameters position
+            let! wholes = layout |> List.map wholeOf |> freshParameters position
             let! cu = freshValue position
+            do! beginBlock id (scalars @ wholes) cu
+            let! pieces = List.zip (wholes |> List.map _.Id) layout |> map (splitRun position)
+            let! regionParts = pieces |> List.concat |> settle
+            let! scalarParts = scalars |> List.map (fun scalar -> scalar.Id, scalar.Type) |> toComponents position
 
-            let parameters =
-                (values |> List.map (fun (value, valueType) -> { Id = value; Type = valueType }))
-                @ (renamed |> List.map (fun (_, region) -> { Id = region.Value; Type = Region region.Type }))
-                @ [ { Id = cu; Type = CuToken } ]
+            let parts =
+                List.zip (List.map fst scalarResults) scalarParts
+                |> List.fold (fun (found: Map<int, Component>) (index, part) -> found.Add(index, part)) regionParts
 
-            do!
-                fun state ->
-                    Ok(
-                        (),
-                        { state with
-                            Block =
-                                { Id = id
-                                  Parameters = parameters
-                                  Instructions = [] }
-                            Cu = cu
-                            Live = Map.ofList renamed }
-                    )
+            return parts |> Map.toList |> List.map snd
+        }
 
-            return! toComponents position values
+    /// Opens a function's first block. Its parameters are the function's own.
+    let openEntry position (id: BlockId) (parameters: ValueType list) : Emit<Component list> =
+        emit {
+            let! received = freshParameters position parameters
+            let! cu = freshValue position
+            do! beginBlock id received cu
+            return! received |> List.map (fun parameter -> parameter.Id, parameter.Type) |> toComponents position
         }
