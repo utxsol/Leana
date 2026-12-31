@@ -42,28 +42,42 @@ module Toolchain =
         }
 
     /// Links one object into a shared library. `-Bsymbolic` binds calls between exported functions
-    /// directly, so no jump goes through a table.
+    /// directly, so no jump goes through a table. The empty `-init` and `-fini` stop the linker from having
+    /// the loader call functions that happen to be named `_init` and `_fini`.
     let private link (object: string) (library: string) cancel : Task<Result<string, NativeBuildError>> =
         run
             Linker
-            [ "-shared"; "-Bsymbolic"; "-z"; "now"; "--fatal-warnings"; "--build-id=none"; "-o"; library; object ]
+            [ "-shared"
+              "-Bsymbolic"
+              "-z"
+              "now"
+              "-init="
+              "-fini="
+              "--fatal-warnings"
+              "--build-id=none"
+              "-o"
+              library
+              object ]
             cancel
 
-    let private audit subject (functions: X64FunctionInfo list) (path: string) cancel =
+    let private inspectObject functions listing report : AuditFault list =
+        CodeAudit.check ObjectFile functions listing @ FileAudit.checkObject report
+
+    let private inspectLibrary (functions: X64FunctionInfo list) listing report : AuditFault list =
+        let callsExtern = functions |> List.exists _.CallsExtern
+
+        CodeAudit.check (SharedLibrary(FileAudit.linkageTable report)) functions listing
+        @ FileAudit.checkLibrary callsExtern report
+
+    let private audit inspect (functions: X64FunctionInfo list) (path: string) cancel =
         task {
-            let callsExtern = functions |> List.exists _.CallsExtern
             let! listing = run Disassembler (CodeAudit.objdumpArguments @ [ path ]) cancel
             let! report = run ElfReader (FileAudit.readelfArguments @ [ path ]) cancel
-
-            let checkFile =
-                match subject with
-                | ObjectFile -> FileAudit.checkObject
-                | SharedLibrary -> FileAudit.checkLibrary callsExtern
 
             return
                 match listing, report with
                 | Ok listing, Ok report ->
-                    match CodeAudit.check subject functions listing @ checkFile report with
+                    match inspect functions listing report with
                     | [] -> Ok()
                     | faults -> Error(AuditFailed(path, faults))
                 | Error error, _
@@ -82,12 +96,12 @@ module Toolchain =
             let library = Path.Combine(directory, $"lib{name}.so")
             do! File.WriteAllBytesAsync(object, program.Object, cancel)
 
-            match! audit ObjectFile program.Functions object cancel with
+            match! audit inspectObject program.Functions object cancel with
             | Error error -> return Error error
             | Ok() ->
                 match! link object library cancel with
                 | Error error -> return Error error
                 | Ok _ ->
-                    let! audited = audit SharedLibrary program.Functions library cancel
+                    let! audited = audit inspectLibrary program.Functions library cancel
                     return audited |> Result.map (fun () -> library)
         }

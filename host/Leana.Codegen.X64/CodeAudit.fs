@@ -29,11 +29,16 @@ type AuditFault =
     | WritableAndExecutable of string
     | StackMarkerMissing
     | TextRelocation
+    /// Anything but symbol, hash and binding tables, such as a constructor to run on load.
+    | ForbiddenDynamicEntry of string
+
+/// The linker's procedure linkage table: the only code outside `.text` that a call may reach.
+type LinkageTable = { Start: uint64; Size: uint64 }
 
 type AuditSubject =
     /// Call targets are still zero in an object, so only their form can be checked.
     | ObjectFile
-    | SharedLibrary
+    | SharedLibrary of LinkageTable voption
 
 /// Audits a disassembly by `llvm-objdump` against docs/LX64-ABI.md section 2 and the structural rows
 /// of docs/LSEC-QA.md section 5. It reads the machine code back with an independent decoder, so it
@@ -180,26 +185,20 @@ module CodeAudit =
 
         require (words |> List.forall operandWords.Contains) (ForbiddenOperand line.Text)
 
-    /// Where the listed `.text` begins and ends, and where each function in it begins.
-    type private TextMap =
-        { Starts: Set<uint64>
-          First: uint64
-          Last: uint64 }
+    [<Literal>]
+    let private LinkageEntryBytes = 16UL
 
-    let private textMapOf (listings: Listing list) : TextMap =
-        let starts = listings |> List.map _.Start |> Set.ofList
-        let addresses = listings |> List.collect (fun item -> item.Lines |> List.map _.Address)
+    /// An extern is reached through its own table entry. The first entry belongs to the linker.
+    let private isLinkageEntry (table: LinkageTable) (destination: uint64) : bool =
+        destination >= table.Start + LinkageEntryBytes
+        && destination < table.Start + table.Size
+        && (destination - table.Start) % LinkageEntryBytes = 0UL
 
-        { Starts = starts
-          First = addresses |> List.fold min System.UInt64.MaxValue
-          Last = addresses |> List.fold max 0UL }
+    let private reachesFunction (starts: Set<uint64>) callsExtern linkage (destination: uint64) : bool =
+        let entry = linkage |> ValueOption.exists (fun table -> isLinkageEntry table destination)
+        starts.Contains destination || (callsExtern && entry)
 
-    /// An extern is reached through the linker's stubs, which sit outside `.text`.
-    let private reachesFunction (text: TextMap) callsExtern (destination: uint64) : bool =
-        let outside = destination < text.First || destination > text.Last
-        text.Starts.Contains destination || (callsExtern && outside)
-
-    let private checkBranch subject (text: TextMap) (addresses: Set<uint64>) callsExtern (line: Line) =
+    let private checkBranch subject (starts: Set<uint64>) (addresses: Set<uint64>) callsExtern (line: Line) =
         let target =
             match line.Operands with
             | [ single ] -> directTarget.Match single
@@ -212,8 +211,8 @@ module CodeAudit =
 
             match line.Mnemonic, subject with
             | "call", ObjectFile -> []
-            | "call", SharedLibrary ->
-                require (reachesFunction text callsExtern destination) (CallTargetNotAFunction line.Text)
+            | "call", SharedLibrary linkage ->
+                require (reachesFunction starts callsExtern linkage destination) (CallTargetNotAFunction line.Text)
             | _ -> require (addresses.Contains destination) (BranchLeavesFunction line.Text)
 
     let private movesStack (line: Line) : bool =
@@ -258,13 +257,13 @@ module CodeAudit =
     let private withoutPadding (lines: Line list) : Line list =
         lines |> List.rev |> List.skipWhile (fun line -> line.Mnemonic = "nop") |> List.rev
 
-    let private checkBody subject text addresses (info: X64FunctionInfo) (frame: uint32) (line: Line) =
+    let private checkBody subject starts addresses (info: X64FunctionInfo) (frame: uint32) (line: Line) =
         let isBranch = line.Mnemonic = "call" || line.Mnemonic = "jmp" || conditionalJumps.Contains line.Mnemonic
 
         if not (bodyMnemonics.Contains line.Mnemonic || conditionalJumps.Contains line.Mnemonic) then
             [ ForbiddenInstruction line.Text ]
         elif isBranch then
-            checkBranch subject text addresses info.CallsExtern line
+            checkBranch subject starts addresses info.CallsExtern line
         else
             require (line.Mnemonic <> "ud2" || info.CanTrap) (TrapNotExpected line.Text)
             @ checkWords line
@@ -275,7 +274,7 @@ module CodeAudit =
         let sound = frame = info.FrameBytes && frame % Limits.FrameAlign = 0u && frame <= Limits.MaxFrameBytes
         require sound (FrameSizeMismatch(info.Name, info.FrameBytes, frame))
 
-    let private checkFunction subject text (listings: Map<string, Listing>) (info: X64FunctionInfo) =
+    let private checkFunction subject starts (listings: Map<string, Listing>) (info: X64FunctionInfo) =
         match listings.TryFind info.Name with
         | None -> [ FunctionMissing info.Name ]
         | Some listing ->
@@ -289,7 +288,7 @@ module CodeAudit =
                 let body =
                     match takeEpilogue frame rest with
                     | ValueNone -> [ BadEpilogue info.Name ]
-                    | ValueSome body -> List.collect (checkBody subject text addresses info frame) body
+                    | ValueSome body -> List.collect (checkBody subject starts addresses info frame) body
 
                 aligned @ checkFrame info frame @ body
 
@@ -299,11 +298,11 @@ module CodeAudit =
         let listings, unreadable = parse listing
         let known = functions |> List.map _.Name |> Set.ofList
         let byName = listings |> List.map (fun item -> item.Name, item) |> Map.ofList
-        let text = textMapOf listings
+        let starts = listings |> List.map _.Start |> Set.ofList
 
         let unexpected =
             listings
             |> List.filter (fun item -> not (known.Contains item.Name))
             |> List.map (fun item -> UnreadableLine item.Name)
 
-        unreadable @ unexpected @ List.collect (checkFunction subject text byName) functions
+        unreadable @ unexpected @ List.collect (checkFunction subject starts byName) functions

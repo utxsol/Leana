@@ -34,6 +34,7 @@
   <ItemGroup>
     <ProjectReference Include="Interop/Leana.DiffFuzz.Interop.csproj" />
     <ProjectReference Include="../Leana.Codegen.SBPF/Leana.Codegen.SBPF.fsproj" />
+    <ProjectReference Include="../Leana.Frontend/Leana.Frontend.fsproj" />
     <ProjectReference Include="../Leana.Codegen.X64/Leana.Codegen.X64.fsproj" />
     <ProjectReference Include="../Leana.Wire/Leana.Wire.fsproj" />
   </ItemGroup>

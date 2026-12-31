@@ -46,7 +46,7 @@ let private codeFaults frame code =
     assembled (source [] code) (fun path ->
         task {
             let! listing = tool "llvm-objdump" (CodeAudit.objdumpArguments @ [ path ])
-            return CodeAudit.check SharedLibrary [ info frame ] listing
+            return CodeAudit.check (SharedLibrary ValueNone) [ info frame ] listing
         })
 
 let private kindOf (fault: AuditFault) : string = (string fault).Split([| ' '; '\n' |])[0]
@@ -71,7 +71,7 @@ let ``a call to an extern stub may not land inside text`` () =
             assembled (source [] (framed [ "call .Lf + 1" ])) (fun path ->
                 task {
                     let! listing = tool "llvm-objdump" (CodeAudit.objdumpArguments @ [ path ])
-                    return CodeAudit.check SharedLibrary [ caller ] listing
+                    return CodeAudit.check (SharedLibrary ValueNone) [ caller ] listing
                 })
 
         Assert.Contains(nameof CallTargetNotAFunction, faults |> List.map kindOf)
@@ -248,4 +248,14 @@ let ``library faults are caught`` () =
 
         let! merged = libraryFaults (goodSections @ [ ".data"; ".quad 1" ]) [ "-N" ]
         Assert.Contains("WritableAndExecutable", merged |> List.map kindOf)
+    }
+
+[<Theory>]
+[<InlineData("-init=f", "INIT")>]
+[<InlineData("-fini=f", "FINI")>]
+[<InlineData("-soname=f", "SONAME")>]
+let ``a library that registers more than symbols is refused`` (flag: string, entry: string) =
+    task {
+        let! faults = libraryFaults goodSections [ flag ]
+        Assert.Equal<AuditFault list>([ ForbiddenDynamicEntry entry ], faults)
     }

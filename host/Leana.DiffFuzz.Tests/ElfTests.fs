@@ -134,7 +134,7 @@ let private isRejected (session: SvmSession) : bool =
     | ProgramRan _ -> false
 
 let private oneSegment = FlowTests.returningStatus
-let private twoSegments = SmokeProgram.source
+let private twoSegments = RodataProgram.source
 
 [<Fact>]
 let ``one- and two-segment files load and bind`` () : Task =

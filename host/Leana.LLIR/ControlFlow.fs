@@ -8,7 +8,9 @@ type ControlFlow =
       /// One entry per incoming edge, so a block reached twice from one branch appears twice.
       Predecessors: Map<BlockId, BlockId list>
       /// Absent for the entry block.
-      ImmediateDominators: Map<BlockId, BlockId> }
+      ImmediateDominators: Map<BlockId, BlockId>
+      /// Each block's place in a preorder walk of the dominator tree, and the size of its subtree.
+      DominatorSpans: Map<BlockId, struct (int * int)> }
 
 module ControlFlow =
 
@@ -76,26 +78,49 @@ module ControlFlow =
         |> Array.skip 1
         |> Map.ofArray
 
+    let private dominatorSpans (order: Block list) (parents: Map<BlockId, BlockId>) =
+        let ids = order |> List.map _.Id
+
+        let addToParent id (sizes: Map<BlockId, int>) =
+            match parents.TryFind id with
+            | Some parent -> sizes.Add(parent, sizes[parent] + sizes[id])
+            | None -> sizes
+
+        // A parent comes before its children in the order, so sizes are summed from the end.
+        let sizes = ids |> List.map (fun id -> id, 1) |> Map.ofList |> List.foldBack addToParent ids
+
+        /// `free` holds the place each block's next child gets.
+        let place (spans: Map<BlockId, struct (int * int)>, free: Map<BlockId, int>) id =
+            let first = parents.TryFind id |> Option.map (fun parent -> free[parent]) |> Option.defaultValue 0
+
+            let free =
+                match parents.TryFind id with
+                | Some parent -> free.Add(parent, first + sizes[id])
+                | None -> free
+
+            spans.Add(id, struct (first, sizes[id])), free.Add(id, first + 1)
+
+        ids |> List.fold place (Map.empty, Map.empty) |> fst
+
     /// Requires that every edge target exists. Unreachable blocks are left out of `Order`.
     let build (blocks: Map<BlockId, Block>) (entry: BlockId) : ControlFlow =
         let order = reversePostorder blocks entry
         let index = order |> List.mapi (fun number block -> block.Id, number) |> Map.ofList
         let predecessors = predecessorsOf order
+        let parents = immediateDominators order index predecessors
 
         { Order = order
           Index = index
           Blocks = blocks
           Predecessors = predecessors
-          ImmediateDominators = immediateDominators order index predecessors }
+          ImmediateDominators = parents
+          DominatorSpans = dominatorSpans order parents }
 
-    /// The block itself, then each block that dominates it, up to the entry.
-    let rec dominatorChain (flow: ControlFlow) (block: BlockId) : BlockId list =
-        match flow.ImmediateDominators.TryFind block with
-        | Some parent -> block :: dominatorChain flow parent
-        | None -> [ block ]
-
+    /// A block dominates exactly the blocks of its own subtree, itself included.
     let dominates (flow: ControlFlow) (dominator: BlockId) (block: BlockId) : bool =
-        dominatorChain flow block |> List.contains dominator
+        let struct (first, size) = flow.DominatorSpans[dominator]
+        let struct (place, _) = flow.DominatorSpans[block]
+        first <= place && place < first + size
 
     /// Each `br_loop_back`, with the block it ends.
     let latches (flow: ControlFlow) : (BlockId * LoopBack) list =

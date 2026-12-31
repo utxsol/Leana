@@ -46,16 +46,18 @@ let withDirectory (body: string -> Task<'T>) : Task<'T> =
 let validated (llir: Module) : ValidatedModule =
     Planner.plan llir |> Result.bind Validator.validate |> orFail
 
-let build (directory: string) (llir: Module) : Task<DualBuild> =
+let buildValidated (directory: string) (program: ValidatedModule) : Task<DualBuild> =
     task {
-        let! built = DualTarget.build directory (validated llir) CancellationToken.None
+        let! built = DualTarget.build directory program CancellationToken.None
         return orFail built
     }
 
-let run (llir: Module) (accounts: byte array list) : Task<DualRun list> =
+let build (directory: string) (llir: Module) : Task<DualBuild> = buildValidated directory (validated llir)
+
+let private run (program: ValidatedModule) (accounts: byte array list) : Task<DualRun list> =
     withDirectory (fun directory ->
         task {
-            let! built = build directory llir
+            let! built = buildValidated directory program
             let! runs = DualTarget.run (config ()) built accounts CancellationToken.None
             return orFail runs
         })
@@ -74,17 +76,21 @@ let private meets (expected: Expected) (reply: SvmReply) : bool =
     | (Data _ | Status _ | Abort), _ -> false
 
 /// Requires that both targets agree on every account, and that they agree on the expected result.
-let agree (llir: Module) (cases: (byte array * Expected) list) : Task<unit> =
+let agreeValidated (program: ValidatedModule) (cases: (byte array * Expected) list) : Task<unit> =
     task {
-        let! runs = run llir (List.map fst cases)
+        let name = program.Module.Name
+        let! runs = run program (List.map fst cases)
 
         for (_, expected), outcome in List.zip cases runs do
             if not outcome.Divergences.IsEmpty then
-                Assert.Fail $"{llir.Name} on {Convert.ToHexString outcome.Account}: {outcome.Divergences}"
+                Assert.Fail $"{name} on {Convert.ToHexString outcome.Account}: {outcome.Divergences}"
 
             if not (meets expected outcome.Svm) then
-                Assert.Fail $"{llir.Name} on {Convert.ToHexString outcome.Account}: expected {expected}, got {outcome.Svm}"
+                Assert.Fail $"{name} on {Convert.ToHexString outcome.Account}: expected {expected}, got {outcome.Svm}"
     }
+
+/// The same for LLIR that still needs frames and claims.
+let agree (llir: Module) (cases: (byte array * Expected) list) : Task<unit> = agreeValidated (validated llir) cases
 
 let words (values: uint64 list) : byte array =
     values |> List.map LittleEndian.bytes64 |> Array.concat

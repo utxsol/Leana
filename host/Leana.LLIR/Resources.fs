@@ -55,9 +55,7 @@ module internal Resources =
     let private checkSlot (func: Function) (slot: StackSlot) : Result<unit, ValidationError> =
         let wellFormed =
             slot.Size > 0u
-            && slot.Align > 0u
-            && slot.Align <= Limits.FrameAlign
-            && System.UInt32.IsPow2 slot.Align
+            && Limits.isAlignment slot.Align
             && slot.Size % slot.Align = 0u
 
         Results.require wellFormed (Violation.at (Location.inFunction func.Id) (InvalidSlot slot.Id))

@@ -39,6 +39,14 @@ module Limits =
     [<Literal>]
     let MaxValues = 8192
 
+    /// Blocks, instructions and values of a whole module, in full-size functions. With the limits
+    /// above it bounds the time any pass over untrusted LLIR can take.
+    [<Literal>]
+    let MaxFullFunctions = 16
+
+    /// The alignments a region, slot or constant may state: powers of two up to that of a frame.
+    let isAlignment (bytes: uint32) : bool = bytes <= FrameAlign && System.UInt32.IsPow2 bytes
+
     /// How many definitions a range query follows before it gives up on a bound.
     [<Literal>]
     let MaxRangeDepth = 64

@@ -120,6 +120,7 @@
           "Leana.Codegen.SBPF": "[1.0.0, )",
           "Leana.Codegen.X64": "[1.0.0, )",
           "Leana.DiffFuzz.Interop": "[1.0.0, )",
+          "Leana.Frontend": "[1.0.0, )",
           "Leana.Wire": "[1.0.0, )"
         }
       },

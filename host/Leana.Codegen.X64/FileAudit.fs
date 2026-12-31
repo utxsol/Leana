@@ -1,5 +1,6 @@
 namespace Leana.Codegen.X64
 
+open System.Globalization
 open System.Text.RegularExpressions
 
 /// Audits headers, sections, segments and relocations as printed by `llvm-readelf`, against
@@ -14,6 +15,7 @@ module FileAudit =
         { Name: string
           Type: string
           Flags: string
+          Address: string
           Size: string
           Align: string }
 
@@ -29,6 +31,9 @@ module FileAudit =
     [<Literal>]
     let private StackSegment = "GNU_STACK"
 
+    [<Literal>]
+    let private LinkageSection = ".plt"
+
     let private forbiddenSections: string list =
         [ ".data"; ".bss"; ".init_array"; ".fini_array"; ".preinit_array"; ".ctors"; ".dtors"; ".init"; ".fini" ]
 
@@ -42,6 +47,14 @@ module FileAudit =
     let private relocationTitle = Regex(@"^Relocation section '\.rela(\..+)' at", RegexOptions.CultureInvariant)
     let private relocationLine = Regex(@"^[0-9a-f]+\s+[0-9a-f]+\s+(R_\S+)", RegexOptions.CultureInvariant)
 
+    let private dynamicLine = Regex(@"^\s*0x[0-9a-f]+\s+\((.*?)\)\s", RegexOptions.CultureInvariant)
+
+    /// Symbols, their hash tables, and jump slots bound on load. Nothing here runs code.
+    let private dynamicEntries: Set<string> =
+        Set.ofList
+            [ "FLAGS"; "FLAGS_1"; "JMPREL"; "PLTRELSZ"; "PLTGOT"; "PLTREL"; "SYMTAB"; "SYMENT"; "STRTAB"; "STRSZ"
+              "GNU_HASH"; "HASH"; "NULL" ]
+
     let private words (text: string) : string list =
         text.Split([| ' ' |], System.StringSplitOptions.RemoveEmptyEntries) |> List.ofArray
 
@@ -50,18 +63,20 @@ module FileAudit =
         let matched = sectionLine.Match line
 
         match words matched.Groups[1].Value with
-        | [ name; kind; _; _; size; _; flags; _; _; align ] ->
+        | [ name; kind; address; _; size; _; flags; _; _; align ] ->
             Some
                 { Name = name
                   Type = kind
                   Flags = flags
+                  Address = address
                   Size = size
                   Align = align }
-        | [ name; kind; _; _; size; _; _; _; align ] ->
+        | [ name; kind; address; _; size; _; _; _; align ] ->
             Some
                 { Name = name
                   Type = kind
                   Flags = ""
+                  Address = address
                   Size = size
                   Align = align }
         | _ -> None
@@ -130,7 +145,11 @@ module FileAudit =
     let private checkSection (report: Report) (required: bool) (expected: Section) : AuditFault list =
         match report.Sections |> List.tryFind (fun item -> item.Name = expected.Name) with
         | Some actual ->
-            let same = { actual with Size = expected.Size } = expected
+            let same =
+                { actual with
+                    Address = expected.Address
+                    Size = expected.Size } = expected
+
             require same (WrongSection expected.Name)
         | None -> require (not required) (SectionMissing expected.Name)
 
@@ -139,6 +158,7 @@ module FileAudit =
             { Name = name
               Type = kind
               Flags = flags
+              Address = ""
               Size = ""
               Align = align }
 
@@ -169,6 +189,26 @@ module FileAudit =
         @ relocations
         @ checkWriteXorExecute report
 
+    let private addressIn (text: string) : uint64 =
+        System.UInt64.Parse(text, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)
+
+    /// Where a library's procedure linkage table is, if it has one.
+    let linkageTable (readelf: string) : LinkageTable voption =
+        (parse readelf).Sections
+        |> List.tryFind (fun item -> item.Name = LinkageSection)
+        |> Option.map (fun item ->
+            { Start = addressIn item.Address
+              Size = addressIn item.Size })
+        |> ValueOption.ofOption
+
+    let private checkDynamicEntries (report: Report) : AuditFault list =
+        report.Lines
+        |> List.map dynamicLine.Match
+        |> List.filter _.Success
+        |> List.map _.Groups[1].Value
+        |> List.filter (dynamicEntries.Contains >> not)
+        |> List.map ForbiddenDynamicEntry
+
     /// Faults in a linked shared library. `callsExtern` tells whether a procedure linkage table, the
     /// linker's own indirect jumps, is to be expected.
     let checkLibrary (callsExtern: bool) (readelf: string) : AuditFault list =
@@ -181,13 +221,14 @@ module FileAudit =
 
         let linkage =
             report.Sections
-            |> List.filter (fun item -> item.Name.StartsWith ".plt" && not callsExtern)
+            |> List.filter (fun item -> item.Name.StartsWith LinkageSection && not callsExtern)
             |> List.map (fun item -> ForbiddenSection item.Name)
 
         checkHeader report ("Type", "DYN")
         @ checkHeader report ("Machine", "Advanced Micro Devices X86-64")
         @ checkForbiddenSections report
         @ checkWriteXorExecute report
+        @ checkDynamicEntries report
         @ stack
         @ linkage
         @ require (not (report.Lines |> List.exists (fun line -> line.Contains "TEXTREL"))) TextRelocation
