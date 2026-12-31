@@ -71,7 +71,7 @@ let ``syscall hashes match the two reference encodings`` () =
           Offset = 0s
           Immediate = int32 (Murmur3.hash name) }
         |> Isa.encode
-        |> Elf.bytes64
+        |> LittleEndian.bytes64
 
     Assert.Equal<byte array>([| 0x85uy; 0uy; 0uy; 0uy; 0x11uy; 0x1Auy; 0xFCuy; 0xB6uy |], encoded "abort")
     Assert.Equal<byte array>([| 0x85uy; 0uy; 0uy; 0uy; 0xBDuy; 0x59uy; 0x75uy; 0x20uy |], encoded "sol_log_")

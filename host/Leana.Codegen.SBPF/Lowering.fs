@@ -19,7 +19,7 @@ module internal Lowering =
     /// Gives an operand as an immediate or a register, loading it into `scratch` if it is neither.
     let private operandIn scratch context (operand: Operand) : Asm list * AsmOperand =
         match sourceOf context operand with
-        | FromConstant value when Isa.fitsImmediate value -> [], Imm(int32 value)
+        | FromConstant value when Literals.fitsSigned32 value -> [], Imm(int32 value)
         | FromHome(InRegister register) -> [], Reg register
         | (FromConstant _ | FromHome(Spilled _) | FromHomePlus _ | FromFrame _) as source ->
             read scratch source, Reg scratch
@@ -28,13 +28,6 @@ module internal Lowering =
         match sourceOf context operand with
         | FromHome(InRegister register) -> [], register
         | (FromHome(Spilled _) | FromConstant _ | FromHomePlus _ | FromFrame _) as source -> read scratch source, scratch
-
-    /// 32-bit instructions read only the low half, so the literal is given as its sign-extended
-    /// twin, which always fits the immediate field.
-    let private literalFor (width: AluWidth) (operand: Operand) : Operand =
-        match width, operand with
-        | Alu32, Literal value -> Literal(uint64 (int64 (int32 (uint32 value))))
-        | (Alu32 | Alu64), _ -> operand
 
     let private aluOperation (operator: BinaryOp) : AluOperation =
         match operator with
@@ -58,15 +51,23 @@ module internal Lowering =
         | Alu32, (And | Or | Xor | Shl | LShr | AShr | UDivNz | URemNz)
         | Alu64, _ -> []
 
-    /// Agave refuses an immediate shift at or above the width, so the mask is applied here.
-    let private maskShift width operator (right: Operand) : Operand =
-        match operator, right with
-        | (Shl | LShr | AShr), Literal count -> Literal(count % uint64 (Widths.bits (Widths.ofAlu width)))
-        | (Shl | LShr | AShr | Add | Sub | Mul | And | Or | Xor | UDivNz | URemNz), _ -> right
+    let private rightOperand width operator (right: Operand) : Operand =
+        match operator with
+        | Shl
+        | LShr
+        | AShr -> Literals.maskCount width right
+        | Add
+        | Sub
+        | Mul
+        | And
+        | Or
+        | Xor
+        | UDivNz
+        | URemNz -> Literals.forWidth width right
 
     let private lowerBinary context (result', width, operator, left, right) : Asm list =
         let home = homeOf context result'
-        let prelude, right = maskShift width operator right |> literalFor width |> operandIn R5 context
+        let prelude, right = rightOperand width operator right |> operandIn R5 context
         let target = workRegister home
         let leftSource = sourceOf context left
 
@@ -107,8 +108,8 @@ module internal Lowering =
 
     /// The base register and constant distance of a region's first byte.
     let private regionBase (context: FunctionContext) region : Asm list * Register * int64 =
-        match context.Facts.Addresses[region] with
-        | OnStack window -> [], R10, int64 window.Start - int64 context.SlotDepths[window.Slot]
+        match context.Placement.Facts.Addresses[region] with
+        | OnStack window -> [], R10, int64 window.Start - int64 context.Placement.SlotDepths[window.Slot]
         | Based(root, delta) ->
             let prelude, register = registerIn R5 context (Value root)
             prelude, register, int64 delta
@@ -195,10 +196,10 @@ module internal Lowering =
                 | Syscalls.ScalarArgument
                 | Syscalls.FixedRegion _ -> [ sourceOf context argument ]
                 | Syscalls.SizedRegion _ ->
-                    let length = CuCharge.sizedLength context.Facts.Types call
+                    let length = CuCharge.sizedLength context.Placement.Facts.Types call
                     [ sourceOf context argument; FromConstant(uint64 length) ])
 
-        callSyscall sources call.Syscall (CuCharge.sizedLength context.Facts.Types call)
+        callSyscall sources call.Syscall (CuCharge.sizedLength context.Placement.Facts.Types call)
         @ write (homeOf context call.Result) R0
 
     /// The registers r1 to r5 do not survive these, so nothing may live in one across them.
@@ -260,5 +261,5 @@ module internal Lowering =
     /// Jumps to `label` when the condition holds.
     let lowerCondition (context: FunctionContext) (condition: Condition) (label: Label) : Asm list =
         let leftPrelude, left = registerIn R0 context condition.Left
-        let rightPrelude, right = literalFor condition.Width condition.Right |> operandIn R5 context
+        let rightPrelude, right = Literals.forWidth condition.Width condition.Right |> operandIn R5 context
         leftPrelude @ rightPrelude @ [ JumpIf(condition.Width, condition.Comparison, left, right, label) ]

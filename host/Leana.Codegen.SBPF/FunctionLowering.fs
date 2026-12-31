@@ -10,15 +10,9 @@ module internal FunctionLowering =
     [<Literal>]
     let private CellBytes = 8u
 
-    let private hasRuntimeValue (context: FunctionContext) (parameter: Parameter) : bool =
-        Allocation.carrier context.Facts parameter.Id = ValueSome parameter.Id
-
     /// Moves an edge's arguments into the homes of the target's parameters.
     let private edgeMoves (context: FunctionContext) (edge: Edge) : Asm list =
-        List.zip context.Facts.Flow.Blocks[edge.Target].Parameters edge.Arguments
-        |> List.filter (fst >> hasRuntimeValue context)
-        |> List.map (fun (parameter, argument) -> homeOf context parameter.Id, sourceOf context argument)
-        |> parallelMove
+        Placement.edgeMoves context.Placement edge |> parallelMove
 
     let private blockLabel (context: FunctionContext) block : Label = BlockStart(context.Function.Id, block)
 
@@ -60,13 +54,7 @@ module internal FunctionLowering =
         @ lowerTerminator context next block
 
     let private receiveParameters (context: FunctionContext) (entry: Block) : Asm list =
-        let received = entry.Parameters |> List.take context.Function.Parameters.Length
-
-        List.zip received (List.take received.Length arguments)
-        |> List.filter (fst >> hasRuntimeValue context)
-        |> List.map (fun (parameter, register) ->
-            homeOf context parameter.Id, FromHome(InRegister register))
-        |> parallelMove
+        Placement.parameterMoves context.Placement arguments entry |> parallelMove
 
     /// The units a block's code can use, not counting callees.
     let private emittedCost (code: Asm list) : uint64 =
@@ -100,9 +88,10 @@ module internal FunctionLowering =
         Results.require (needed <= available) (FrameBudgetExceeded(func.Id, needed, available))
         |> Result.map (fun () ->
             { Function = func
-              Facts = facts
-              Homes = allocation.Homes
-              SlotDepths = FrameLayout.slotDepths func.Frame
+              Placement =
+                { Facts = facts
+                  Homes = allocation.Homes
+                  SlotDepths = FrameLayout.slotDepths func.Frame }
               CompareCell = allocation.SpillCells
               Rodata = rodata })
 

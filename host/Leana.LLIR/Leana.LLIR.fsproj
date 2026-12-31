@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <Compile Include="Results.fs" />
+    <Compile Include="LittleEndian.fs" />
     <Compile Include="Types.fs" />
     <Compile Include="Syscalls.fs" />
     <Compile Include="Violations.fs" />
@@ -30,6 +31,7 @@
     <Compile Include="Validator.fs" />
     <Compile Include="Allocation.fs" />
     <Compile Include="ParallelMove.fs" />
+    <Compile Include="Placement.fs" />
     <Compile Include="Planner.fs" />
   </ItemGroup>
 

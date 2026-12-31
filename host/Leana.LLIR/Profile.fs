@@ -12,11 +12,16 @@ module Profile =
         | PortableDual -> 5
         | NativeX64Ext -> 6
 
+    /// A symbol that is also one of the module's own functions would be ambiguous to the linker.
+    let private isExtern (llir: Module) (symbol: string) : bool =
+        List.contains symbol llir.ExternSymbols
+        && not (llir.Functions |> List.exists (fun func -> func.Name = symbol))
+
     let private checkInstruction (llir: Module) (instruction: Instruction) : Result<unit, Violation> =
         match llir.Profile, instruction with
         | PortableDual, ExternCCall call -> Error(ExternCallInPortableModule call.Symbol)
         | NativeX64Ext, SyscallStatic call -> Error(SyscallInNativeModule call.Syscall)
-        | NativeX64Ext, ExternCCall call when not (List.contains call.Symbol llir.ExternSymbols) ->
+        | NativeX64Ext, ExternCCall call when not (isExtern llir call.Symbol) ->
             Error(ExternSymbolNotAllowed call.Symbol)
         | NativeX64Ext, ExternCCall call when call.Arguments.Length > maxParameters NativeX64Ext ->
             Error(TooManyParameters(maxParameters NativeX64Ext, call.Arguments.Length))

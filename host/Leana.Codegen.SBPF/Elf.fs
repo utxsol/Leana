@@ -1,6 +1,6 @@
 namespace Leana.Codegen.SBPF
 
-open System.Buffers.Binary
+open Leana.LLIR.LittleEndian
 
 /// The canonical SIMD-0189 file (docs/LELF-ABI.md sections 1 to 3): header, one or two program
 /// headers, `.rodata` if there is any, `.text`, and nothing else.
@@ -44,21 +44,6 @@ module Elf =
 
     let private identification: byte array =
         [| 0x7fuy; byte 'E'; byte 'L'; byte 'F'; 2uy; 1uy; 1uy; 0uy; 0uy; 0uy; 0uy; 0uy; 0uy; 0uy; 0uy; 0uy |]
-
-    let private bytes16 (value: uint16) : byte array =
-        let buffer = Array.zeroCreate<byte> sizeof<uint16>
-        BinaryPrimitives.WriteUInt16LittleEndian(buffer, value)
-        buffer
-
-    let private bytes32 (value: uint32) : byte array =
-        let buffer = Array.zeroCreate<byte> sizeof<uint32>
-        BinaryPrimitives.WriteUInt32LittleEndian(buffer, value)
-        buffer
-
-    let bytes64 (value: uint64) : byte array =
-        let buffer = Array.zeroCreate<byte> sizeof<uint64>
-        BinaryPrimitives.WriteUInt64LittleEndian(buffer, value)
-        buffer
 
     let private fileHeader (programHeaders: int) (entryPc: int) : byte array =
         Array.concat

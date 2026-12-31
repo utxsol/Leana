@@ -201,6 +201,3 @@ module Isa =
           Source = byte (word >>> 12) &&& 0x0fuy
           Offset = int16 (uint16 (word >>> 16))
           Immediate = int32 (uint32 (word >>> 32)) }
-
-    /// True when sign-extending a 32-bit immediate gives back this 64-bit value.
-    let fitsImmediate (value: uint64) : bool = uint64 (int64 (int32 value)) = value

@@ -114,7 +114,7 @@ module SbpfCompiler =
             do! checkSyscallCosts text
             let costs = CuAnalysis.analyze text (validated.CalleesFirst |> List.map _.Id)
             do! checkClaims llir costs
-            let code = text.Slots |> Array.collect (Isa.encode >> Elf.bytes64)
+            let code = text.Slots |> Array.collect (Isa.encode >> LittleEndian.bytes64)
             let entryPc = text.Functions[entry.Id]
 
             return

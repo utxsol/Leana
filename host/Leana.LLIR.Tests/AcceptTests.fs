@@ -156,6 +156,10 @@ let ``a native module may call a whitelisted C symbol`` () =
 
     accepts (native [ "getpid" ])
     rejects (ExternSymbolNotAllowed "getpid") (native [])
+
+    let clash = native [ "getpid" ]
+    let renamed = clash.Functions |> List.map (fun target -> { target with Name = "getpid" })
+    rejects (ExternSymbolNotAllowed "getpid") { clash with Functions = renamed }
     rejects (ExternCallInPortableModule "getpid") { native [ "getpid" ] with Profile = PortableDual }
 
 [<Fact>]
