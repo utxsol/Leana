@@ -82,6 +82,61 @@ let writeFile (root: string) (path: string) (content: string) : unit =
     file.Directory |> Option.ofObj |> Option.iter _.Create()
     File.WriteAllText(file.FullName, content)
 
+let private script (name: string) : string = Path.Combine(AppContext.BaseDirectory, name)
+
+/// A filesystem store whose immutable attribute is simulated beside it, in `<name>-attributes`.
+let filesystemSettings (scratch: string) (name: string) : Stores.FilesystemSettings =
+    let attributes = Path.Combine(scratch, $"{name}-attributes")
+
+    { Name = name
+      Directory = Path.Combine(scratch, name)
+      Lock = [ "bash"; script "fake-attributes.sh"; attributes; "lock" ]
+      Inspect = [ "bash"; script "fake-attributes.sh"; attributes; "inspect" ] }
+
+let filesystemStore (scratch: string) (name: string) : Stores.IEvidenceStore =
+    let settings = filesystemSettings scratch name
+    Directory.CreateDirectory settings.Directory |> ignore
+    Directory.CreateDirectory(Path.Combine(scratch, $"{name}-attributes")) |> ignore
+    Stores.FilesystemStore settings
+
+let githubSettings (name: string) (executable: string) : Stores.GitHubSettings =
+    { Name = name
+      Repository = "someone/evidence"
+      Executable = executable }
+
+/// Puts a private copy of fake-gh.sh, whose state lives beside it, into the directory.
+let installGh (directory: string) : string =
+    Directory.CreateDirectory directory |> ignore
+    let executable = Path.Combine(directory, "gh")
+    File.Copy(script "fake-gh.sh", executable)
+    File.SetUnixFileMode(executable, UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute)
+    File.WriteAllText(Path.Combine(directory, "visibility"), "private")
+    File.WriteAllText(Path.Combine(directory, "immutable"), "true")
+    executable
+
+let githubStore (directory: string) : Stores.IEvidenceStore =
+    Stores.GitHubReleaseStore(githubSettings "remote" (installGh directory))
+
+/// The stores of the sample policy: `primary` is a GitHub release store, `backup` a filesystem.
+let storeSettings (scratch: string) : Stores.StoreSettings =
+    { SchemaVersion = Schema.Version
+      AcceptsRehearsals = false
+      Filesystem = [ filesystemSettings scratch "backup" ]
+      GithubRelease = [ githubSettings "primary" (Path.Combine(scratch, "primary", "gh")) ] }
+
+[<Literal>]
+let private StoresPath = "tools/evidence/stores.json"
+
+let writeStores (root: string) (settings: Stores.StoreSettings) : unit =
+    writeFile root StoresPath (Text.Encoding.UTF8.GetString(Json.serialize settings))
+
+let writePolicy (root: string) (policy: Policy) : unit =
+    writeFile root Policy.RelativePath (Text.Encoding.UTF8.GetString(Json.serialize policy))
+
+/// Moves the trusted branch to the checked out commit.
+let publishMain (repository: Repository) : Task<unit> =
+    git repository.Root [ "push"; "--quiet"; "--force"; "origin"; "HEAD:refs/heads/main" ]
+
 let commitAll (repository: Repository) (message: string) : Task<Repository> =
     task {
         do! git repository.Root [ "add"; "--all" ]
@@ -90,17 +145,26 @@ let commitAll (repository: Repository) (message: string) : Task<Repository> =
         return { repository with Commit = commit }
     }
 
+let private writeTree (root: string) (scratch: string) : unit =
+    writeFile root "docs/spec.md" "the spec\n"
+    writeFile root "pins/lock" "pinned\n"
+    writeFile root "gate.sh" gateScript
+    writeFile root "exit-code" "0"
+    writeFile root "docs/readme.txt" "An ordinary tracked file.\n"
+    writePolicy root policy
+    writeStores root (storeSettings scratch)
+
+/// A repository whose first commit, with its spec tag, is on the trusted branch of its remote.
 let create () : Task<Repository> =
     task {
         let scratch = Directory.CreateTempSubdirectory("leana-evidence-test-").FullName
         let root = Path.Combine(scratch, "tree")
-        writeFile root "docs/spec.md" "the spec\n"
-        writeFile root "pins/lock" "pinned\n"
-        writeFile root "gate.sh" gateScript
-        writeFile root "exit-code" "0"
-        writeFile root "docs/readme.txt" "An ordinary tracked file.\n"
-        writeFile root Policy.RelativePath (Text.Encoding.UTF8.GetString(Json.serialize policy))
-        do! git scratch [ "init"; "--quiet"; root ]
+        let origin = Path.Combine(scratch, "origin.git")
+        do! git scratch [ "init"; "--quiet"; "--bare"; "--initial-branch=main"; origin ]
+        do! git scratch [ "init"; "--quiet"; "--initial-branch=main"; root ]
+        writeTree root scratch
+        installGh (Path.Combine(scratch, "primary")) |> ignore
+        filesystemStore scratch "backup" |> ignore
 
         let! repository =
             commitAll
@@ -112,6 +176,9 @@ let create () : Task<Repository> =
                 "Start"
 
         do! git root [ "tag"; "frozen" ]
+        do! git root [ "remote"; "add"; "origin"; origin ]
+        do! publishMain repository
+        do! git root [ "push"; "--quiet"; "origin"; "frozen" ]
         return repository
     }
 
@@ -179,29 +246,3 @@ let bundlePath (collected: Collection.Collected) : string =
 let classFile (repository: Repository) (className: string) (file: string) : string =
     Path.Combine(Runs.classDirectory repository.Workspace repository.Commit className, file)
 
-let private script (name: string) : string = Path.Combine(AppContext.BaseDirectory, name)
-
-/// A filesystem store whose immutable attribute is simulated beside it, in `<name>-attributes`.
-let filesystemStore (scratch: string) (name: string) : Stores.IEvidenceStore =
-    let directory = Directory.CreateDirectory(Path.Combine(scratch, name)).FullName
-    let state = Directory.CreateDirectory(Path.Combine(scratch, $"{name}-attributes")).FullName
-
-    Stores.FilesystemStore
-        { Name = name
-          Directory = directory
-          Lock = [ "bash"; script "fake-attributes.sh"; state; "lock" ]
-          Inspect = [ "bash"; script "fake-attributes.sh"; state; "inspect" ] }
-
-let githubSettings (executable: string) : Stores.GitHubSettings =
-    { Name = "remote"
-      Repository = "someone/evidence"
-      Executable = executable }
-
-/// A GitHub store backed by a private copy of fake-gh.sh, whose state lives beside it.
-let githubStore (directory: string) : Stores.IEvidenceStore =
-    let executable = Path.Combine(directory, "gh")
-    File.Copy(script "fake-gh.sh", executable)
-    File.SetUnixFileMode(executable, UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute)
-    File.WriteAllText(Path.Combine(directory, "visibility"), "private")
-    File.WriteAllText(Path.Combine(directory, "immutable"), "true")
-    Stores.GitHubReleaseStore(githubSettings executable)

@@ -9,21 +9,18 @@ open Xunit
 
 let private storeNames = Sample.policy.RequiredStores
 
-type private Case =
+type Case =
     { Repository: Sample.Repository
       Collected: Collection.Collected
       Session: Session }
 
-let private openCase (repository: Sample.Repository) (collected: Collection.Collected) (rehearsals: bool) : Case =
+let openCase (repository: Sample.Repository) (collected: Collection.Collected) : Case =
     { Repository = repository
       Collected = collected
       Session =
         { Root = repository.Root
           Directory = collected.Directory
-          Identity = Sample.identity
-          Configuration =
-            { AcceptsRehearsals = rehearsals
-              Stores = storeNames |> List.map (Sample.filesystemStore repository.Scratch) } } }
+          Identity = Sample.identity } }
 
 let private forEachStore (step: string -> TaskResult<'T>) : Task<unit> =
     task {
@@ -31,23 +28,25 @@ let private forEachStore (step: string -> TaskResult<'T>) : Task<unit> =
         return ()
     }
 
-let private uploadAll (case: Case) = forEachStore (fun name -> upload case.Session name Sample.none)
+let uploadAll (case: Case) : Task<unit> =
+    forEachStore (fun name -> upload case.Session name Sample.none)
 
-let private validateAll (case: Case) =
+let validateAll (case: Case) : Task<unit> =
     forEachStore (fun name -> validate case.Session name "A reviewer" Sample.none)
 
 let private userApproval (case: Case) : TaskResult<unit> =
     recordApproval case.Session "The owner" "message of 2026-12-31" Sample.none
 
-let private recordUserApproval (case: Case) : Task<unit> = userApproval case |> Expect.ok
+let recordUserApproval (case: Case) : Task<unit> = userApproval case |> Expect.ok
 
-let private publishAll (case: Case) = forEachStore (fun name -> publish case.Session name Sample.none)
+let publishAll (case: Case) : Task<unit> =
+    forEachStore (fun name -> publish case.Session name Sample.none)
 
-let private withCase (work: Case -> Task<unit>) : Task<unit> =
+let withCase (work: Case -> Task<unit>) : Task<unit> =
     task {
         let! repository, collected = Sample.createCollected ()
         use _ = repository
-        do! work (openCase repository collected false)
+        do! work (openCase repository collected)
     }
 
 let private withPublished (work: Case -> Task<unit>) : Task<unit> =
@@ -60,10 +59,12 @@ let private withPublished (work: Case -> Task<unit>) : Task<unit> =
             do! work case
         })
 
+/// The bundle as a store keeps it, as `candidates` or `accepted` where the store tells them apart.
 let private bundleFile (case: Case) (state: string) (store: string) : string =
     let file = case.Collected.Record.Reference.Bundle.Path
     let identity = file.Replace(".tar.gz", "")
-    Path.Combine(case.Repository.Scratch, store, state, identity, file)
+    let folder = if store = "primary" then "releases" else state
+    Path.Combine(case.Repository.Scratch, store, folder, identity, file)
 
 /// Changes a stored file although it is read-only, as root could.
 let private damage (file: string) (change: string -> unit) : unit =
@@ -74,6 +75,9 @@ let private damages: (string -> unit) list =
     [ File.Delete
       fun file -> File.AppendAllText(file, "x")
       fun file -> File.WriteAllBytes(file, (File.ReadAllBytes file)[..100]) ]
+
+let private isDetected (error: EvidenceError) : bool =
+    error.IsWrongBundleState || error.IsRejectedBundle || error.IsStoreUnavailable
 
 let private rewrite (case: Case) (file: string) (change: 'T -> 'T) : Task<unit> =
     task {
@@ -98,6 +102,7 @@ let ``the whole way ends in a tracked record that passes a later audit`` () =
             let! record = Verification.readRecord destination Sample.none |> Expect.ok
             Assert.Equal<byte[]>(case.Collected.Record.ManifestBytes, record.ManifestBytes)
             Assert.Equal<string list>(storeNames, record.Reference.Copies |> List.map _.Store)
+            Assert.Equal(Some commit, record.Reference.TrustedCommit)
             let! again = approve case.Session Sample.none |> Expect.error
             Assert.True again.IsAlreadyExists
             let! copies = audit { case.Session with Directory = destination } Sample.none |> Expect.ok
@@ -139,7 +144,6 @@ let ``approval requires a passing validation in every store`` () =
             do! userApproval case |> Expect.finding "store 'primary': no independent validation"
             Assert.False(File.Exists(Path.Combine(case.Session.Directory, Dossier.ApprovalFile)))
             let! _ = validate case.Session "primary" "A reviewer" Sample.none |> Expect.ok
-
             do! userApproval case |> Expect.finding "store 'backup': no independent validation"
             let! _ = validate case.Session "backup" "Another reviewer" Sample.none |> Expect.ok
             do! recordUserApproval case
@@ -151,27 +155,26 @@ let ``a validation or approval of anything else does not count`` () =
     let zeros = String.replicate 64 "0"
     let backup = Dossier.validationFile "backup"
 
+    let validation (change: StoreValidation -> StoreValidation) (case: Case) = rewrite case backup change
+    let approval (change: UserApproval -> UserApproval) (case: Case) = rewrite case Dossier.ApprovalFile change
+
     let forgeries: (string * (Case -> Task<unit>)) list =
-        [ "the validation failed", (fun case -> rewrite case backup (fun (item: StoreValidation) -> { item with Passed = false }))
-          "the validation is about another bundle",
-          (fun case -> rewrite case backup (fun (item: StoreValidation) -> { item with BundleSha256 = zeros }))
-          "the validation is about another bundle",
-          (fun case -> rewrite case backup (fun (item: StoreValidation) -> { item with ManifestSha256 = zeros }))
-          "the validation is about another bundle",
-          (fun case -> rewrite case backup (fun (item: StoreValidation) -> { item with Revision = 2 }))
-          "the validation is about another location",
-          (fun case -> rewrite case backup (fun (item: StoreValidation) -> { item with Location = "/elsewhere" }))
-          "the validation names no reviewer",
-          (fun case -> rewrite case backup (fun (item: StoreValidation) -> { item with Reviewer = "" }))
-          "the user approval is about another bundle",
-          (fun case -> rewrite case Dossier.ApprovalFile (fun (item: UserApproval) -> { item with BundleSha256 = zeros }))
-          "names no approver or reference",
-          (fun case -> rewrite case Dossier.ApprovalFile (fun (item: UserApproval) -> { item with Reference = " " })) ]
+        [ "the validation failed", validation (fun item -> { item with Passed = false })
+          "the validation is about another bundle", validation (fun item -> { item with BundleSha256 = zeros })
+          "the validation is about another bundle", validation (fun item -> { item with ManifestSha256 = zeros })
+          "the validation is about another bundle", validation (fun item -> { item with Revision = 2 })
+          "the validation is about another location", validation (fun item -> { item with Location = "/elsewhere" })
+          "the validation names no reviewer", validation (fun item -> { item with Reviewer = "" })
+          "the user approval is about another bundle", approval (fun item -> { item with BundleSha256 = zeros })
+          "names no approver or reference", approval (fun item -> { item with Reference = " " }) ]
 
     withPublished (fun case ->
         task {
             for expected, forge in forgeries do
-                let originals = [ backup; Dossier.ApprovalFile ] |> List.map (fun file -> Path.Combine(case.Session.Directory, file))
+                let originals =
+                    [ backup; Dossier.ApprovalFile ]
+                    |> List.map (fun file -> Path.Combine(case.Session.Directory, file))
+
                 let contents = originals |> List.map File.ReadAllBytes
                 do! forge case
                 do! approve case.Session Sample.none |> Expect.finding expected
@@ -209,11 +212,12 @@ let ``approval and audit detect a missing or altered copy in either store`` () =
                         task {
                             let! destination = approve case.Session Sample.none |> Expect.ok
                             damage (bundleFile case "accepted" name) change
-                            let! audited = audit { case.Session with Directory = destination } Sample.none |> Expect.error
-                            Assert.True(audited.IsWrongBundleState || audited.IsRejectedBundle)
+                            let tracked = { case.Session with Directory = destination }
+                            let! audited = audit tracked Sample.none |> Expect.error
+                            Assert.True(isDetected audited, EvidenceError.describe audited)
                             Directory.Delete(destination, true)
                             let! approved = approve case.Session Sample.none |> Expect.error
-                            Assert.True(approved.IsWrongBundleState || approved.IsRejectedBundle)
+                            Assert.True(isDetected approved, EvidenceError.describe approved)
                             Assert.False(Directory.Exists destination)
                         })
     }
@@ -222,28 +226,42 @@ let ``approval and audit detect a missing or altered copy in either store`` () =
 let ``approval fails when a store cannot be reached`` () =
     withPublished (fun case ->
         task {
-            for name in storeNames do
-                let directory = Path.Combine(case.Repository.Scratch, name)
-                Directory.Move(directory, directory + "-gone")
-                let! error = approve case.Session Sample.none |> Expect.error
-                Assert.True error.IsStoreUnavailable
-                Assert.False(Directory.Exists(Path.Combine(case.Repository.Root, "audit")))
-                Directory.Move(directory + "-gone", directory)
+            let refused () =
+                task {
+                    let! error = approve case.Session Sample.none |> Expect.error
+                    Assert.True(error.IsStoreUnavailable, EvidenceError.describe error)
+                    Assert.False(Directory.Exists(Path.Combine(case.Repository.Root, "audit")))
+                }
+
+            let failure = Path.Combine(case.Repository.Scratch, "primary", "failure")
+            File.WriteAllText(failure, "HTTP 502: Bad Gateway")
+            do! refused ()
+            File.Delete failure
+            let backup = Path.Combine(case.Repository.Scratch, "backup")
+            Directory.Move(backup, backup + "-gone")
+            do! refused ()
         })
 
 [<Fact>]
 let ``the bundle can be recovered from either store when the other is lost`` () =
     withPublished (fun case ->
         task {
+            let scratch = case.Repository.Scratch
             let original = File.ReadAllBytes(Sample.bundlePath case.Collected)
 
-            for lost, surviving in List.zip storeNames (List.rev case.Session.Configuration.Stores) do
-                let directory = Path.Combine(case.Repository.Scratch, lost)
-                Directory.Move(directory, directory + "-lost")
-                let destination = Path.Combine(case.Repository.Scratch, $"without-{lost}")
+            let remote: IEvidenceStore =
+                GitHubReleaseStore(Sample.githubSettings "primary" (Path.Combine(scratch, "primary", "gh")))
+
+            let survivors =
+                [ Path.Combine(scratch, "primary", "releases"), Sample.filesystemStore scratch "backup"
+                  Path.Combine(scratch, "backup"), remote ]
+
+            for lost, surviving in survivors do
+                Directory.Move(lost, lost + "-lost")
+                let destination = Path.Combine(scratch, $"recovered-from-{surviving.Name}")
                 do! fetch case.Collected.Record surviving destination Sample.none |> Expect.ok
                 Assert.Equal<byte[]>(original, File.ReadAllBytes destination)
-                Directory.Move(directory + "-lost", directory)
+                Directory.Move(lost + "-lost", lost)
         })
 
 [<Fact>]
@@ -251,10 +269,10 @@ let ``a corrupt copy is never handed to the caller, and a damaged bundle is neve
     withCase (fun case ->
         task {
             do! uploadAll case
-            damage (bundleFile case "candidates" "primary") (fun file -> File.AppendAllText(file, "x"))
+            damage (bundleFile case "candidates" "backup") (fun file -> File.AppendAllText(file, "x"))
             let destination = Path.Combine(case.Repository.Scratch, "recovered")
-            let first = case.Session.Configuration.Stores.Head
-            let! _ = fetch case.Collected.Record first destination Sample.none |> Expect.fault
+            let backup = Sample.filesystemStore case.Repository.Scratch "backup"
+            let! _ = fetch case.Collected.Record backup destination Sample.none |> Expect.fault
             Assert.False(File.Exists destination)
             File.AppendAllText(Sample.bundlePath case.Collected, "x")
             let! fault = upload case.Session "primary" Sample.none |> Expect.fault
@@ -283,9 +301,12 @@ let ``a rehearsal is refused by the real stores and is never approved`` () =
         use! repository = Sample.create ()
         let! _ = Sample.run repository "proofs" |> Expect.ok
         let! collected = Sample.collectAs repository "rehearsal" "collected" |> Expect.ok
-        let! refused = upload (openCase repository collected false).Session "primary" Sample.none |> Expect.error
+        let case = openCase repository collected
+        let! refused = upload case.Session "primary" Sample.none |> Expect.error
         Assert.True refused.IsInvalidArgument
-        let case = openCase repository collected true
+        Sample.writeStores repository.Root { Sample.storeSettings repository.Scratch with AcceptsRehearsals = true }
+        let! trusted = Sample.commitAll repository "Let the stores take rehearsals"
+        do! Sample.publishMain trusted
         do! uploadAll case
         do! validateAll case
         do! recordUserApproval case
@@ -295,52 +316,32 @@ let ``a rehearsal is refused by the real stores and is never approved`` () =
     }
 
 [<Fact>]
-let ``the policy alone decides how many stores are required`` () =
+let ``the trusted policy alone decides how many stores are required`` () =
     task {
         use! original = Sample.create ()
-        let policy = { Sample.policy with RequiredStores = [ "primary"; "backup"; "offsite" ] }
-        File.WriteAllBytes(Path.Combine(original.Root, Policy.RelativePath), Json.serialize policy)
+        let names = Sample.policy.RequiredStores @ [ "offsite" ]
+        Sample.writePolicy original.Root { Sample.policy with RequiredStores = names }
+        let settings = Sample.storeSettings original.Scratch
+        let offsite = Sample.filesystemSettings original.Scratch "offsite"
+        Sample.writeStores original.Root { settings with Filesystem = settings.Filesystem @ [ offsite ] }
+        Sample.filesystemStore original.Scratch "offsite" |> ignore
         let! repository = Sample.commitAll original "Require a third store"
+        do! Sample.publishMain repository
         do! Sample.recordAll repository
         let! collected = Sample.collectAs repository "gate" "collected" |> Expect.ok
-        let case = openCase repository collected false
-        let offsite = Sample.filesystemStore repository.Scratch "offsite"
-        let configuration = { case.Session.Configuration with Stores = offsite :: case.Session.Configuration.Stores }
-        let session = { case.Session with Configuration = configuration }
+        let case = openCase repository collected
         do! uploadAll case
         do! validateAll case
-        do!
-            userApproval { case with Session = session }
-            |> Expect.finding "store 'offsite': no independent validation"
-        do! publish session "primary" Sample.none |> Expect.finding "store 'offsite': no independent validation"
-        let! _ = upload session "offsite" Sample.none |> Expect.ok
-        let! _ = validate session "offsite" "A reviewer" Sample.none |> Expect.ok
-        do! recordUserApproval { case with Session = session }
+        do! userApproval case |> Expect.finding "store 'offsite': no independent validation"
+        do! publish case.Session "primary" Sample.none |> Expect.finding "store 'offsite': no independent validation"
+        let! _ = upload case.Session "offsite" Sample.none |> Expect.ok
+        let! _ = validate case.Session "offsite" "A reviewer" Sample.none |> Expect.ok
+        do! recordUserApproval case
 
-        for name in policy.RequiredStores do
-            let! _ = publish session name Sample.none |> Expect.ok
+        for name in names do
+            let! _ = publish case.Session name Sample.none |> Expect.ok
             ()
 
-        let! _ = approve session Sample.none |> Expect.ok
+        let! _ = approve case.Session Sample.none |> Expect.ok
         return ()
-    }
-
-[<Fact>]
-let ``evidence collected under a weaker policy than the committed one is refused`` () =
-    task {
-        use! repository = Sample.create ()
-        let! _ = Sample.run repository "proofs" |> Expect.ok
-
-        let weaker =
-            { Sample.policy with
-                Gates = [ { Name = "gate"; Approvable = true; Classes = [ "proofs" ] } ] }
-
-        let request = Sample.request repository "gate" "collected"
-
-        let! collected =
-            Collection.collect repository.Workspace weaker Sample.identity request Sample.none |> Expect.ok
-
-        let case = openCase repository collected false
-        do! upload case.Session "primary" Sample.none |> Expect.finding "review: no attestation"
-        do! approve case.Session Sample.none |> Expect.finding "review: no attestation"
     }

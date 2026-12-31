@@ -62,8 +62,9 @@ let ``the committed scan allowances excuse the test name and no other host`` () 
             Scan.document Sample.identity policy.ScanAllowances "audit/runs/parity/stdout.log" bytes Sample.none
 
         do! scan "Passed Leana.Codegen.X64.Tests.CompilerTests.internal functions are local" |> Expect.ok
-        let! other = scan ("connected to db1.corp." + "internal") |> Expect.error
-        Assert.True other.IsSensitiveData
+        for host in [ "db1.corp."; "vault.prod.CompilerTests."; "vault.prod.Leana.Codegen.X64.Tests.CompilerTests." ] do
+            let! other = scan ("connected to " + host + "internal") |> Expect.error
+            Assert.True other.IsSensitiveData
     }
 
 let private withFirstClass (change: CommandClass -> CommandClass) : Policy =
@@ -84,6 +85,10 @@ let ``a policy that is contradictory, empty or unsafe is refused`` () =
           withFirstClass (fun evidence -> { evidence with RequiredOutputs = [ "../x" ] })
           withFirstClass (fun evidence -> { evidence with BundleRoot = "/audit" })
           withFirstGate (fun gate -> { gate with Classes = [] })
+          { Sample.policy with RequiredStores = [ "primary" ] }
+          { Sample.policy with RequiredStores = [ "primary"; "primary" ] }
+          { Sample.policy with RequiredStores = [] }
+          { Sample.policy with Tools = [] }
           withFirstGate (fun gate -> { gate with Classes = [ "proofs"; "unknown" ] })
           withFirstGate (fun gate -> { gate with Classes = [ "proofs"; "proofs" ] })
           { Sample.policy with SchemaVersion = Schema.Version + 1 } ]

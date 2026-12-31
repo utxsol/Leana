@@ -8,83 +8,13 @@ open System.IO.Compression
 open System.Threading.Tasks
 open Leana.Evidence
 open Leana.Evidence.Verification
+open Leana.Evidence.Tests.Forge
 open Xunit
 
 let private verifyWith (limits: Bundle.Limits) (record: GateRecord) (bundle: string) : TaskResult<unit> =
     Verification.verify limits record "a test" bundle Sample.none
 
 let private verify: GateRecord -> string -> TaskResult<unit> = verifyWith Bundle.standardLimits
-
-let private readEntries (bundle: string) : Task<Bundle.Entry list> =
-    task {
-        use stream = File.OpenRead bundle
-        use expanded = new GZipStream(stream, CompressionMode.Decompress)
-        use reader = new TarReader(expanded)
-        let entries = ResizeArray<Bundle.Entry>()
-        let mutable next = reader.GetNextEntry true |> Option.ofObj
-
-        while next.IsSome do
-            for entry in Option.toList next do
-                use content = new MemoryStream()
-                entry.DataStream |> Option.ofObj |> Option.iter _.CopyTo(content)
-
-                entries.Add
-                    { Path = entry.Name
-                      Content = Bundle.FromBytes(content.ToArray()) }
-
-            next <- reader.GetNextEntry true |> Option.ofObj
-
-        return List.ofSeq entries
-    }
-
-let private reseal (record: GateRecord) (bundle: string) : Task<GateRecord> =
-    task {
-        let! digest = Files.digestAs record.Reference.Bundle.Path bundle Sample.none
-        return { record with Reference = { record.Reference with Bundle = digest } }
-    }
-
-/// Rewrites the bundle with changed entries and reseals it.
-let private rebuild
-    (collected: Collection.Collected)
-    (change: Bundle.Entry list -> Bundle.Entry list)
-    : Task<GateRecord * string> =
-    task {
-        let! entries = readEntries (Sample.bundlePath collected)
-        let path = Path.Combine(collected.Directory, "altered.tar.gz")
-
-        do!
-            task {
-                use stream = File.Create path
-                do! Bundle.write stream (change entries) Sample.none
-            }
-
-        let! record = reseal collected.Record path
-        return record, path
-    }
-
-/// Replaces the manifest inside and outside the bundle and reseals everything.
-let private withManifest
-    (collected: Collection.Collected)
-    (change: Manifest -> Manifest)
-    : Task<GateRecord * string> =
-    task {
-        let manifest = change collected.Record.Manifest
-        let bytes = Json.serialize manifest
-
-        let! record, path =
-            rebuild collected (fun entries ->
-                { Path = Schema.ManifestEntry
-                  Content = Bundle.FromBytes bytes }
-                :: (entries |> List.filter (fun entry -> entry.Path <> Schema.ManifestEntry)))
-
-        let reference = { record.Reference with ManifestSha256 = (Files.digestBytes "" bytes).Sha256 }
-
-        return
-            { Manifest = manifest
-              ManifestBytes = bytes
-              Reference = reference },
-            path
-    }
 
 let private rebuiltFault (change: Bundle.Entry list -> Bundle.Entry list) : Task<BundleFault> =
     task {
@@ -103,10 +33,6 @@ let private manifestFault (change: Manifest -> Manifest) : Task<BundleFault> =
     }
 
 let private log = "audit/proofs/result.log"
-
-let private entry (path: string) (content: string) : Bundle.Entry =
-    { Path = path
-      Content = Bundle.FromBytes(System.Text.Encoding.UTF8.GetBytes content) }
 
 let private without (path: string) : Bundle.Entry list -> Bundle.Entry list =
     List.filter (fun entry -> entry.Path <> path)
@@ -319,6 +245,88 @@ let ``an archive in another tar format is rejected`` () =
         let! record = reseal collected.Record path
         let! fault = verify record path |> Expect.fault
         Assert.True fault.IsCorruptArchive
+    }
+
+let private gunzip (bytes: byte[]) : byte[] =
+    use expanded = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress)
+    use result = new MemoryStream()
+    expanded.CopyTo result
+    result.ToArray()
+
+let private gzip (bytes: byte[]) : byte[] =
+    use result = new MemoryStream()
+
+    do
+        use compressed = new GZipStream(result, CompressionLevel.SmallestSize, true)
+        compressed.Write(bytes, 0, bytes.Length)
+
+    result.ToArray()
+
+let private hidden: byte[] = "text that no entry holds"B
+
+/// A whole member with no content, which `GZipStream` will not write.
+let private emptyMember: byte[] =
+    [| 0x1Fuy; 0x8Buy; 8uy; 0uy; 0uy; 0uy; 0uy; 0uy; 0uy; 3uy; 3uy; 0uy; 0uy; 0uy; 0uy; 0uy; 0uy; 0uy; 0uy; 0uy |]
+
+/// Ways to carry content that a reader of the archive's entries never sees.
+let private smugglings: (string * (byte[] -> byte[])) list =
+    let trailerOf (bytes: byte[]) = bytes[bytes.Length - 8 ..]
+
+    [ "after the tar end marker", fun bytes -> gzip (Array.append (gunzip bytes) hidden)
+      "a second gzip member", fun bytes -> Array.append bytes (gzip hidden)
+      "an empty second member", fun bytes -> Array.append bytes emptyMember
+      "raw trailing bytes", fun bytes -> Array.append bytes hidden
+      "no gzip trailer", fun bytes -> bytes[.. bytes.Length - 9]
+      "junk before the trailer",
+      fun bytes -> Array.concat [ bytes[.. bytes.Length - 9]; hidden; trailerOf bytes ]
+      "junk and a copied trailer", fun bytes -> Array.concat [ bytes; hidden; trailerOf bytes ]
+      "a modification time", fun bytes -> Array.mapi (fun i b -> if i = 4 then 1uy else b) bytes
+      "a wrong checksum", fun bytes -> Array.mapi (fun i b -> if i = bytes.Length - 8 then b ^^^ 1uy else b) bytes ]
+
+[<Fact>]
+let ``bytes that no entry accounts for are rejected`` () =
+    task {
+        let! repository, collected = Sample.createCollected ()
+        use _ = repository
+        let original = File.ReadAllBytes(Sample.bundlePath collected)
+        let path = Path.Combine(collected.Directory, "smuggling.tar.gz")
+
+        for name, smuggle in smugglings do
+            File.WriteAllBytes(path, smuggle original)
+            let! record = reseal collected.Record path
+            match! verify record path with
+            | Error(RejectedBundle(_, fault)) -> Assert.True(fault.IsCorruptArchive, $"{name}: %A{fault}")
+            | outcome -> Assert.Fail $"{name}: %A{outcome}"
+    }
+
+[<Fact>]
+let ``content in a header field that this tool leaves empty is rejected`` () =
+    task {
+        let! repository, collected = Sample.createCollected ()
+        use _ = repository
+        let! entries = readEntries (Sample.bundlePath collected)
+        let path = Path.Combine(collected.Directory, "header.tar.gz")
+
+        do!
+            task {
+                use stream = File.Create path
+                use compressed = new GZipStream(stream, CompressionLevel.SmallestSize)
+                use writer = new TarWriter(compressed, TarEntryFormat.Ustar)
+
+                for item in entries do
+                    let header = UstarTarEntry(TarEntryType.RegularFile, item.Path)
+                    header.UserName <- "hidden in the header"
+
+                    match item.Content with
+                    | Bundle.FromBytes bytes -> header.DataStream <- new MemoryStream(bytes)
+                    | Bundle.FromFile file -> header.DataStream <- File.OpenRead file
+
+                    do! writer.WriteEntryAsync header
+            }
+
+        let! record = reseal collected.Record path
+        let! fault = verify record path |> Expect.fault
+        Assert.True(fault.IsCorruptArchive, $"%A{fault}")
     }
 
 [<Fact>]

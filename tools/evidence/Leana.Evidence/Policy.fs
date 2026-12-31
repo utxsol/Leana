@@ -55,6 +55,13 @@ module Policy =
     [<Literal>]
     let RelativePath = "tools/evidence/policy.json"
 
+    /// No policy can ask for less than a copy and its backup.
+    [<Literal>]
+    let private MinimumStores = 2
+
+    [<Literal>]
+    let private DigestLength = 64
+
     let private repeated (names: string list) : string list =
         names |> List.countBy id |> List.filter (fun (_, count) -> count > 1) |> List.map fst
 
@@ -68,8 +75,10 @@ module Policy =
         let known = classNames policy
         let gates = policy.Gates |> List.map _.Name
 
-        [ if policy.RequiredStores.IsEmpty then
-              "no store is required"
+        [ if (List.distinct policy.RequiredStores).Length < MinimumStores then
+              $"fewer than {MinimumStores} stores are required"
+          if policy.Tools.IsEmpty then
+              "no tool is recorded"
           for allowance in policy.ScanAllowances do
               if String.IsNullOrWhiteSpace allowance.Reason || allowance.Text = "" then
                   $"the allowance for '{allowance.Path}' needs a text and a reason"
@@ -134,22 +143,56 @@ module Policy =
         else
             outputPath = requirement
 
-    let private runFindings (evidence: CommandClass) (run: RunRecord) : string list =
+    let private isToolDigest (tool: ToolRecord) : bool =
+        tool.Sha256.Length = DigestLength
+        && Seq.forall Char.IsAsciiHexDigitLower tool.Sha256
+        && not (String.IsNullOrWhiteSpace tool.Version)
+
+    let private toolFindings (tools: ToolPolicy list) (name: string) (recorded: ToolRecord list) : string list =
+        let expected = tools |> List.map (fun tool -> tool.Name, tool.Executable)
+
+        [ if (recorded |> List.map (fun tool -> tool.Name, tool.Executable)) <> expected then
+              $"{name}: not recorded with the policy's tools"
+          if not (List.forall isToolDigest recorded) then
+              $"{name}: a recorded tool has no digest or version" ]
+
+    let private runFindings
+        (policy: Policy)
+        (committedAt: DateTimeOffset)
+        (evidence: CommandClass)
+        (run: RunRecord)
+        : string list =
         [ if run.Command <> evidence.Command then
               $"{evidence.Name}: ran a different command than the policy names"
           if run.ExitCode <> 0 then
               $"{evidence.Name}: the command exited with {run.ExitCode}"
+          yield! toolFindings policy.Tools evidence.Name run.Toolchain
+          if run.StartedAt < committedAt then
+              $"{evidence.Name}: started before its commit existed"
+          if run.FinishedAt < run.StartedAt then
+              $"{evidence.Name}: finished before it started"
+          if run.Stdout.Bytes = 0L then
+              $"{evidence.Name}: the log is empty"
           for requirement in evidence.RequiredOutputs do
               let isMet (output: FileDigest) = output.Bytes > 0L && coveredBy output.Path requirement
 
               if not (List.exists isMet run.Outputs) then
                   $"{evidence.Name}: missing or empty output '{requirement}'" ]
 
+    let private attestationFindings (name: string) (item: Attestation) : string list =
+        [ if not item.Accepted then
+              $"{name}: the attestation is a rejection"
+          if String.IsNullOrWhiteSpace item.Author then
+              $"{name}: the attestation names no author"
+          if item.Report.Bytes = 0L then
+              $"{name}: the report is empty" ]
+
     /// Everything the gate still lacks, given the records of one commit.
     let findings
         (policy: Policy)
         (gate: GatePolicy)
         (commit: string)
+        (committedAt: DateTimeOffset)
         (runs: RunRecord list)
         (attestations: Attestation list)
         : string list =
@@ -157,14 +200,13 @@ module Policy =
             match runs |> List.tryFind (fun run -> run.Class = evidence.Name) with
             | None -> [ $"{evidence.Name}: no recorded run" ]
             | Some run when run.Commit <> commit -> [ $"{evidence.Name}: recorded at commit {run.Commit}" ]
-            | Some run -> runFindings evidence run
+            | Some run -> runFindings policy committedAt evidence run
 
         let attestedFindings (evidence: AttestedClass) =
             match attestations |> List.tryFind (fun item -> item.Class = evidence.Name) with
             | None -> [ $"{evidence.Name}: no attestation" ]
             | Some item when item.Commit <> commit -> [ $"{evidence.Name}: attests commit {item.Commit}" ]
-            | Some item when not item.Accepted -> [ $"{evidence.Name}: the attestation is a rejection" ]
-            | Some _ -> []
+            | Some item -> attestationFindings evidence.Name item
 
         let isRequired name = List.contains name gate.Classes
 

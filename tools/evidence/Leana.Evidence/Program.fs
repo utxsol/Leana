@@ -19,19 +19,20 @@ Collecting, in a clean checkout of the commit under test:
   collect  --gate G --commit SHA --revision N --out DIR [--corrects DIR --reason TEXT]
                                                   bundle and scan the evidence; a revision above 1
                                                   names the record it corrects and why
-Accepting, where DIR for --record holds manifest.json and archive.json:
-  upload   --record DIR --stores F --store NAME   send the bundle to one store as a candidate
-  validate --record DIR --stores F --store NAME --reviewer NAME
+Accepting, where DIR for --record holds manifest.json and archive.json. The requirements and the
+stores are those of tools/evidence/ on origin/main, which must contain the evidence's commit:
+  upload   --record DIR --store NAME              send the bundle to one store as a candidate
+  validate --record DIR --store NAME --reviewer NAME
                                                   fetch, verify and scan one copy; record the result
-  record-approval --record DIR --stores F --by NAME --reference TEXT
+  record-approval --record DIR --by NAME --reference TEXT
                                                   after every independent validation passes, record approval
-  publish  --record DIR --stores F --store NAME   make one candidate accepted and immutable
-  approve  --record DIR --stores F                check all copies again and write audit/gates/
+  publish  --record DIR --store NAME              make one candidate accepted and immutable
+  approve  --record DIR                           check all copies again and write audit/gates/
 
 Afterwards, for a record in audit/gates/:
-  audit    --record DIR --stores F                repeat every check of approve
+  audit    --record DIR                           check the record and every copy again
   fetch    --record DIR --stores F --store NAME --out F
-                                                  recover and verify the copy in one store
+                                                  recover and verify the copy in any configured store
   verify   --record DIR --bundle F                verify a bundle offline
 """
 
@@ -121,32 +122,20 @@ let private collect (options: Options) (cancel: CancellationToken) : TaskResult<
         return $"collected {bundle.Path}: {bundle.Bytes} bytes, sha256 {bundle.Sha256}"
     }
 
-let private openSession
+/// Runs an operation of the acceptance process on the record named on the command line.
+let private onRecord
+    (work: Approval.Session -> Options -> CancellationToken -> TaskResult<string>)
     (options: Options)
-    (configuration: Stores.Configuration)
     (cancel: CancellationToken)
-    : TaskResult<Approval.Session> =
+    : TaskResult<string> =
     taskResult {
         let! root = Git.root (Directory.GetCurrentDirectory()) cancel
 
         let session: Approval.Session =
             { Root = root
               Directory = Path.GetFullPath options["--record"]
-              Identity = Scan.currentIdentity ()
-              Configuration = configuration }
+              Identity = Scan.currentIdentity () }
 
-        return session
-    }
-
-/// Runs an operation of the acceptance process against the configured stores.
-let private withStores
-    (work: Approval.Session -> Options -> CancellationToken -> TaskResult<string>)
-    (options: Options)
-    (cancel: CancellationToken)
-    : TaskResult<string> =
-    taskResult {
-        let! configuration = Stores.load options["--stores"] cancel
-        let! session = openSession options configuration cancel
         return! work session options cancel
     }
 
@@ -190,10 +179,11 @@ let private audit (session: Approval.Session) (_: Options) (cancel: Cancellation
         return $"every check passes again; intact and immutable copies in: {names}"
     }
 
-let private fetch (session: Approval.Session) (options: Options) (cancel: CancellationToken) =
+let private fetch (options: Options) (cancel: CancellationToken) : TaskResult<string> =
     taskResult {
-        let! record = Verification.readRecord session.Directory cancel
-        let! store = Stores.select session.Configuration.Stores options["--store"]
+        let! record = Verification.readRecord options["--record"] cancel
+        let! configuration = Stores.load options["--stores"] cancel
+        let! store = Stores.select configuration.Stores options["--store"]
         let destination = Path.GetFullPath options["--out"]
         do! Approval.fetch record store destination cancel
         return $"recovered {destination} from '{store.Name}'; it matches its manifest and reference"
@@ -214,7 +204,7 @@ let private command (required: string list) (execute: Options -> CancellationTok
       Execute = execute }
 
 let private commands: Map<string, CliCommand> =
-    let onStores options work = command ("--record" :: "--stores" :: options) (withStores work)
+    let onAccepting options work = command ("--record" :: options) (onRecord work)
 
     Map
         [ "run", command [ "--class"; "--commit" ] (fun options -> runClass options["--class"] options["--commit"])
@@ -224,13 +214,13 @@ let private commands: Map<string, CliCommand> =
           "collect",
           { command [ "--gate"; "--commit"; "--revision"; "--out" ] collect with
               Optional = [ "--corrects"; "--reason" ] }
-          "upload", onStores [ "--store" ] upload
-          "validate", onStores [ "--store"; "--reviewer" ] validate
-          "record-approval", onStores [ "--by"; "--reference" ] recordApproval
-          "publish", onStores [ "--store" ] publish
-          "approve", onStores [] approve
-          "audit", onStores [] audit
-          "fetch", onStores [ "--store"; "--out" ] fetch
+          "upload", onAccepting [ "--store" ] upload
+          "validate", onAccepting [ "--store"; "--reviewer" ] validate
+          "record-approval", onAccepting [ "--by"; "--reference" ] recordApproval
+          "publish", onAccepting [ "--store" ] publish
+          "approve", onAccepting [] approve
+          "audit", onAccepting [] audit
+          "fetch", command [ "--record"; "--stores"; "--store"; "--out" ] fetch
           "verify", command [ "--record"; "--bundle" ] verifyOffline ]
 
 let private dispatch (arguments: string list) (cancel: CancellationToken) : TaskResult<string> =
@@ -262,7 +252,8 @@ let private exitCodeOf (error: EvidenceError) : int =
     | AlreadyExists _
     | StoreUnavailable _
     | WrongBundleState _
-    | GateNotApprovable _ -> 1
+    | GateNotApprovable _
+    | Untrusted _ -> 1
 
 let private execute (arguments: string list) : Tasks.Task<int> =
     task {

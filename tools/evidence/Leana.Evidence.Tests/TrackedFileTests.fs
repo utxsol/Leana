@@ -91,7 +91,7 @@ let private standIn (evidence: CommandClass) : string =
         let target = $"\"$LEANA_EVIDENCE_DIR/{file}\""
         $"mkdir -p \"$(dirname {target})\"\necho stand-in > {target}\n"
 
-    "set -eu\n" + String.concat "" (List.map write evidence.RequiredOutputs)
+    "set -eu\necho running\n" + String.concat "" (List.map write evidence.RequiredOutputs)
 
 let private standInName (evidence: CommandClass) : string = $"stand-in-{evidence.Name}.sh"
 

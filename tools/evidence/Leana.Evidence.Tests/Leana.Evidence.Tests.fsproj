@@ -15,6 +15,7 @@
   <ItemGroup>
     <Compile Include="Expect.fs" />
     <Compile Include="Sample.fs" />
+    <Compile Include="Forge.fs" />
     <Compile Include="DocumentTests.fs" />
     <Compile Include="PolicyTests.fs" />
     <Compile Include="RunTests.fs" />
@@ -24,6 +25,8 @@
     <Compile Include="StoreTests.fs" />
     <Compile Include="ApprovalTests.fs" />
     <Compile Include="TrackedFileTests.fs" />
+    <Compile Include="TrustTests.fs" />
+    <Compile Include="IntegrityTests.fs" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fake-attributes.sh" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fake-gh.sh" CopyToOutputDirectory="PreserveNewest" />

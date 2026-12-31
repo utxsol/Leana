@@ -39,6 +39,7 @@ type EvidenceError =
     | StoreUnavailable of store: string * reason: string
     | WrongBundleState of store: string * reason: string
     | GateNotApprovable of gate: string
+    | Untrusted of reason: string
 
 module EvidenceError =
 
@@ -82,6 +83,7 @@ module EvidenceError =
         | StoreUnavailable(store, reason) -> $"store '{store}' failed: {reason}"
         | WrongBundleState(store, reason) -> $"store '{store}': {reason}"
         | GateNotApprovable gate -> $"gate '{gate}' is a rehearsal and can never be approved"
+        | Untrusted reason -> $"not trusted: {reason}"
 
 type TaskResult<'T> = Task<Result<'T, EvidenceError>>
 

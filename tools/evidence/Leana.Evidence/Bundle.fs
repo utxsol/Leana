@@ -40,20 +40,22 @@ let digestEntry (cancel: CancellationToken) (entry: Entry) : Task<FileDigest> =
 let private entryMode: UnixFileMode =
     UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.GroupRead ||| UnixFileMode.OtherRead
 
+let private writeFile (writer: TarWriter) (path: string) (content: Stream) (cancel: CancellationToken) : Task =
+    let header =
+        UstarTarEntry(
+            TarEntryType.RegularFile,
+            path,
+            Mode = entryMode,
+            ModificationTime = DateTimeOffset.UnixEpoch,
+            DataStream = content
+        )
+
+    writer.WriteEntryAsync(header, cancel)
+
 let private writeEntry (writer: TarWriter) (cancel: CancellationToken) (entry: Entry) : Task =
     task {
         use content = openContent entry.Content
-
-        let header =
-            UstarTarEntry(
-                TarEntryType.RegularFile,
-                entry.Path,
-                Mode = entryMode,
-                ModificationTime = DateTimeOffset.UnixEpoch,
-                DataStream = content
-            )
-
-        do! writer.WriteEntryAsync(header, cancel)
+        do! writeFile writer entry.Path content cancel
     }
 
 /// Writes the entries in ordinal path order, whatever order they are given in.
@@ -66,26 +68,7 @@ let write (destination: Stream) (entries: Entry list) (cancel: CancellationToken
             do! writeEntry writer cancel entry
     }
 
-let private expand
-    (limits: Limits)
-    (source: Stream)
-    (destination: Stream)
-    (cancel: CancellationToken)
-    : Task<Result<unit, BundleFault>> =
-    task {
-        use expanded = new GZipStream(source, CompressionMode.Decompress, true)
-        let buffer = Array.zeroCreate<byte> Environment.SystemPageSize
-        let! first = expanded.ReadAsync(buffer.AsMemory(), cancel)
-        let mutable count = first
 
-        while count > 0 && destination.Length + int64 count <= limits.MaxExpandedBytes do
-            do! destination.WriteAsync(buffer.AsMemory(0, count), cancel)
-            let! next = expanded.ReadAsync(buffer.AsMemory(), cancel)
-            count <- next
-
-        destination.Position <- 0L
-        return if count > 0 then Error(ExpandedTooLarge limits.MaxExpandedBytes) else Ok()
-    }
 
 let private entryFault (limits: Limits) (seen: IReadOnlySet<string>) (entry: TarEntry) =
     if entry.Format <> TarEntryFormat.Ustar then Some(CorruptArchive $"entry '{entry.Name}' is not ustar")
@@ -135,6 +118,38 @@ let private visitEntries
             | None -> Ok(List.ofSeq results)
     }
 
+/// Writes the archive's files again, in its order, as this tool writes them.
+let private rewrite (archive: Stream) (destination: Stream) (cancel: CancellationToken) : Task =
+    task {
+        use reader = new TarReader(archive, true)
+        use writer = new TarWriter(destination, TarEntryFormat.Ustar, true)
+        let! first = reader.GetNextEntryAsync(false, cancel)
+        let mutable current = Option.ofObj first
+
+        while current.IsSome do
+            for entry in Option.toList current do
+                use empty = new MemoryStream()
+                let content = entry.DataStream |> Option.ofObj |> Option.defaultValue (empty :> Stream)
+                do! writeFile writer entry.Name content cancel
+
+            let! next = reader.GetNextEntryAsync(false, cancel)
+            current <- Option.ofObj next
+    }
+
+/// Every byte of the tar must be one this tool would write for these files: no other header field,
+/// padding or anything after the end marker, where content could hide from the checks.
+let private isCanonical (archive: Stream) (scratch: string) (cancel: CancellationToken) : Task<bool> =
+    task {
+        archive.Position <- 0L
+        use rewritten = File.Create scratch
+        do! rewrite archive rewritten cancel
+        archive.Position <- 0L
+        rewritten.Position <- 0L
+        let! expected = Files.digestStream "" rewritten cancel
+        let! actual = Files.digestStream "" archive cancel
+        return actual = expected
+    }
+
 let private visitStream
     (limits: Limits)
     (source: Stream)
@@ -145,9 +160,17 @@ let private visitStream
         task {
             use expanded = File.Create(Path.Combine(directory, "expanded.tar"))
 
-            match! expand limits source expanded cancel with
+            match! Gzip.expand limits.MaxExpandedBytes source expanded cancel with
             | Error fault -> return Error fault
-            | Ok() -> return! visitEntries limits expanded visitor cancel
+            | Ok() ->
+                expanded.Position <- 0L
+
+                match! visitEntries limits expanded visitor cancel with
+                | Error fault -> return Error fault
+                | Ok results ->
+                    let! canonical = isCanonical expanded (Path.Combine(directory, "canonical.tar")) cancel
+                    let fault = CorruptArchive "the tar holds bytes that are not its files"
+                    return if canonical then Ok results else Error fault
         })
 
 /// Gives each entry's path and content to the visitor, in archive order, without extracting any.

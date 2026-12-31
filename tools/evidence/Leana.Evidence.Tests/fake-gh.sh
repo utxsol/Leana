@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stands in for `gh` in the tests: releases are directories next to this script's copy.
-# Files there set its behaviour: `visibility` and `immutable` hold the repository settings, and
-# `failure` holds an error message that every call then fails with.
+# Files there set its behaviour: `visibility` and `immutable` hold the repository settings,
+# `failure` holds an error message that every call then fails with, and `delay` slows `create`.
 set -euo pipefail
 
 state=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -25,6 +25,14 @@ case "$1 $2" in
   "api repos/someone/evidence/immutable-releases")
     cat "$state/immutable"
     ;;
+  "api repos/someone/evidence/releases?per_page=100")
+    [[ $3 == --paginate && $4 == --jq ]]
+    tag=${5#*'tag_name == "'}
+    tag=${tag%%'"'*}
+    for release in "$state/releases/$tag" "$state/releases/$tag".dup-*; do
+      if [[ -d $release ]]; then echo "${release##*/}"; fi
+    done
+    ;;
   "release view")
     require_release "$3"
     draft=true
@@ -38,8 +46,11 @@ case "$1 $2" in
   "release create")
     [[ $5 == --draft ]]
     mkdir -p "$state/releases"
-    mkdir "$state/releases/$3"
-    cp "$4" "$state/releases/$3/"
+    if [[ -f $state/delay ]]; then sleep 1; fi
+    # GitHub accepts another draft under a tag that already has one.
+    release=$state/releases/$3
+    mkdir "$release" 2> /dev/null || release=$(mktemp -d "$release.dup-XXXXXX")
+    cp "$4" "$release/"
     ;;
   "release edit")
     require_release "$3"

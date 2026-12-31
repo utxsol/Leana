@@ -47,6 +47,8 @@ let private referenceFault (record: GateRecord) : BundleFault option =
         Some(ReferenceMismatch "the archive reference and the manifest name different gates, commits or revisions")
     elif manifest.BundleFormat <> Schema.BundleFormat then
         Some(ReferenceMismatch $"unsupported bundle format '{manifest.BundleFormat}'")
+    elif manifest.RunRecordTrust <> Schema.RunRecordTrust then
+        Some(ReferenceMismatch "the manifest does not state that run records are unauthenticated")
     else
         None
 

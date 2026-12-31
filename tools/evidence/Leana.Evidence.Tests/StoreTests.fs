@@ -133,10 +133,47 @@ let ``a store that is down, denied or lacks the bundle says so`` () =
         })
 
 [<Fact>]
+let ``concurrent uploads make one draft`` () =
+    withScratch (fun directory ->
+        task {
+            let first = Sample.githubStore directory
+            let settings = Sample.githubSettings "remote" (Path.Combine(directory, "gh"))
+            let second: IEvidenceStore = GitHubReleaseStore settings
+            File.WriteAllText(Path.Combine(directory, "delay"), "")
+            let source = Path.Combine(directory, key.File)
+            File.WriteAllText(source, "x")
+
+            let! outcomes =
+                Task.WhenAll(
+                    first.Upload(key, source, Sample.none),
+                    Task.Run<Result<unit, EvidenceError>>(fun () -> second.Upload(key, source, Sample.none))
+                )
+
+            Assert.Single(outcomes, Result.isOk) |> ignore
+            Assert.Single(Directory.GetDirectories(Path.Combine(directory, "releases"))) |> ignore
+        })
+
+[<Fact>]
+let ``a tag that several releases carry is neither read nor published`` () =
+    withScratch (fun directory ->
+        task {
+            let store = Sample.githubStore directory
+            do! upload store directory "x" |> Expect.ok
+            Directory.CreateDirectory(Path.Combine(directory, "releases", $"{key.Identity}.dup-other")) |> ignore
+            let! state = store.State(key, Sample.none) |> Expect.error
+            Assert.True state.IsWrongBundleState
+            let! published = store.Publish(key, Sample.none) |> Expect.error
+            Assert.True published.IsWrongBundleState
+            let! fetched = store.Fetch(key, Path.Combine(directory, "fetched"), Sample.none) |> Expect.error
+            Assert.True fetched.IsWrongBundleState
+        })
+
+[<Fact>]
 let ``a missing gh is reported as an unavailable command`` () =
     withScratch (fun directory ->
         task {
-            let store: IEvidenceStore = GitHubReleaseStore(Sample.githubSettings (Path.Combine(directory, "no-gh")))
+            let settings = Sample.githubSettings "remote" (Path.Combine(directory, "no-gh"))
+            let store: IEvidenceStore = GitHubReleaseStore settings
             let! error = upload store directory "x" |> Expect.error
             Assert.True error.IsCommandUnavailable
         })
@@ -166,6 +203,7 @@ let ``a configuration that names one location twice, or an unsafe one, is refuse
             let link = Path.Combine(directory, "link")
             Directory.CreateSymbolicLink(link, real) |> ignore
             let path = Path.Combine(directory, "stores.json")
+            Directory.CreateDirectory(Path.Combine(real, "store")) |> ignore
 
             let load (candidate: StoreSettings) =
                 File.WriteAllBytes(path, Json.serialize candidate)
@@ -176,6 +214,8 @@ let ``a configuration that names one location twice, or an unsafe one, is refuse
                   settings [ "a", "/x"; "b", "/x/y" ] []
                   settings [ "a", "/x/y"; "b", "/x/" ] []
                   settings [ "a", real; "b", link ] []
+                  settings [ "a", Path.Combine(real, "store"); "b", Path.Combine(link, "store") ] []
+                  settings [ "a", Path.Combine(link, "new"); "b", Path.Combine(real, "new") ] []
                   settings [] [ "a", "o/r"; "b", "O/R" ]
                   settings [ "a", "/x"; "a", "/y" ] []
                   settings [ "a b", "/x" ] []

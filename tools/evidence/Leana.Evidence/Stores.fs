@@ -38,8 +38,14 @@ type BundleState =
     | Unlocked
     | Accepted
 
+/// The two copies of a gate must be of different kinds, so that they fail for different reasons.
+type StoreKind =
+    | FilesystemCopy
+    | GitHubReleaseCopy
+
 type IEvidenceStore =
     abstract Name: string
+    abstract Kind: StoreKind
     abstract Location: string
     abstract State: key: BundleKey * cancel: CancellationToken -> TaskResult<BundleState>
     /// Stores a new candidate; an identity that the store knows in any state is refused.
@@ -189,6 +195,7 @@ type FilesystemStore(settings: FilesystemSettings) =
 
     interface IEvidenceStore with
         member _.Name = settings.Name
+        member _.Kind = FilesystemCopy
         member _.Location = settings.Directory
         member _.State(key, cancel) = state key cancel
 
@@ -262,7 +269,18 @@ type GitHubReleaseStore(settings: GitHubSettings) =
             do! Check.require (immutable = "true") (unavailable "the repository does not enforce immutable releases")
         }
 
-    let state (key: BundleKey) (cancel: CancellationToken) : TaskResult<BundleState> =
+    /// GitHub lets several drafts carry one tag, and `gh release view` shows only one of them.
+    let releaseCount (identity: string) (cancel: CancellationToken) : TaskResult<int> =
+        taskResult {
+            let filter = $".[] | select(.tag_name == \"{identity}\") | .id"
+            let endpoint = $"repos/{settings.Repository}/releases?per_page=100"
+            let! result = gh [ "api"; endpoint; "--paginate"; "--jq"; filter ] cancel
+            do! requireSuccess result
+            let output = Encoding.UTF8.GetString result.Stdout
+            return output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length
+        }
+
+    let viewState (key: BundleKey) (cancel: CancellationToken) : TaskResult<BundleState> =
         taskResult {
             let! result = release [ "view"; key.Identity; "--json"; "isDraft,isImmutable" ] cancel
 
@@ -280,14 +298,36 @@ type GitHubReleaseStore(settings: GitHubSettings) =
                 return! Error(unavailable result.Stderr)
         }
 
+    let state (key: BundleKey) (cancel: CancellationToken) : TaskResult<BundleState> =
+        taskResult {
+            match! releaseCount key.Identity cancel with
+            | 0 -> return Absent
+            | 1 -> return! viewState key cancel
+            | count ->
+                let reason = $"{count} releases are named {key.Identity}; remove the extra drafts by hand"
+                return! Error(WrongBundleState(settings.Name, reason))
+        }
+
+    /// Keeps uploads of one bundle from this machine apart, since `gh` checks and creates separately.
+    let lockUpload (identity: string) : Result<FileStream, EvidenceError> =
+        let repository = (Files.digestBytes "" (Encoding.UTF8.GetBytes settings.Repository)).Sha256
+        let path = Path.Combine(Path.GetTempPath(), $"leana-evidence-{repository}-{identity}.lock")
+
+        try
+            Ok(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        with :? IOException ->
+            Error(unavailable $"another upload of {identity} is running")
+
     interface IEvidenceStore with
         member _.Name = settings.Name
+        member _.Kind = GitHubReleaseCopy
         member _.Location = $"github.com/{settings.Repository}"
         member _.State(key, cancel) = state key cancel
 
         member this.Upload(key, source, cancel) =
             taskResult {
                 do! requireProtected cancel
+                use! _lock = Task.FromResult(lockUpload key.Identity)
                 do! requireAbsent this key cancel
                 let notes = $"Leana gate evidence {key.Identity}. See audit/gates/ in the source repository."
 
@@ -295,10 +335,16 @@ type GitHubReleaseStore(settings: GitHubSettings) =
                     release [ "create"; key.Identity; source; "--draft"; "--title"; key.Identity; "--notes"; notes ] cancel
 
                 do! requireSuccess result
+                // Another machine may have created a draft meanwhile; this refuses the pair.
+                let! _ = state key cancel
+                return ()
             }
 
         member _.Fetch(key, destination, cancel) =
             taskResult {
+                // Refuses a tag that several releases carry, where `download` would pick one.
+                let! _ = state key cancel
+
                 let! result =
                     release [ "download"; key.Identity; "--pattern"; key.File; "--output"; destination ] cancel
 
@@ -316,22 +362,13 @@ type GitHubReleaseStore(settings: GitHubSettings) =
                 do! requireLocked this key cancel
             }
 
-let private resolveDirectory (directory: string) : string =
-    let resolved =
-        if Directory.Exists directory then
-            Directory.ResolveLinkTarget(directory, true) |> Option.ofObj |> Option.map _.FullName
-        else
-            None
-
-    Path.TrimEndingDirectorySeparator(Path.GetFullPath(defaultArg resolved directory))
-
 let private overlaps (left: string) (right: string) : bool =
     (left + "/").StartsWith(right + "/", StringComparison.Ordinal)
     || (right + "/").StartsWith(left + "/", StringComparison.Ordinal)
 
 /// Two copies in one place are one copy: no shared or nested directory, no repeated repository.
 let private sharedLocations (settings: StoreSettings) : string list =
-    let directories = settings.Filesystem |> List.map (fun store -> resolveDirectory store.Directory)
+    let directories = settings.Filesystem |> List.map (fun store -> Files.canonicalPath store.Directory)
     let repositories = settings.GithubRelease |> List.map _.Repository.ToLowerInvariant()
 
     [ for index, directory in List.indexed directories do
@@ -363,18 +400,28 @@ let private faults (settings: StoreSettings) : string list =
       for location in sharedLocations settings do
           $"'{location}' is used by more than one store" ]
 
-let load (path: string) (cancel: CancellationToken) : TaskResult<Configuration> =
-    taskResult {
-        let! settings = Json.read<StoreSettings> path cancel
-        do! Schema.requireVersion path settings.SchemaVersion
+/// Reads a store configuration; `name` says where the bytes came from in an error.
+let parse (name: string) (bytes: byte[]) : Result<Configuration, EvidenceError> =
+    let configure (settings: StoreSettings) : Result<Configuration, EvidenceError> =
         let reasons = faults settings
-        do! Check.require reasons.IsEmpty (InvalidDocument(path, String.Join("; ", reasons)))
 
-        return
+        Check.require reasons.IsEmpty (InvalidDocument(name, String.Join("; ", reasons)))
+        |> Result.map (fun () ->
             { AcceptsRehearsals = settings.AcceptsRehearsals
               Stores =
                 (settings.Filesystem |> List.map (fun store -> FilesystemStore store :> IEvidenceStore))
-                @ (settings.GithubRelease |> List.map (fun store -> GitHubReleaseStore store :> IEvidenceStore)) }
+                @ (settings.GithubRelease |> List.map (fun store -> GitHubReleaseStore store :> IEvidenceStore)) })
+
+    Json.parse<StoreSettings> name bytes
+    |> Result.bind (fun settings ->
+        Schema.requireVersion name settings.SchemaVersion
+        |> Result.bind (fun () -> configure settings))
+
+let load (path: string) (cancel: CancellationToken) : TaskResult<Configuration> =
+    taskResult {
+        do! Check.require (File.Exists path) (InvalidDocument(path, "the file does not exist"))
+        let! bytes = TaskResult.ofTask (File.ReadAllBytesAsync(path, cancel))
+        return! parse path bytes
     }
 
 let select (stores: IEvidenceStore list) (name: string) : Result<IEvidenceStore, EvidenceError> =

@@ -63,6 +63,10 @@ let private recordTool (root: string) (cancel: CancellationToken) (tool: ToolPol
               Version = Encoding.UTF8.GetString(version).Trim() }
     }
 
+/// The tools of the policy as they are found on PATH here and now.
+let toolchain (root: string) (tools: ToolPolicy list) (cancel: CancellationToken) : TaskResult<ToolRecord list> =
+    tools |> TaskResult.traverse (recordTool root cancel)
+
 let private splitCommand (evidence: CommandClass) : Result<string * string list, EvidenceError> =
     match evidence.Command with
     | executable :: arguments -> Ok(executable, arguments)
@@ -128,7 +132,7 @@ let run
     taskResult {
         let! evidence = Policy.commandClass className policy
         do! Git.requireAt workspace.Root commit cancel
-        let! toolchain = policy.Tools |> TaskResult.traverse (recordTool workspace.Root cancel)
+        let! tools = toolchain workspace.Root policy.Tools cancel
         let directory = classDirectory workspace commit className
         do! createClassDirectory directory
         let startedAt = DateTimeOffset.UtcNow
@@ -147,7 +151,7 @@ let run
               ExitCode = exitCode
               StartedAt = startedAt
               FinishedAt = finishedAt
-              Toolchain = toolchain
+              Toolchain = tools
               Stdout = stdout
               Stderr = stderr
               Outputs = outputs }

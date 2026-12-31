@@ -17,6 +17,10 @@ module Files =
     [<Literal>]
     let private MaxNameLength = 64
 
+    /// As many links as Linux itself follows in one path.
+    [<Literal>]
+    let private MaxLinkHops = 40
+
     let private isNameCharacter (character: char) : bool =
         Char.IsAsciiLetterOrDigit character || character = '-' || character = '.' || character = '_'
 
@@ -69,6 +73,32 @@ module Files =
     let isLink (path: string) : bool =
         File.GetAttributes(path).HasFlag FileAttributes.ReparsePoint
 
+    let private segments (path: string) : string list =
+        path.Split('/', StringSplitOptions.RemoveEmptyEntries) |> List.ofArray
+
+    let private parentOf (path: string) : string =
+        Path.GetDirectoryName path |> Option.ofObj |> Option.defaultValue path
+
+    /// The one name of a place: every link along the path is followed, not only the last one.
+    let canonicalPath (path: string) : string =
+        let rec follow (hops: int) (current: string) (rest: string list) : string =
+            match rest with
+            | [] -> current
+            | "." :: tail -> follow hops current tail
+            | ".." :: tail -> follow hops (parentOf current) tail
+            | segment :: tail ->
+                let candidate = Path.Combine(current, segment)
+
+                match DirectoryInfo(candidate).LinkTarget |> Option.ofObj with
+                | Some target when hops < MaxLinkHops ->
+                    let start = if Path.IsPathRooted target then "/" else current
+                    follow (hops + 1) start (segments target @ tail)
+                | Some _
+                | None -> follow hops candidate tail
+
+        let absolute = if Path.IsPathFullyQualified path then path else Path.GetFullPath path
+        follow 0 "/" (segments absolute)
+
     /// Files and links below a directory. A link is listed, never followed.
     let rec private walk (directory: string) : string seq =
         seq {
@@ -89,14 +119,6 @@ module Files =
         else
             []
 
-    /// A tracked path must stay below the repository without traversing a symbolic link.
-    let hasLinkedParent (root: string) (path: string) : bool =
-        let segments = path.Split('/')
-
-        seq { 1 .. segments.Length - 1 }
-        |> Seq.map (fun length -> Path.Combine([| root; yield! segments[.. length - 1] |]))
-        |> Seq.exists isLink
-
     /// Runs work with a private temporary directory that is removed afterwards.
     let withTemporaryDirectory (work: string -> Task<'T>) : Task<'T> =
         task {
@@ -108,13 +130,69 @@ module Files =
                 directory.Delete true
         }
 
+    let private openNew (path: string) : Result<FileStream, EvidenceError> =
+        try
+            Ok(new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+        with :? IOException when File.Exists path ->
+            Error(AlreadyExists path)
+
+    /// Creates a file that must not exist and fills it. A failed or cancelled write is reported as
+    /// itself and leaves nothing behind.
+    let createNew (path: string) (fill: Stream -> Task) : TaskResult<unit> =
+        task {
+            match openNew path with
+            | Error error -> return Error error
+            | Ok created ->
+                let mutable complete = false
+
+                try
+                    use stream = created
+                    do! fill stream
+                    do! stream.FlushAsync()
+                    complete <- true
+                finally
+                    if not complete then
+                        File.Delete path
+
+                return Ok()
+        }
+
     /// Writes a new file; an existing one is never replaced.
     let writeNew (path: string) (bytes: byte[]) (cancel: CancellationToken) : TaskResult<unit> =
+        createNew path (fun stream -> stream.WriteAsync(bytes.AsMemory(), cancel).AsTask())
+
+    /// Fills a sibling of the destination and renames it into place only when the work succeeded,
+    /// so a failed or cancelled operation leaves nothing and can be repeated.
+    let createDirectory (destination: string) (fill: string -> TaskResult<'T>) : TaskResult<'T> =
         task {
-            try
-                use stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write)
-                do! stream.WriteAsync(bytes.AsMemory(), cancel)
-                return Ok()
-            with :? IOException when File.Exists path ->
-                return Error(AlreadyExists path)
+            if Directory.Exists destination || File.Exists destination then
+                return Error(AlreadyExists destination)
+            else
+                let staging = $"{destination}.{Guid.NewGuid():N}.partial"
+                Directory.CreateDirectory staging |> ignore
+
+                try
+                    let! result = fill staging
+
+                    if Result.isOk result then
+                        Directory.Move(staging, destination)
+
+                    return result
+                finally
+                    if Directory.Exists staging then
+                        Directory.Delete(staging, true)
         }
+
+    /// A new directory that holds exactly these files, or does not exist at all.
+    let writeDirectory
+        (destination: string)
+        (files: (string * byte[]) list)
+        (cancel: CancellationToken)
+        : TaskResult<string> =
+        createDirectory destination (fun staging ->
+            taskResult {
+                for name, bytes in files do
+                    do! writeNew (Path.Combine(staging, name)) bytes cancel
+
+                return destination
+            })

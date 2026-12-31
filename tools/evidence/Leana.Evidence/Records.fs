@@ -52,6 +52,8 @@ type Manifest =
       Commit: string
       Revision: int
       Corrects: Correction option
+      /// What the run records can and cannot show; always `Schema.RunRecordTrust`.
+      RunRecordTrust: string
       BundleFormat: string
       Policy: FileDigest
       Specs: SpecRevision
@@ -72,7 +74,9 @@ type ArchiveReference =
       Revision: int
       ManifestSha256: string
       Bundle: FileDigest
-      Copies: StoredCopy list }
+      Copies: StoredCopy list
+      /// Set by the acceptance: the commit of the trusted branch whose requirements it applied.
+      TrustedCommit: string option }
 
 /// What an independent reviewer found after fetching one store's copy. The bundle digest is that of
 /// the fetched copy, so a failed validation shows what the store returned.
@@ -113,6 +117,10 @@ module Schema =
 
     [<Literal>]
     let BundleFormat = "ustar+gzip"
+
+    [<Literal>]
+    let RunRecordTrust =
+        "Run records are written by the collecting machine and are not authenticated: they do not prove that a command ran."
 
     /// The provenance manifest of LTCB-AUDIT section 4, inside the bundle.
     [<Literal>]
