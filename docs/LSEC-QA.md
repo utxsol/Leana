@@ -20,7 +20,7 @@ Stages 2 & 3: Aux Pool Walk & Arena Structural Integrity (0x0201–0x0208)
 | 0x0203 | ERR_ARENA_RESERVED_NODE_BITS | multiplicity = 3 or 7; reserved flag bit 13, 14, or 15 set; non-zero multiplicity on a Universe (0x01) node | G1 |
 | 0x0204 | ERR_ARENA_ACYCLICITY_VIOLATION | Self-loop (payload_a == i); forward reference (payload_b == i + 1); 2-node mutual cycle across Pi/App | G1 |
 | 0x0205 | ERR_ARENA_HASH32_MISMATCH | Valid DAG with 1 bit flipped in Word 3 (hash32); valid Word 0..2 mutation without recomputing FNV-1a (with valid outer SHA-256) | G1 |
-| 0x0206 | ERR_AUX_MALFORMED_RECORD | Unknown record_kind = 0x0000 or 0x0008; payload_word_len extending past aux_pool_words; 1 leftover unconsumed trailing word | G1 |
+| 0x0206 | ERR_AUX_MALFORMED_RECORD | Unknown record_kind = 0x0000 or 0x0009; LOCKSTEP_WITNESS (0x0008) with HAS_SBPF_V3 = 0 or with payload_word_len = 0; payload_word_len extending past aux_pool_words; 1 leftover unconsumed trailing word | G1 |
 | 0x0207 | ERR_AUX_BAD_OFFSET | BV64_LIT Arena node pointing to mid-record offset; offset pointing to SBPF_REGION instead of BV64_LIT; offset ≥ aux_pool_words | G1 |
 | 0x0208 | ERR_AUX_NONCANONICAL_LITERAL | BitVec 8 literal with bit 8 set (0x0100); BitVec 32 literal with non-zero hi32; BitVec 1 literal with value 2 | G1 |
 Stage 4 & Goal Binding: Binary LRAT Certificate Verification (0x0401–0x0408)
@@ -56,7 +56,7 @@ Stage 6: sBPF v3 Sandbox, CU & Lowering (0x0501–0x0508)
 | 0x0505 | ERR_SBPF_MEMORY_SANDBOX | .rodata SBPF_REGION with base_vaddr = 0 or 7 (address-zero null-guard breach); W+X region (perm = 6); store to read-only account; u64 base+len wraparound; overlapping writable regions | G2 |
 | 0x0506 | ERR_SBPF_CU_BOUND_EXCEEDED | Unannotated backward branch; loop whose K * body_cu + header_cu exceeds max_cu_budget; max_cu_budget = 1,400,001; u64 CU sum overflow; LOOP_BOUND with max_trips = 0 or witness_term_id = node_count | G2 |
 | 0x0507 | ERR_SBPF_FORBIDDEN_SYSCALL | Static syscall (0x85, src=0) for sol_invoke_signed_c with bit 7 cleared in mask; unknown Murmur32 hash; reserved bit 18 set in mask | G2 |
-| 0x0508 | ERR_SBPF_LOWERING_MISMATCH | Valid sBPF v3 program whose return behavior or instruction stream does not match the Stage 5 verified 0x0D Arena anchor | G2 |
+| 0x0508 | ERR_SBPF_LOWERING_MISMATCH | Valid sBPF v3 program whose return behavior or instruction stream does not match the Stage 5 verified 0x0D Arena anchor; otherwise valid certificate carrying a LOCKSTEP_WITNESS (0x0008) record, which must pass Stages 1–5 first | G2 |
 Host Firewall Only (0x0601–0x0602)
 | Code | Symbolic Name | Mandatory Adversarial Corpus Fixtures | Gate |
 |---|---|---|---|
@@ -74,6 +74,7 @@ This suite guarantees that the fast in-process .NET 10 kernel (--codegen FSharp)
 Differential & Memory-Safety Assertions
  * Exact Verdict Identity: For every single golden, compound, and fuzzed .kcert payload, execute verifyInProcess (Custard F#), verifyNativeC11 (libleana_kernel.so via LibraryImport), and standalone leana-verify CLI. Assert identical 32-bit hex status codes across all three; any divergence triggers 0x0602 and immediately fails CI.
  * Defensive-Copy Concurrency Test (F# Firewall): Spawn an adversarial background thread in F# that mutates the caller's ArenaWords and SbpfWords arrays immediately after invoking KernelFirewall.verifyInProcess (attempting a TOCTOU race). Assert that because Leana.KernelBridge defensively clones before entering Pulse, verdicts remain 100% deterministic and uncorrupted.
+ * Dirty-Scratch Parity Test: Run every corpus fixture three times on both Custard F# and Custard C11, with every scratch word pre-filled with 0x00000000, 0xAAAAAAAA and 0xFFFFFFFF. All six status codes must be identical, proving that no verdict depends on what the scratch buffer held on entry.
  * C11 Sanitizer Hardening (ASan + UBSan): Compile a dedicated sanitizer build of leana-verify and libleana_kernel.so with Clang -fsanitize=address,undefined -fno-sanitize-recover=all. Zero out-of-bounds reads, integer overflows, null dereferences, or unaligned accesses are permitted across the entire corpus and fuzz campaign.
  * .kcert-to-ELF Binding Negative Suite (leana-verify <cert> <program.so>): Mutate a valid paired .so (flip 1 byte in .text, shift e_entry, set e_flags = 0x2, add a PT_DYNAMIC header, shrink .rodata below 16 bytes, or zero the .rodata null-guard check) while leaving .kcert untouched—asserting standalone C11 leana-verify rejects every tampered .so with a non-zero exit code.
 Structure-Aware Mutation Fuzzing Campaign (Phase 3 / Gate G3)

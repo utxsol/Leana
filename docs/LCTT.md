@@ -98,6 +98,7 @@ This section fixes how every core term is encoded in the Arena and exactly when 
 Judgment & Order of Checking
  * Two Modes: The kernel infers a type for every term, in runtime mode or erased mode. Types, motives, proofs, @0 arguments and @0 Let values are inferred in erased mode. Erased mode counts no usages and does no usage checks. Only runtime mode produces a usage (0, 1 or ω) for each variable in scope.
  * What Is Checked: First the term root_theorem_id, then every 0x0D node in ascending index. Each is inferred in the empty context. A 0x0D node has the type of its payload_a, which must be closed and is always inferred in runtime mode. The root is inferred in runtime mode if LINEAR_QTT_STRICT is set and its type is not a proposition, otherwise in erased mode. The certified statement is the inferred type of the root.
+ * Entrypoint Types (for the Stage 6 addendum): Stage 6 must restrict the parameter types of a 0x0D function to an approved list of ABI types. Otherwise a top-level @ω parameter whose type is a wrapper inductive could hide a LinearRegion field: the @ω check below looks only at the type itself, and an entrypoint has no caller whose usage would be checked.
  * Order: Children are inferred before the node's own rule: payload_a, then payload_b, then the IND_DESC terms in order. A binder's usage is checked when its body is done. The first fault wins.
  * Flags: PROOF_IRRELEVANT must be set on a Universe node exactly when its level is 0 (0x0302). On other nodes bits 11 and 12 are hints that the kernel ignores. Multiplicity is read only on Pi, Lambda, Let and Linear Region.
  * Unlisted Faults: Any violation of this section with no code of its own is 0x0303.
@@ -163,7 +164,7 @@ Inductive Types
  * There is no other recursion, so structural decrease holds by construction.
  * Reduction: CASE or REC on a CTOR applied to all its arguments reduces to the matching arm applied to the fields (and, for REC, the recursive results).
 Elimination of Propositions
- * False is any DECL with T = Universe 0 and no constructors. Eliminating it into any universe is allowed: the scrutinee is inferred in erased mode, and t1, t2, ... are not arms but terms to discharge, whose usages are summed. This is how a dead branch gives up the linear variables it still holds.
+ * False is any DECL with T = Universe 0 and no constructors. Eliminating it into any universe is allowed: the scrutinee is inferred in erased mode, and t1, t2, ... are not arms but terms to discharge. They are inferred in the mode of the CASE or REC itself: runtime mode when it is in runtime mode, where their usages are summed, and erased mode when it is in erased mode, where they have no usage. This is how a dead branch gives up the linear variables it still holds.
  * Every other DECL in Universe 0 may be eliminated only in erased mode (0x0308) and only with t = 0 (0x0302).
  * CAST is the only elimination of equality. Its motive has type Pi (@0 y : A) Universe t for any t, and b has the motive applied to x. Usage: b. It reduces to b when x and y are convertible, whatever the proof is, and compiles to nothing.
  * IF has a motive of type Pi (@0 x : BitVec 1) Universe t. The arm for bit v has type Pi (@0 h : EQ (BitVec 1) c v) (motive applied to v). Usage: c + join of the arms. It reduces when c is a literal.
