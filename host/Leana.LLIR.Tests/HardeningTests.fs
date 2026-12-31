@@ -179,3 +179,36 @@ let private loadAfter (length: int) : Function =
 let ``a range query gives up rather than follow an endless chain`` () =
     acceptsFunction (loadAfter 8)
     rejectsFunction (AccessOutOfBounds 64u) (loadAfter Limits.MaxRangeDepth)
+
+[<Fact>]
+let ``a module has a bounded number of instructions`` () =
+    let adds = List.init Limits.MaxInstructions (fun index -> Binary(v (100 + index), Alu64, Add, use' 0, lit 1UL))
+    let full = straight [ bv64 ] (Single bv64) adds (ret [ use' 0 ])
+
+    let functions =
+        List.init (Limits.MaxFullFunctions + 1) (fun index ->
+            { full with
+                Id = FunctionId index
+                Name = $"f{index}" })
+
+    rejects (TooManyInstructions(functions.Length * Limits.MaxInstructions)) (moduleOf functions)
+    accepts (moduleOf functions.Tail)
+
+// ---- Alignment ----
+
+let private takesAlignedTo (align: uint32) : Function =
+    straight [ Region(regionOf 64u align ReadWrite) ] (Single(Region(regionOf 64u align ReadWrite))) [] (ret [ use' 0 ])
+
+[<Theory>]
+[<InlineData(0u)>]
+[<InlineData(3u)>]
+[<InlineData(32u)>]
+[<InlineData(0x8000_0000u)>]
+let ``a signature may not state an impossible alignment`` (align: uint32) =
+    rejectsFunction (InvalidAlignment align) (takesAlignedTo align)
+
+[<Theory>]
+[<InlineData(1u)>]
+[<InlineData(8u)>]
+[<InlineData(16u)>]
+let ``a signature may state a power of two up to the frame's`` (align: uint32) = acceptsFunction (takesAlignedTo align)

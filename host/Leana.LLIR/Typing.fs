@@ -600,8 +600,10 @@ module internal Typing =
 
         let passable valueType =
             match valueType with
-            | Scalar _
-            | Region { Window = ValueNone } -> Ok()
+            | Scalar _ -> Ok()
+            | Region { Window = ValueNone; Align = align } ->
+                let invalid = Violation.at (Location.inFunction func.Id) (InvalidAlignment align)
+                Results.require (Limits.isAlignment align) invalid
             | Region { Window = ValueSome _ }
             | StackToken _
             | CuToken -> reject valueType

@@ -1,11 +1,10 @@
 namespace Leana.LLIR
 
+open System.Numerics
+
 /// Definite initialization of stack slots, byte by byte: no load may see a byte that some path
 /// leaves unwritten.
 module internal StackInit =
-
-    /// The stack bytes known to be written, as (slot, byte offset in slot).
-    type private Written = Set<struct (SlotId * uint32)>
 
     /// Bytes of one slot: first offset and count.
     type private Span =
@@ -30,9 +29,6 @@ module internal StackInit =
         | Scalar _
         | StackToken _
         | CuToken -> []
-
-    let private bytesOf (span: Span) : struct (SlotId * uint32) seq =
-        Seq.init (int span.Count) (fun index -> struct (span.Slot, span.First + uint32 index))
 
     /// The regions a syscall reads or fills, with how many bytes of each.
     let private syscallSpans facts (call: SyscallOperation) needed : Span list =
@@ -103,47 +99,108 @@ module internal StackInit =
         | CallDirect _
         | ExternCCall _ -> []
 
-    let private transfer facts (written: Written) (instruction: Instruction) : Written =
+    /// Stack bytes as bits. All slots share one frame of at most `Limits.MaxFrameBytes`, so a set is
+    /// a few hundred bytes and any operation on it takes the same small time.
+    type private ByteSet = BigInteger
+
+    /// Where each slot's bits begin, and how many it has.
+    type private Layout = Map<SlotId, struct (int * int)>
+
+    /// What code does to the set of written bytes: forget some, then add some.
+    type private Change = { Forgotten: ByteSet; Added: ByteSet }
+
+    /// A slot no region points into has no bytes to track.
+    let private layoutOf (facts: FunctionFacts) : Layout =
+        let window (valueType: ValueType) =
+            match valueType with
+            | Region { Window = ValueSome window; Length = length } -> Some(window.Slot, int (window.Start + length))
+            | Region { Window = ValueNone }
+            | Scalar _
+            | StackToken _
+            | CuToken -> None
+
+        facts.Types
+        |> Map.values
+        |> Seq.choose window
+        |> Seq.groupBy fst
+        |> Seq.mapFold
+            (fun start (slot, windows) ->
+                let size = windows |> Seq.map snd |> Seq.max
+                (slot, struct (start, size)), start + size)
+            0
+        |> fst
+        |> Map.ofSeq
+
+    let private bits (first: int) (count: int) : ByteSet = ((BigInteger.One <<< count) - BigInteger.One) <<< first
+
+    let private bytesOf (layout: Layout) (span: Span) : ByteSet =
+        let struct (start, _) = layout[span.Slot]
+        bits (start + int span.First) (int span.Count)
+
+    let private apply (written: ByteSet) (change: Change) : ByteSet =
+        (written - (written &&& change.Forgotten)) ||| change.Added
+
+    let private changeOf facts (layout: Layout) (instruction: Instruction) : Change =
         match Operations.effect instruction with
-        | SlotReset slot -> written |> Set.filter (fun struct (owner, _) -> owner <> slot)
+        | SlotReset slot ->
+            let forgotten =
+                match layout.TryFind slot with
+                | Some(struct (start, size)) -> bits start size
+                | None -> BigInteger.Zero
+
+            { Forgotten = forgotten
+              Added = BigInteger.Zero }
         | DirectCall _
         | StaticSyscall _
-        | NoEffect -> writes facts instruction |> Seq.collect bytesOf |> Set.ofSeq |> Set.union written
+        | NoEffect ->
+            { Forgotten = BigInteger.Zero
+              Added = writes facts instruction |> List.fold (fun set span -> set ||| bytesOf layout span) BigInteger.Zero }
+
+    /// The change a whole block makes, so that repeating the analysis need not walk its code again.
+    let private blockChange facts layout (block: Block) : Change =
+        let thenDo (before: Change) (after: Change) =
+            { Forgotten = before.Forgotten ||| after.Forgotten
+              Added = apply before.Added after }
+
+        block.Instructions
+        |> List.map (changeOf facts layout)
+        |> List.fold
+            thenDo
+            { Forgotten = BigInteger.Zero
+              Added = BigInteger.Zero }
 
     /// Bytes written on every path into each block. Loops need repeating until nothing changes.
-    let private solve (facts: FunctionFacts) : Map<BlockId, Written> =
+    let private solve (facts: FunctionFacts) (layout: Layout) : Map<BlockId, ByteSet> =
         let flow = facts.Flow
+        let changes = flow.Order |> List.map (fun block -> block.Id, blockChange facts layout block)
 
-        let entering (leaving: Map<BlockId, Written>) (block: Block) : Written =
-            match flow.Predecessors.TryFind block.Id with
-            | None -> Set.empty
-            | Some predecessors -> predecessors |> List.choose leaving.TryFind |> Set.intersectMany
+        let entering (leaving: Map<BlockId, ByteSet>) (block: BlockId) : ByteSet =
+            match flow.Predecessors.TryFind block with
+            | None -> BigInteger.Zero
+            | Some predecessors -> predecessors |> List.choose leaving.TryFind |> List.reduce (&&&)
+
+        let step (leaving: Map<BlockId, ByteSet>) (block, change) =
+            leaving.Add(block, apply (entering leaving block) change)
 
         let rec iterate leaving =
-            let next =
-                flow.Order
-                |> List.fold
-                    (fun (leaving: Map<BlockId, Written>) block ->
-                        let after = List.fold (transfer facts) (entering leaving block) block.Instructions
-                        leaving.Add(block.Id, after))
-                    leaving
-
+            let next = List.fold step leaving changes
             if next = leaving then leaving else iterate next
 
         let leaving = iterate Map.empty
-        flow.Order |> List.map (fun block -> block.Id, entering leaving block) |> Map.ofList
+        changes |> List.map (fun (block, _) -> block, entering leaving block) |> Map.ofList
 
     let check (func: FunctionId) (facts: FunctionFacts) : Result<unit, ValidationError> =
-        let entering = solve facts
+        let layout = layoutOf facts
+        let entering = solve facts layout
+
+        let isWritten written span =
+            let needed = bytesOf layout span
+            written &&& needed = needed
 
         let checkInstruction block written instruction =
-            let missing =
-                reads facts instruction
-                |> List.tryFind (fun span -> bytesOf span |> Seq.exists (fun byte -> not (Set.contains byte written)))
-
-            match missing with
+            match reads facts instruction |> List.tryFind (isWritten written >> not) with
             | Some span -> Error(Violation.at (Location.inBlock func block) (UninitializedStackRead span.Slot))
-            | None -> Ok(transfer facts written instruction)
+            | None -> Ok(apply written (changeOf facts layout instruction))
 
         facts.Flow.Order
         |> Results.iter (fun block ->

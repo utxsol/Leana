@@ -14,7 +14,21 @@ module internal Structure =
         names
         |> Results.iter (fun name -> Results.require (isIdentifier name) (error name))
 
-    /// Rules that need no function body: a bounded, non-empty set of functions, and every name
+    let private definedValues (block: Block) : int =
+        block.Parameters.Length + (block.Instructions |> List.sumBy (Operations.definitions >> List.length))
+
+    /// Bounds the size of `blocks` to that of `fullFunctions` functions of the largest size.
+    let private checkSize (location: Location) (fullFunctions: int) (blocks: Block list) : Result<unit, ValidationError> =
+        let within limit violation actual =
+            Results.require (actual <= limit * fullFunctions) (Violation.at location (violation actual))
+
+        result {
+            do! within Limits.MaxBlocks TooManyBlocks blocks.Length
+            do! within Limits.MaxInstructions TooManyInstructions (blocks |> List.sumBy _.Instructions.Length)
+            do! within Limits.MaxValues TooManyValues (List.sumBy definedValues blocks)
+        }
+
+    /// Rules for the module as a whole: a bounded, non-empty set of functions, and every name
     /// that becomes a linker symbol an identifier.
     let checkModule (llir: Module) : Result<unit, ValidationError> =
         let fail violation = Violation.at Location.wholeModule violation
@@ -24,26 +38,11 @@ module internal Structure =
         result {
             do! Results.require (count > 0) (fail EmptyModule)
             do! Results.require (count <= Limits.MaxFunctions) (fail (TooManyFunctions count))
+            do! llir.Functions |> List.collect _.Blocks |> checkSize Location.wholeModule Limits.MaxFullFunctions
             do! llir.Functions |> Results.unique _.Id (DuplicateFunction >> fail)
             do! names |> Results.unique id (DuplicateFunctionName >> fail)
             do! names |> checkIdentifiers (InvalidFunctionName >> fail)
             do! llir.ExternSymbols |> checkIdentifiers (InvalidExternSymbol >> fail)
-        }
-
-    /// Bounds a function's size, and with it the depth of every later recursion.
-    let private checkSize (func: Function) : Result<unit, ValidationError> =
-        let within limit violation actual =
-            Results.require (actual <= limit) (Violation.at (Location.inFunction func.Id) (violation actual))
-
-        let defined (block: Block) =
-            block.Parameters.Length
-            + (block.Instructions |> List.sumBy (Operations.definitions >> List.length))
-
-        result {
-            do! within Limits.MaxBlocks TooManyBlocks func.Blocks.Length
-            let instructions = func.Blocks |> List.sumBy _.Instructions.Length
-            do! within Limits.MaxInstructions TooManyInstructions instructions
-            do! within Limits.MaxValues TooManyValues (func.Blocks |> List.sumBy defined)
         }
 
     let private checkSingleDefinitions (func: Function) : Result<unit, ValidationError> =
@@ -83,7 +82,7 @@ module internal Structure =
         | [] -> Error(Violation.at (Location.inFunction func.Id) FunctionWithoutBlocks)
         | entry :: _ ->
             result {
-                do! checkSize func
+                do! checkSize (Location.inFunction func.Id) 1 func.Blocks
                 do! func.Blocks |> Results.unique _.Id (fun id -> atBlock id DuplicateBlock)
                 do! checkSingleDefinitions func
                 let blocks = func.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList

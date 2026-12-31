@@ -44,9 +44,7 @@ module Profile =
 
     let private checkSymbol (profile: TargetProfile) (free: uint32) (symbol: RodataSymbol) =
         let aligned =
-            symbol.Align > 0u
-            && symbol.Align <= Limits.FrameAlign
-            && System.UInt32.IsPow2 symbol.Align
+            Limits.isAlignment symbol.Align
             && symbol.Offset % symbol.Align = 0u
 
         result {

@@ -19,6 +19,8 @@
     <Compile Include="ResourceRuleTests.fs" />
     <Compile Include="AnalysisTests.fs" />
     <Compile Include="HardeningTests.fs" />
+    <Compile Include="GeneratedModules.fs" />
+    <Compile Include="ScaleTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

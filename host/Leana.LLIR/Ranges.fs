@@ -1,10 +1,16 @@
 namespace Leana.LLIR
 
+/// What the branches that dominate a block say about values there.
+type GuardFacts =
+    { UpperBounds: Map<ValueId, uint64>
+      NonZero: Set<ValueId> }
+
 /// What can be shown about values from literals, dominating branches and loop counters.
 type Ranges =
     { Definitions: Map<ValueId, Instruction>
       Counters: Map<ValueId, uint64>
-      Flow: ControlFlow }
+      Flow: ControlFlow
+      Guards: Map<BlockId, GuardFacts> }
 
 /// Discharges the two side conditions LLIR leaves to a proof: "this divisor is not zero" and
 /// "this offset is in bounds".
@@ -49,24 +55,56 @@ module internal Ranges =
         | Some _
         | None -> ValueNone
 
-    let private guards (ranges: Ranges) (block: BlockId) : Condition list =
-        ControlFlow.dominatorChain ranges.Flow block
-        |> List.choose (fun id -> entryGuard ranges.Flow id |> ValueOption.toOption)
-
-    let private guardedBound (value: ValueId) (guard: Condition) : uint64 =
+    let private upperBoundOf (guard: Condition) : (ValueId * uint64) voption =
         match guard.Comparison, guard.Left, guard.Right with
-        | ULt, Value left, Literal limit when left = value && limit > 0UL -> limit - 1UL
-        | UGt, Literal limit, Value right when right = value && limit > 0UL -> limit - 1UL
-        | ULe, Value left, Literal limit when left = value -> limit
-        | UGe, Literal limit, Value right when right = value -> limit
-        | Eq, Value left, Literal exact when left = value -> exact
-        | _ -> System.UInt64.MaxValue
+        | ULt, Value value, Literal limit
+        | UGt, Literal limit, Value value when limit > 0UL -> ValueSome(value, limit - 1UL)
+        | ULe, Value value, Literal limit
+        | UGe, Literal limit, Value value
+        | Eq, Value value, Literal limit -> ValueSome(value, limit)
+        | _ -> ValueNone
+
+    let private nonZeroIn (guard: Condition) : ValueId voption =
+        match guard.Comparison, guard.Left, guard.Right with
+        | Ne, Value value, Literal 0UL
+        | Ne, Literal 0UL, Value value
+        | UGt, Value value, Literal _
+        | ULt, Literal _, Value value -> ValueSome value
+        | (UGe | Eq), Value value, Literal limit when limit > 0UL -> ValueSome value
+        | _ -> ValueNone
+
+    let private addGuard (facts: GuardFacts) (guard: Condition) : GuardFacts =
+        let upperBounds =
+            match upperBoundOf guard with
+            | ValueSome(value, bound) ->
+                let known = facts.UpperBounds.TryFind value |> Option.defaultValue bound
+                facts.UpperBounds.Add(value, min known bound)
+            | ValueNone -> facts.UpperBounds
+
+        { UpperBounds = upperBounds
+          NonZero = nonZeroIn guard |> ValueOption.fold (fun known value -> Set.add value known) facts.NonZero }
+
+    /// Each block inherits what holds in its immediate dominator, which the order lists before it.
+    let private guardFacts (flow: ControlFlow) : Map<BlockId, GuardFacts> =
+        let nothing =
+            { UpperBounds = Map.empty
+              NonZero = Set.empty }
+
+        let step (known: Map<BlockId, GuardFacts>) (block: Block) =
+            let inherited =
+                flow.ImmediateDominators.TryFind block.Id
+                |> Option.map (fun dominator -> known[dominator])
+                |> Option.defaultValue nothing
+
+            known.Add(block.Id, entryGuard flow block.Id |> ValueOption.fold addGuard inherited)
+
+        List.fold step Map.empty flow.Order
 
     let rec private boundWithin depth (ranges: Ranges) (block: BlockId) (operand: Operand) : uint64 =
         match operand with
         | Literal value -> value
         | Value value ->
-            let fromGuards = guards ranges block |> List.map (guardedBound value)
+            let fromGuards = ranges.Guards[block].UpperBounds.TryFind value |> Option.toList
             let fromCounter = ranges.Counters.TryFind value |> Option.toList
             let fromDefinition =
                 if depth < Limits.MaxRangeDepth then
@@ -110,19 +148,10 @@ module internal Ranges =
     /// An upper bound on an unsigned value where `block` runs.
     let upperBound (ranges: Ranges) (block: BlockId) (operand: Operand) : uint64 = boundWithin 0 ranges block operand
 
-    let private guardExcludesZero (value: ValueId) (guard: Condition) : bool =
-        match guard.Comparison, guard.Left, guard.Right with
-        | Ne, Value left, Literal 0UL
-        | Ne, Literal 0UL, Value left -> left = value
-        | UGt, Value left, Literal _ -> left = value
-        | ULt, Literal _, Value right -> right = value
-        | (UGe | Eq), Value left, Literal limit -> left = value && limit > 0UL
-        | _ -> false
-
     let isNonZero (ranges: Ranges) (block: BlockId) (operand: Operand) : bool =
         match operand with
         | Literal value -> value <> 0UL
-        | Value value -> guards ranges block |> List.exists (guardExcludesZero value)
+        | Value value -> ranges.Guards[block].NonZero.Contains value
 
     /// True when `offset + width <= length` on every path to `block`.
     let isInBounds (ranges: Ranges) block (offset: Operand) (width: uint32) (length: uint32) : bool =
@@ -131,4 +160,5 @@ module internal Ranges =
     let build (flow: ControlFlow) (counters: Induction list) : Ranges =
         { Definitions = ControlFlow.definitions flow
           Counters = counters |> List.map (fun c -> c.Counter, c.Largest) |> Map.ofList
-          Flow = flow }
+          Flow = flow
+          Guards = guardFacts flow }
