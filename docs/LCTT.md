@@ -104,6 +104,11 @@ Judgment & Order of Checking
    * Shape, using only the node and its IND_DESC record: Universe level and flag (0x0302); Var in scope (0x0301); BitVec width (0x0305); op ID, payload_b of a unary op, and a result-width field that is non-zero where none is expected or outside 1..64 where one is (0x0305); Linear Region mask (0x0303), then multiplicity (0x0307); form, then index, then aux16, then number of terms (0x0303). CASE and REC need at least a motive here; their arms are counted against the constructors, and a CTOR's index is checked, once P is inferred.
    * Mode: a term that is erased only, or a variable bound at @0, in runtime mode (0x0308).
    * Children: payload_a, then payload_b, then the IND_DESC terms in order, each in the mode and context its rule gives. A child's type is checked against what the rule expects before the next child is inferred, and a binder's domain or a DECL's T must be a type before its scope is entered. For App: infer f, reduce its type to a Pi (0x0304), infer a in the mode given by ρ, then compare types (0x0303).
+   * Exceptions to the three steps above:
+     * DIVNZ: infer P, then t0, and only then compare the type of P, because it mentions the divisor inside t0.
+     * CTOR: infer P, check that it is a DECL node (0x0303), check the index (0x0303), then apply the erased-only rule for Universe 0 (0x0308).
+     * CASE and REC: once P is inferred in its final mode, check that its type reduces to a DECL applied to parameters (0x0303), then the runtime ban on eliminating Universe 0 (0x0308), then the number of arms (0x0303). The limit on t (0x0302) is checked with the motive.
+     * DECL: after all terms are inferred, take the constructors in order and their fields in order, and for each field check positivity (0x0303) before its level (0x0302).
    * Everything else the rule requires. A binder's usage is checked when its body is done.
  * Closed: "Closed" means inferred in the empty context or, for a constructor type, in a context holding only self. A variable that escapes is therefore 0x0301.
  * Runtime Evaluation: Call-by-value, children in the order above. An elimination evaluates its scrutinee and then only the chosen arm. Codegen must preserve this.
@@ -224,7 +229,9 @@ Loops run over ascending bits unless stated otherwise. Inputs are a and b, of wi
  * ult: ¬CARRY(a, ¬b, T). ule: ¬ult(b, a). slt: ult with the top bit of both inputs negated first. sle: ¬slt(b, a).
 A 64-bit mul uses about 12,000 variables and 40,000 clauses; a 64-bit udiv about 33,000 and 106,000. The 262,144-variable limit therefore allows only a few wide divisions per goal.
 9. Conversion & Step Ceiling (added in v1.0.1)
- * Conversion is directed by type. At a Pi type, two terms are equal if they agree on a fresh variable. At a type in Universe 0, any two terms are equal. Otherwise both sides are reduced to weak head normal form and compared structurally. Grades on Pi and Lambda must match.
+ * Conversion is directed by type. At a Pi type, two terms are equal if they agree on a fresh variable. At a type in Universe 0, any two terms are equal. Otherwise both sides are reduced to weak head normal form and compared structurally: same node tag or form, same constants, and all operands convertible in order. Grades on Pi and Lambda must match.
+   * A stuck CAST compares A, x and y from the type of its proof, then the motive and b. The proof itself is skipped.
+   * A stuck CASE or REC compares the types of the scrutinees, then the scrutinees, the motive and the arms. Scrutinees in Universe 0 and discharge terms are skipped, but the scrutinee types are still compared, so eliminations of two different False declarations are not equal.
  * One Counter: Stage 5 has one step counter. It starts at 0 and is never reset. It rises by 1 for each of these events:
    * type inference visits a node;
    * the evaluator enters a node in an environment;
