@@ -4,6 +4,7 @@ module Leana.SHA256.Pulse
 
 open Pulse.Lib.Pervasives
 open Leana.Spec.SHA256
+open Leana.Layout
 open Leana.Memory.Pulse
 open FStar.UInt32 { (+), (-), ( * ), (/), (<), (<=) }
 module A = Pulse.Lib.Array
@@ -14,8 +15,6 @@ module Seq = FStar.Seq
 [@@CMacro] let rounds_per_block : U32.t = 64ul
 [@@CMacro] let schedule_base : U32.t = 0ul
 [@@CMacro] let constants_base : U32.t = 64ul
-[@@CMacro] let scratch_words : U32.t = 128ul
-
 /// Messages up to this many bytes have a bit length that fits one word.
 [@@CMacro] let max_message_bytes : U32.t = 0x1FFFFFFFul
 
@@ -180,13 +179,13 @@ fn compress (scratch: A.array U32.t) (s0: state) (#w #k: erased (Seq.seq U32.t))
 fn digest (input: A.array U8.t) (off len: U32.t) (scratch: A.array U32.t)
     (#pm: perm) (#s: erased bytes) (#t0: erased (Seq.seq U32.t))
   preserves A.pts_to input #pm s
-  requires region scratch 0ul scratch_words t0
+  requires region scratch 0ul sha256_words t0
   requires pure (in_range s off len)
   returns r: state
-  ensures exists* t. region scratch 0ul scratch_words t
+  ensures exists* t. region scratch 0ul sha256_words t
   ensures pure (r == sha256 (message s off len))
 {
-  region_split scratch 0ul rounds_per_block scratch_words;
+  region_split scratch 0ul rounds_per_block sha256_words;
   with s1. assert (region scratch 0ul rounds_per_block s1);
   with b l s2. assert (region scratch 0ul rounds_per_block s1 ** region scratch b l s2);
   rewrite (region scratch 0ul rounds_per_block s1) as (region scratch schedule_base rounds_per_block s1);
@@ -210,6 +209,11 @@ fn digest (input: A.array U8.t) (off len: U32.t) (scratch: A.array U32.t)
     acc := r;
     j := vj + 1ul;
   };
-  region_join scratch 0ul rounds_per_block scratch_words;
+  with w. assert (region scratch schedule_base rounds_per_block w);
+  rewrite (region scratch schedule_base rounds_per_block w) as (region scratch 0ul rounds_per_block w);
+  with k. assert (region scratch constants_base rounds_per_block k);
+  rewrite (region scratch constants_base rounds_per_block k)
+    as (region scratch (U32.add 0ul rounds_per_block) (U32.sub sha256_words rounds_per_block) k);
+  region_join scratch 0ul rounds_per_block sha256_words;
   !acc
 }

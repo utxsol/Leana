@@ -212,3 +212,54 @@ fn check_obligations (input: A.array U8.t) (sec: U32.t) (len: capacity) (scratch
   obligations_unfold (view s sec len) (U32.v vp) (U32.v vi);
   ({ stream_status = ok; obligation_count = vi })
 }
+
+/// Scratch words used by a section of `len` words.
+let stream_words (len: capacity) : U32.t = mark_words + U32.mul clause_tables len
+
+/// Checks the whole stream. The marks are zeroed and the clause tables start empty, so the result does
+/// not depend on what the scratch held before.
+fn check_stream (input: A.array U8.t) (sec: U32.t) (len: capacity) (scratch: A.array U32.t)
+    (#pm: perm) (#s: erased bytes) (#t0: erased words)
+  preserves A.pts_to input #pm s
+  requires region scratch 0ul (stream_words len) t0
+  requires pure (lrat_section s sec len)
+  returns o: summary
+  ensures exists* t. region scratch 0ul (stream_words len) t
+  ensures pure (summarizes o (obligations (view s sec len) 0 0))
+{
+  region_split scratch 0ul mark_words (stream_words len);
+  with m. assert (region scratch 0ul mark_words m);
+  rewrite (region scratch 0ul mark_words m) as (region scratch marks_base mark_words m);
+  with r1. assert (region scratch (U32.add 0ul mark_words) (U32.sub (stream_words len) mark_words) r1);
+  rewrite (region scratch (U32.add 0ul mark_words) (U32.sub (stream_words len) mark_words) r1)
+    as (region scratch ids_base (U32.mul clause_tables len) r1);
+  region_split scratch ids_base len (U32.mul clause_tables len);
+  with r2. assert (region scratch (U32.add ids_base len) (U32.sub (U32.mul clause_tables len) len) r2);
+  rewrite (region scratch (U32.add ids_base len) (U32.sub (U32.mul clause_tables len) len) r2)
+    as (region scratch (offsets_base len) (U32.mul 2ul len) r2);
+  region_split scratch (offsets_base len) len (U32.mul 2ul len);
+  with r3. assert (region scratch (U32.add (offsets_base len) len) (U32.sub (U32.mul 2ul len) len) r3);
+  rewrite (region scratch (U32.add (offsets_base len) len) (U32.sub (U32.mul 2ul len) len) r3)
+    as (region scratch (counts_base len) len r3);
+  empty_table scratch len;
+  clear_marks scratch;
+  let o = check_obligations input sec len scratch;
+  with d bound. assert (table scratch len d ** marks_below scratch bound);
+  unfold (table scratch len d);
+  unfold (marks_below scratch bound);
+  with counts. assert (region scratch (counts_base len) len counts);
+  rewrite (region scratch (counts_base len) len counts)
+    as (region scratch (U32.add (offsets_base len) len) (U32.sub (U32.mul 2ul len) len) counts);
+  region_join scratch (offsets_base len) len (U32.mul 2ul len);
+  with firsts. assert (region scratch (offsets_base len) (U32.mul 2ul len) firsts);
+  rewrite (region scratch (offsets_base len) (U32.mul 2ul len) firsts)
+    as (region scratch (U32.add ids_base len) (U32.sub (U32.mul clause_tables len) len) firsts);
+  region_join scratch ids_base len (U32.mul clause_tables len);
+  with tables. assert (region scratch ids_base (U32.mul clause_tables len) tables);
+  rewrite (region scratch ids_base (U32.mul clause_tables len) tables)
+    as (region scratch (U32.add 0ul mark_words) (U32.sub (stream_words len) mark_words) tables);
+  with marks. assert (region scratch marks_base mark_words marks);
+  rewrite (region scratch marks_base mark_words marks) as (region scratch 0ul mark_words marks);
+  region_join scratch 0ul mark_words (stream_words len);
+  o
+}

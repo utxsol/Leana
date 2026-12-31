@@ -9,6 +9,7 @@ module Seq = FStar.Seq
 type bytes = Seq.seq U8.t
 
 /// Big-endian 32-bit word.
+[@@"opaque_to_smt"]
 let be32 (b0 b1 b2 b3: U8.t) : U32.t =
   let open FStar.UInt32 in
   Cast.uint8_to_uint32 b0 * 16777216ul + Cast.uint8_to_uint32 b1 * 65536ul +
@@ -122,6 +123,10 @@ let rec hash_blocks (m: bytes) (n: nat{n <= block_count (Seq.length m)}) : Tot s
 
 /// The digest, as the eight big-endian words H0..H7.
 let sha256 (m: bytes) : state = hash_blocks m (block_count (Seq.length m))
+
+let same_digest (s t: state) : bool =
+  s.a = t.a && s.b = t.b && s.c = t.c && s.d = t.d &&
+  s.e = t.e && s.f = t.f && s.g = t.g && s.h = t.h
 
 (* One-step unfoldings, so that proofs need no recursion fuel. *)
 let schedule_unfold (m: bytes) (j: nat{j < block_count (Seq.length m)}) (t: nat{t < 64})

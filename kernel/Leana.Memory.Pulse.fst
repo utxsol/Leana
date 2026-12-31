@@ -29,7 +29,7 @@ fn read_byte (b: A.array U8.t) (i: U32.t) (#p: perm) (#s: erased bytes)
 /// Reads the little-endian word at word index `base + i`.
 fn read_word (b: A.array U8.t) (base i: U32.t) (#p: perm) (#s: erased bytes)
   preserves A.pts_to b #p s
-  requires pure (4 * (U32.v base + U32.v i) + 4 <= Seq.length s /\ Seq.length s < pow2 32)
+  requires pure (4 * (U32.v base + U32.v i) + 4 <= Seq.length s /\ 4 * (U32.v base + U32.v i) + 4 < pow2 32)
   returns r: U32.t
   ensures pure (4 * (U32.v base + U32.v i) + 4 <= Seq.length s /\
                 r == word s (U32.v base + U32.v i))
@@ -102,16 +102,15 @@ fn region_split (a: A.array U32.t) (base n len: U32.t) (#s: erased words)
 
 /// Inverse of `region_split`.
 ghost
-fn region_join (a: A.array U32.t) (base n len: U32.t) (#s1 #s2: erased words)
-  requires pure (U32.v n <= U32.v len /\ U32.v base + U32.v len < pow2 32)
+fn region_join (a: A.array U32.t) (base n: U32.t)
+    (len: U32.t{U32.v n <= U32.v len /\ U32.v base + U32.v len < pow2 32}) (#s1 #s2: erased words)
   requires region a base n s1
-  requires exists* b l. region a b l s2 ** pure (U32.v b == U32.v base + U32.v n /\ U32.v l == U32.v len - U32.v n)
+  requires region a (U32.add base n) (U32.sub len n) s2
   ensures exists* s. region a base len s
 {
-  with b l. assert (region a b l s2);
   unfold (region a base n s1);
-  unfold (region a b l s2);
-  rewrite (R.pts_to_range a (U32.v b) (U32.v b + U32.v l) s2)
+  unfold (region a (U32.add base n) (U32.sub len n) s2);
+  rewrite (R.pts_to_range a (U32.v (U32.add base n)) (U32.v (U32.add base n) + U32.v (U32.sub len n)) s2)
     as (R.pts_to_range a (U32.v base + U32.v n) (U32.v base + U32.v len) s2);
   R.pts_to_range_join a (U32.v base) (U32.v base + U32.v n) (U32.v base + U32.v len);
   fold (region a base len (Seq.append s1 s2));

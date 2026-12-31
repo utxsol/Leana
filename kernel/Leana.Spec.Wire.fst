@@ -13,6 +13,7 @@ type bytes = Seq.seq U8.t
 type words = Seq.seq U32.t
 
 /// Little-endian 32-bit word.
+[@@"opaque_to_smt"]
 let le32 (b0 b1 b2 b3: U8.t) : U32.t =
   let open FStar.UInt32 in
   Cast.uint8_to_uint32 b0 + Cast.uint8_to_uint32 b1 * 256ul +
@@ -86,17 +87,37 @@ let digest_field (b: bytes{64 <= Seq.length b}) : SHA.state = {
 let needed_scratch (h: header) : U32.t =
   required_words h.node_count h.aux_words h.lrat_words h.sbpf_words
 
-/// Stage 1, in the order fixed by section 8, for a caller that supplies `scratch_len` scratch words.
+/// The header checks of Stage 1, in the order fixed by section 8, for a caller that supplies
+/// `scratch_len` words of scratch.
+let header_status (b: bytes{64 <= Seq.length b}) (scratch_len: nat) : U32.t =
+  let h = parse_header b in
+  if word b 0 <> magic then err_hdr_bad_magic
+  else if major_version h.version <> supported_major_version then err_hdr_unsupported_version
+  else if U32.gte h.flags first_reserved_flag then err_hdr_reserved_bits
+  else if exceeds_ceiling h then err_hdr_capacity_exceeded
+  else if scratch_len < U32.v (needed_scratch h) then err_hdr_capacity_exceeded
+  else if Seq.length b <> 4 * file_words h then err_hdr_length_mismatch
+  else if flag_section_conflict h then err_hdr_flag_section_conflict
+  else ok
+
+let digest_matches (b: bytes{64 <= Seq.length b}) : bool =
+  SHA.same_digest (digest_field b) (SHA.sha256 (Seq.slice b 64 (Seq.length b)))
+
+/// Stage 1: the header checks, then the payload digest.
 let stage1 (b: bytes) (scratch_len: nat) : U32.t =
   if Seq.length b < 64 then err_hdr_truncated
   else
-    let h = parse_header b in
-    if word b 0 <> magic then err_hdr_bad_magic
-    else if major_version h.version <> supported_major_version then err_hdr_unsupported_version
-    else if U32.gte h.flags first_reserved_flag then err_hdr_reserved_bits
-    else if exceeds_ceiling h then err_hdr_capacity_exceeded
-    else if scratch_len < U32.v (needed_scratch h) then err_hdr_capacity_exceeded
-    else if Seq.length b <> 4 * file_words h then err_hdr_length_mismatch
-    else if flag_section_conflict h then err_hdr_flag_section_conflict
-    else if digest_field b <> SHA.sha256 (Seq.slice b 64 (Seq.length b)) then err_hdr_sha256_mismatch
-    else ok
+    let status = header_status b scratch_len in
+    if status <> ok then status
+    else if digest_matches b then ok
+    else err_hdr_sha256_mismatch
+
+/// Buffers that pass the ceiling, scratch and exact-size checks.
+let sized (b: bytes) : prop =
+  64 <= Seq.length b /\ not (exceeds_ceiling (parse_header b)) /\
+  Seq.length b == 4 * file_words (parse_header b)
+
+let header_status_sized (b: bytes{64 <= Seq.length b}) (scratch_len: nat)
+  : Lemma (requires header_status b scratch_len = ok)
+          (ensures sized b /\ U32.v (needed_scratch (parse_header b)) <= scratch_len)
+  = ()
