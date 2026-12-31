@@ -54,13 +54,17 @@ module BytecodeCheck =
         elif isStore slot then ValueSome slot.Destination
         else ValueNone
 
-    /// Memory addressed through r10 stays inside one frame, below its top.
-    let private checkStackAccess (slot: Slot) : Result<unit, BytecodeFault> =
+    /// Memory addressed through r10 stays inside the function's own frame, below its top.
+    ///
+    /// The bound is the function's `FrameBytes`: docs/LLIR.md section 5, invariant 4 caps the emitted
+    /// frame at "the LLIR header's frame_bytes", which is per function. That is never above the
+    /// module-wide `stack_frame_bytes` of docs/LSBPF.md section 3, so it satisfies both.
+    let private checkStackAccess (frameBytes: uint32) (slot: Slot) : Result<unit, BytecodeFault> =
         match baseRegister slot with
         | ValueSome register when register = Isa.FramePointer ->
             let offset = int slot.Offset
             let deepEnough = offset + accessBytes[slot.Opcode] <= 0
-            let inFrame = offset >= -(int Limits.MaxFrameBytes) && deepEnough
+            let inFrame = offset >= -(int frameBytes) && deepEnough
             Results.require inFrame (StackAccessOutOfFrame offset)
         | ValueSome _
         | ValueNone -> Ok()
@@ -198,11 +202,13 @@ module BytecodeCheck =
         |> Set.toList
         |> Results.iter (fun next -> Results.require (ends (next - 1)) (IllegalBytecode(next - 1, FallsOffTheEnd)))
 
-    let check (text: AssembledText) : Result<unit, SbpfError> =
+    /// `frames` holds the `FrameBytes` of every function in the text.
+    let check (frames: Map<FunctionId, uint32>) (text: AssembledText) : Result<unit, SbpfError> =
         result {
             let! starts = instructionStarts text.Slots
             let startSet = Set.ofList starts
             let entries = text.Functions |> Map.values |> Set.ofSeq
+            let frameAt = text.Functions |> Map.toList |> List.map (fun (func, entry) -> entry, frames[func]) |> Map.ofList
 
             let checkOne pc =
                 let slot = text.Slots[pc]
@@ -210,7 +216,7 @@ module BytecodeCheck =
                 result {
                     do! checkEncoding slot
                     do! checkRegisters (isStore slot) slot
-                    do! checkStackAccess slot
+                    do! checkStackAccess frameAt[functionOf entries pc] slot
                     do! checkTarget text entries startSet pc slot
                 }
                 |> Result.mapError (fun fault -> IllegalBytecode(pc, fault))
