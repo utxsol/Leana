@@ -1,0 +1,28 @@
+[package]
+name = "leana-litesvm-runner"
+description = "Runs one sBPF program in LiteSVM (Agave 4.3.2) for leana-diff"
+version = "1.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Its own workspace, so cargo never looks for one further up the tree.
+[workspace]
+exclude = ["litesvm-src"]
+
+[dependencies]
+# `litesvm-src` is a symlink to the flake's pinned LITESVM_SRC, created by gate.sh.
+litesvm = { path = "litesvm-src/crates/litesvm" }
+hex = "=0.4.3"
+solana-account = "=4.7.0"
+solana-address = "=2.9.1"
+solana-compute-budget = "=4.3.2"
+solana-instruction = "=3.5.1"
+solana-keypair = "=3.1.2"
+solana-message = "=4.6.0"
+solana-signer = "=3.0.1"
+solana-transaction = "=4.3.0"
+
+[profile.release]
+opt-level = 2
+debug = false
