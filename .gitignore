@@ -59,3 +59,7 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# F* verification cache and self-check binaries
+.fstar-cache/
+generated/c/build/
