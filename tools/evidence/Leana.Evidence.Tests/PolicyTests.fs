@@ -52,6 +52,20 @@ let ``G1 needs every evidence class and the rehearsal can never be approved`` ()
         Assert.False rehearsal.Approvable
     }
 
+[<Fact>]
+let ``the committed scan allowances excuse the test name and no other host`` () =
+    task {
+        let! policy = readCommitted ()
+
+        let scan (line: string) =
+            let bytes = System.Text.Encoding.UTF8.GetBytes line
+            Scan.document Sample.identity policy.ScanAllowances "audit/runs/parity/stdout.log" bytes Sample.none
+
+        do! scan "Passed Leana.Codegen.X64.Tests.CompilerTests.internal functions are local" |> Expect.ok
+        let! other = scan ("connected to db1.corp." + "internal") |> Expect.error
+        Assert.True other.IsSensitiveData
+    }
+
 let private withFirstClass (change: CommandClass -> CommandClass) : Policy =
     { Sample.policy with
         CommandClasses = change Sample.policy.CommandClasses.Head :: Sample.policy.CommandClasses.Tail }

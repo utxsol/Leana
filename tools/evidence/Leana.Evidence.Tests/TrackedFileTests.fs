@@ -156,8 +156,7 @@ let private recordEveryClass (repository: Sample.Repository) (policy: Policy) : 
 
 /// The paths of LTCB-AUDIT section 4 that come from tracked files.
 let private auditPackage: string list =
-    [ "audit/repro-manifest.json"
-      "audit/policy.json"
+    [ "audit/policy.json"
       "audit/kernel-proofs/Leana.Types.fst"
       "audit/kernel-proofs/Leana.Entry.Pulse.fst"
       "audit/c11-tcb/leana_verify.c"
@@ -189,6 +188,5 @@ let ``the committed policy bundles this repository's tracked files without clash
                 Collection.collect repository.Workspace policy Sample.identity request Sample.none |> Expect.ok
 
             let packaged = collected.Record.Manifest.Files |> List.map _.Path |> Set.ofList
-            let absent = auditPackage |> List.filter (fun path -> path <> Schema.ManifestEntry && not (packaged.Contains path))
-            Assert.Empty absent
+            Assert.Empty(auditPackage |> List.filter (packaged.Contains >> not))
         })

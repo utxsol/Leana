@@ -61,7 +61,7 @@ evidence upload --record "$record" --stores "$stores" --store github
 evidence validate --record "$record" --stores "$stores" --store github --reviewer NAME
 
 # 6. Record the project owner's approval and where it was given.
-evidence record-approval --record "$record" --by NAME --reference TEXT
+evidence record-approval --record "$record" --stores "$stores" --by NAME --reference TEXT
 
 # 7. Publish each candidate. From here on it is accepted and immutable.
 evidence publish --record "$record" --stores "$stores" --store github
@@ -70,8 +70,8 @@ evidence publish --record "$record" --stores "$stores" --store github
 evidence approve --record "$record" --stores "$stores"
 ```
 
-Steps 4, 5 and 7 are repeated for each store. Publishing needs a passing validation of every required
-store and the approval. Step 8 fails, and writes nothing, unless every required store returns an
+Steps 4, 5 and 7 are repeated for each store. The approval can be recorded only once every required
+store has a passing validation, and publishing needs both. Step 8 fails, and writes nothing, unless every required store returns an
 intact copy that is accepted and immutable. No gate may be tagged before it has succeeded.
 
 A failed validation stays on record. Collect a new revision with
@@ -112,6 +112,8 @@ knows the user and machine names only on the machine it runs on, so collect wher
 
 - An administrator of the GitHub account can still delete a release, or the whole repository.
 - Root on the VPS can clear the immutable attribute and then change or delete a file.
+- The attribute protects the file, not its place: whoever may write a directory above it can rename
+  that directory, which makes the copy look missing.
 - The names of reviewers and approvers are recorded, not authenticated.
 
 The tool cannot prevent these. `approve` and `audit` detect a missing or altered copy in either store,

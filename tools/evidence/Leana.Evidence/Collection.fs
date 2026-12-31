@@ -155,7 +155,8 @@ let private fileEntries
     (files: string list)
     : Result<Bundle.Entry list, EvidenceError> =
     let unsafe = files |> List.filter (Files.isSafeRelativePath >> not)
-    let linked = files |> List.filter (fun file -> Files.hasLinkedParent root file || Files.isLink(Path.Combine(root, file)))
+    let isLinked file = Files.hasLinkedParent root file || Files.isLink (Path.Combine(root, file))
+    let linked = files |> List.filter isLinked
 
     let findings =
         (unsafe |> List.map (fun file -> $"'{file}' is not a safe relative path"))
@@ -208,7 +209,12 @@ let private selectPinned (root: string) (policy: Policy) (cancel: CancellationTo
         return { Specs = specs; Pins = pins }
     }
 
-let private specRevision (root: string) (policy: Policy) (specs: string list) (cancel: CancellationToken) : TaskResult<SpecRevision> =
+let private specRevision
+    (root: string)
+    (policy: Policy)
+    (specs: string list)
+    (cancel: CancellationToken)
+    : TaskResult<SpecRevision> =
     taskResult {
         let! tagCommit = Git.objectId root $"{policy.SpecTag}^{{commit}}" cancel
 
