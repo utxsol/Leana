@@ -268,6 +268,14 @@ let private hidden: byte[] = "text that no entry holds"B
 let private emptyMember: byte[] =
     [| 0x1Fuy; 0x8Buy; 8uy; 0uy; 0uy; 0uy; 0uy; 0uy; 0uy; 3uy; 3uy; 0uy; 0uy; 0uy; 0uy; 0uy; 0uy; 0uy; 0uy; 0uy |]
 
+/// Puts a copy of the trailer exactly where a decompressor that reads in buffers of this size stops,
+/// so that only the unread bytes behind it give the addition away.
+let private plantedTrailer (bufferSize: int) (bytes: byte[]) : byte[] =
+    let data = bytes[.. bytes.Length - 9]
+    let trailer = bytes[bytes.Length - 8 ..]
+    let filler = Array.zeroCreate<byte> (max 0 (10 + bufferSize - data.Length))
+    Array.concat [ data; filler; trailer; hidden; trailer ]
+
 /// Ways to carry content that a reader of the archive's entries never sees.
 let private smugglings: (string * (byte[] -> byte[])) list =
     let trailerOf (bytes: byte[]) = bytes[bytes.Length - 8 ..]
@@ -280,6 +288,10 @@ let private smugglings: (string * (byte[] -> byte[])) list =
       "junk before the trailer",
       fun bytes -> Array.concat [ bytes[.. bytes.Length - 9]; hidden; trailerOf bytes ]
       "junk and a copied trailer", fun bytes -> Array.concat [ bytes; hidden; trailerOf bytes ]
+      "a trailer planted after 4 KiB", plantedTrailer 4096
+      "a trailer planted after 8 KiB", plantedTrailer 8192
+      "a trailer planted after 16 KiB", plantedTrailer 16384
+      "a trailer planted after 64 KiB", plantedTrailer 65536
       "a modification time", fun bytes -> Array.mapi (fun i b -> if i = 4 then 1uy else b) bytes
       "a wrong checksum", fun bytes -> Array.mapi (fun i b -> if i = bytes.Length - 8 then b ^^^ 1uy else b) bytes ]
 
