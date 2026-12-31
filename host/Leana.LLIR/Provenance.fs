@@ -2,13 +2,11 @@ namespace Leana.LLIR
 
 /// Where a region lies in memory, as far as the validator can work it out.
 ///
-/// This is not an `Address`. An address says how a backend forms a pointer in this function. An
-/// origin says which older region the pointer is known to point into, whoever formed it. Only the
-/// check that two regions are neighbours reads it. It is internal, so no backend can.
-///
-/// `Within(root, offset)` states: this region starts `offset` bytes after the region that `root`
-/// held when it was last defined.
+/// This is not an `Address`. An address says how a backend forms a pointer in one function. An
+/// origin says which older region that pointer is known to point into, whoever formed it. Only the
+/// check that two joined regions are neighbours reads origins. They are internal, so no backend can.
 type internal Origin =
+    /// The region starts `offset` bytes after the region that `root` held when it was last defined.
     | Within of root: ValueId * offset: uint32
     | InSlot of SlotWindow
 
@@ -21,6 +19,8 @@ type internal ResultOrigin =
 /// The results of functions that were already checked. Nothing in a module can state one.
 type internal Summaries = Map<FunctionId, ResultOrigin list>
 
+/// How origins cross block and call boundaries. Every `originOf` returns `ValueNone` for an
+/// operand that is not a region. All counts must already have been checked by typing.
 module internal Provenance =
 
     /// The origin of a region about which nothing older is known.
@@ -36,77 +36,87 @@ module internal Provenance =
 
     let areNeighbours (low: Origin) (lowLength: uint32) (high: Origin) : bool = high = advance low lowLength
 
-    let private ofOperand (originOf: ValueId -> Origin option) (operand: Operand) : Origin option =
-        match operand with
-        | Value value -> originOf value
-        | Literal _ -> None
+    /// What the forward, or the backward, edges into a block pass, listed for each parameter.
+    /// Empty if there are no such edges.
+    let private passed (flow: ControlFlow) (block: BlockId) (backward: bool) : Operand list list =
+        flow.Predecessors.TryFind block
+        |> Option.defaultValue []
+        |> List.distinct
+        |> List.filter (fun source -> ControlFlow.isBackward flow source block = backward)
+        |> List.collect (fun source -> Operations.edges flow.Blocks[source].Terminator)
+        |> List.filter (fun edge -> edge.Target = block)
+        |> List.map _.Arguments
+        |> List.transpose
 
-    /// Where a call's result lies, given where its arguments lie.
-    let ofResult originOf (arguments: Operand list) (result': ValueId, summary: ResultOrigin) : Origin =
-        match summary with
-        | UnknownOrigin -> own result'
-        | InsideArgument(index, offset) ->
-            match ofOperand originOf arguments[index] with
-            | Some origin -> advance origin offset
-            | None -> own result'
+    /// The parameters of a block that every forward edge gives the same origin, with that origin.
+    /// Forward predecessors must have been typed, which reverse postorder ensures.
+    let entering
+        (originOf: Operand -> Origin voption)
+        (flow: ControlFlow)
+        (block: Block)
+        : (ValueId * Origin) list =
+        match passed flow block.Id false with
+        | [] -> []
+        | columns ->
+            List.zip block.Parameters columns
+            |> List.choose (fun (parameter, given) ->
+                match given |> List.map originOf |> List.distinct with
+                | [ ValueSome agreed ] -> Some(parameter.Id, agreed)
+                | _ -> None)
 
-    /// The origins of a block's parameters. One keeps an origin only if every forward edge gives it
-    /// the same one. Forward predecessors come first in the order blocks are checked in. A loop's
-    /// backward edge does not, so `contradicted` compares it once its block has been checked.
-    let ofParameters originOf (flow: ControlFlow) (block: BlockId) (parameters: ValueId list) : Origin list =
-        let given =
-            flow.Predecessors.TryFind block
-            |> Option.defaultValue []
-            |> List.distinct
-            |> List.filter (fun source -> not (ControlFlow.isBackward flow source block))
-            |> List.collect (fun source -> Operations.edges flow.Blocks[source].Terminator)
-            |> List.filter (fun edge -> edge.Target = block)
-            |> List.map (fun edge -> List.map (ofOperand originOf) edge.Arguments)
+    /// The results of a call that the callee's summary places inside one of its arguments.
+    let returning
+        (originOf: Operand -> Origin voption)
+        (summary: ResultOrigin list)
+        (call: CallOperation)
+        : (ValueId * Origin) list =
+        List.zip call.Results summary
+        |> List.choose (fun (value, result') ->
+            match result' with
+            | UnknownOrigin -> None
+            | InsideArgument(index, offset) ->
+                match originOf call.Arguments[index] with
+                | ValueSome origin -> Some(value, advance origin offset)
+                | ValueNone -> None)
 
-        let agree left right = if left = right then left else None
+    /// Each parameter that a backward edge passes to, with what those edges pass.
+    let loopParameters (flow: ControlFlow) : (ValueId * Operand list) list =
+        flow.Order
+        |> List.collect (fun block ->
+            match passed flow block.Id true with
+            | [] -> []
+            | columns -> List.zip (block.Parameters |> List.map _.Id) columns)
 
-        match given with
-        | [] -> List.map own parameters
-        | first :: others ->
-            List.fold (List.map2 agree) first others
-            |> List.map2 (fun parameter agreed -> agreed |> Option.defaultValue (own parameter)) parameters
-
-    let private passedBack (flow: ControlFlow) : (ValueId * Operand) list =
-        ControlFlow.latches flow
-        |> List.collect (fun (_, loop) ->
-            List.zip (flow.Blocks[loop.Header.Target].Parameters |> List.map _.Id) loop.Header.Arguments)
-
-    let loopParameters (flow: ControlFlow) : Set<ValueId> = passedBack flow |> List.map fst |> Set.ofList
-
-    /// Loop parameters whose origin the loop's body does not preserve. A parameter that is its own
-    /// origin claims nothing, so nothing can contradict it.
-    let contradicted originOf (flow: ControlFlow) : Set<ValueId> =
-        passedBack flow
-        |> List.filter (fun (parameter, argument) ->
-            match originOf parameter with
-            | Some claimed -> claimed <> own parameter && ofOperand originOf argument <> Some claimed
+    /// Loop parameters with a claim that some backward edge does not hand back.
+    let contradicted (originOf: Operand -> Origin voption) (claims: Map<ValueId, Origin>) flow : Set<ValueId> =
+        loopParameters flow
+        |> List.filter (fun (parameter, given) ->
+            match claims.TryFind parameter with
+            | Some claimed -> given |> List.exists (fun argument -> originOf argument <> ValueSome claimed)
             | None -> false)
         |> List.map fst
         |> Set.ofList
 
-    /// What every return agrees on about each of `results` results.
-    let summarize originOf (flow: ControlFlow) (results: int) : ResultOrigin list =
+    /// What every return agrees on about each of `results` results. A function that never returns
+    /// says nothing.
+    let summarize (originOf: Operand -> Origin voption) (flow: ControlFlow) (results: int) : ResultOrigin list =
         let parameters = flow.Order.Head.Parameters
 
-        let inArguments operand =
-            match ofOperand originOf operand with
-            | Some(Within(root, offset)) ->
-                match parameters |> List.tryFindIndex (fun parameter -> parameter.Id = root) with
-                | Some index -> InsideArgument(index, offset)
-                | None -> UnknownOrigin
-            | Some(InSlot _)
-            | None -> UnknownOrigin
+        let inArgument operand =
+            match originOf operand with
+            | ValueSome(Within(root, offset)) ->
+                parameters
+                |> List.tryFindIndex (fun parameter -> parameter.Id = root)
+                |> Option.map (fun index -> InsideArgument(index, offset))
+                |> Option.defaultValue UnknownOrigin
+            | ValueSome(InSlot _)
+            | ValueNone -> UnknownOrigin
 
         let returned =
             flow.Order
             |> List.choose (fun block ->
                 match block.Terminator with
-                | Return(values, _) -> Some(List.map inArguments values)
+                | Return(values, _) -> Some(List.map inArgument values)
                 | Branch _
                 | BranchIf _
                 | BranchLoopBack _
