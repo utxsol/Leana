@@ -6,3 +6,5 @@ type X64Error =
     /// docs/LLIR.md section 5 lowers syscalls to a host shim that no document defines yet.
     | SyscallWithoutHostShim of FunctionId * Syscall
     | FrameBudgetExceeded of FunctionId * needed: uint32 * available: uint32
+    /// The linker gives this name a meaning of its own.
+    | ReservedSymbolName of string

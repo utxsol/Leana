@@ -161,3 +161,73 @@ let ``saved registers and spills must fit the declared frame`` () =
     match Validator.validate cramped |> orFail |> X64Compiler.compile with
     | Error(FrameBudgetExceeded(FunctionId 0, needed, 0u)) -> Assert.True(needed > 40u)
     | other -> Assert.Fail $"{Result.map ignore other}"
+
+// ---- Names the linker or loader treats specially ----
+
+[<Theory>]
+[<InlineData("_init")>]
+[<InlineData("_fini")>]
+[<InlineData("_GLOBAL_OFFSET_TABLE_")>]
+let ``names with a meaning to the linker are refused`` (name: string) =
+    rejects (ReservedSymbolName name) (moduleOf [ named 0 name leaf ])
+
+/// Gives a function another name of the same length behind the compiler's back.
+let private renamed (before: string) (after: string) (program: X64Program) : X64Program =
+    let latin = System.Text.Encoding.Latin1
+
+    { Object = latin.GetString(program.Object).Replace(before, after) |> latin.GetBytes
+      Functions =
+        program.Functions
+        |> List.map (fun info ->
+            { info with
+                Name = info.Name.Replace(before, after) }) }
+
+[<Theory>]
+[<InlineData("_init")>]
+[<InlineData("_fini")>]
+let ``the linker is told not to run a function because of its name`` (name: string) =
+    withDirectory (fun directory ->
+        task {
+            let program = compiled (moduleOf [ named 0 "other" leaf ]) |> renamed "other" name
+            let! library = Toolchain.build program directory "sample" CancellationToken.None
+            let! symbols = tool "llvm-readelf" [ "--dyn-syms"; orFail library ]
+            Assert.Contains(name, symbols)
+        })
+
+let private callsSymbol (symbol: string) : Module =
+    let call =
+        ExternCCall
+            { Result = v 1
+              Symbol = symbol
+              Arguments = [ use' 0 ]
+              Cu = cuFrom Cu 91 }
+
+    { moduleOf [ straight [ bv64 ] (Single bv64) [ call ] (Return([ use' 1 ], v 91)) ] with
+        Profile = NativeX64Ext
+        ExternSymbols = [ symbol ] }
+
+let private buildCalling (symbol: string) =
+    withDirectory (fun directory ->
+        Toolchain.build (compiled (callsSymbol symbol)) directory "sample" CancellationToken.None)
+
+[<Fact>]
+let ``a call to an external function goes through its linkage entry`` () =
+    task {
+        let! built = buildCalling "labs"
+        orFail built |> ignore
+    }
+
+/// The linker defines these itself, as addresses of data or of the end of the code.
+[<Theory>]
+[<InlineData("_DYNAMIC")>]
+[<InlineData("_GLOBAL_OFFSET_TABLE_")>]
+[<InlineData("__ehdr_start")>]
+[<InlineData("_end")>]
+[<InlineData("_etext")>]
+[<InlineData("__bss_start")>]
+let ``a call to something that is not a function is refused`` (symbol: string) =
+    task {
+        match! buildCalling symbol with
+        | Error(AuditFailed(_, [ CallTargetNotAFunction _ ])) -> ()
+        | other -> Assert.Fail $"{other}"
+    }

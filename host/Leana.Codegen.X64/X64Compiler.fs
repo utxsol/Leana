@@ -60,11 +60,22 @@ module X64Compiler =
           CanTrap = List.contains Trap lowered.Code
           CallsExtern = callsExtern lowered.Code }
 
+    /// Whatever links the object, a function called `_init` or `_fini` would run when the library is
+    /// loaded or unloaded, which docs/LX64-ABI.md section 5 rules out. The third cannot be defined.
+    let private reservedNames = Set.ofList [ "_init"; "_fini"; "_GLOBAL_OFFSET_TABLE_" ]
+
+    let private checkNames (functions: Function list) : Result<unit, X64Error> =
+        match functions |> List.tryFind (fun func -> reservedNames.Contains func.Name) with
+        | Some func -> Error(ReservedSymbolName func.Name)
+        | None -> Ok()
+
     let compile (validated: ValidatedModule) : Result<X64Program, X64Error> =
         let llir = validated.Module
 
-        llir.Functions
-        |> Results.map (fun func -> FunctionLowering.lower (validated.Facts func.Id) func)
+        checkNames llir.Functions
+        |> Result.bind (fun () ->
+            llir.Functions
+            |> Results.map (fun func -> FunctionLowering.lower (validated.Facts func.Id) func))
         |> Result.map (fun lowered ->
             let text = TextLayout.layOut lowered
             let unwind = List.zip text.Functions (lowered |> List.map _.Saved) |> UnwindTable.build
