@@ -105,30 +105,40 @@ let acceptedRows: objnull array list =
 [<Theory; MemberData(nameof acceptedRows)>]
 let ``pieces that every path leaves in place can be used together`` (source: string) = accept source |> ignore
 
+/// A reason, without its offsets and places.
+let private kindOf (reason: PartsApart) : string =
+    match reason with
+    | SeparateOrigins -> "separate"
+    | WrongLayout(misplacement, _, _) -> $"{misplacement}"
+    | LostTrack(_, _) -> "lost"
+
 let refusedRows: objnull array list =
     [ // Only one arm swaps.
-      toRegion "let (a, b) := split_at r 4; let (a, b) := if x == 0 then (a, b) else (b, a); join a b"
-      toRegion "let (a, b) := split_at r 4; let (a, b) := if x == 0 then (b, a) else (a, b); join a b"
+      toRegion "let (a, b) := split_at r 4; let (a, b) := if x == 0 then (a, b) else (b, a); join a b", "lost"
+      toRegion "let (a, b) := split_at r 4; let (a, b) := if x == 0 then (b, a) else (a, b); join a b", "lost"
       // Both do.
-      toRegion "let (a, b) := split_at r 4; let (a, b) := if x == 0 then (b, a) else (b, a); join a b"
+      toRegion "let (a, b) := split_at r 4; let (a, b) := if x == 0 then (b, a) else (b, a); join a b", "WrongOrder"
       // A gap, and an overlap in the order.
       toRegion
           "let (a, rest) := split_at r 2; let (b, c) := split_at rest 4;
-           let b := if x == 0 then save b x else b; join (join a c) b"
+           let b := if x == 0 then save b x else b; join (join a c) b",
+      "Gap"
       // An empty piece from the end does not go in front.
-      toRegion "let (r, end) := split_at r 8; let r := if x == 0 then pass r else r; join end r"
-      toRegion "let (none, r) := split_at r 0; let r := if x == 0 then pass r else r; join r none"
+      toRegion "let (r, end) := split_at r 8; let r := if x == 0 then pass r else r; join end r", "WrongOrder"
+      toRegion "let (none, r) := split_at r 0; let r := if x == 0 then pass r else r; join r none", "WrongOrder"
       // What is in front of the high part is not in front of the whole.
       toRegion
           "let (a, rest) := split_at r 2; let (b, c) := split_at rest 2;
-           let bc := if x == 0 then join b c else join b c; let (b, c) := split_at bc 2; join (join a c) b" ]
-    |> List.map (fun source -> [| box source |])
+           let bc := if x == 0 then join b c else join b c; let (b, c) := split_at bc 2; join (join a c) b",
+      "Gap" ]
+    |> List.map (fun (source, reason) -> [| box source; box reason |])
 
 [<Theory; MemberData(nameof refusedRows)>]
-let ``pieces that some path leaves apart cannot be joined`` (source: string) =
+let ``pieces that some path leaves apart cannot be joined`` (source: string, reason: string) =
     match Compiler.compile source with
     | Ok _ -> Assert.Fail "accepted"
-    | Error error -> Assert.Equal(Refused JoinNotAdjacent, error.Fault)
+    | Error { Fault = PartsNotAdjacent(_, _, actual) } -> Assert.Equal(reason, kindOf actual)
+    | Error error -> Assert.Fail $"{error}"
 
 // ---- Random programs ----
 
@@ -144,7 +154,7 @@ let private sourceOf (program: Program) : string =
 let private verdictOf (source: string) : Result<Verdict, FrontendError> =
     match Compiler.compile source with
     | Ok _ -> Ok Accepted
-    | Error { Fault = Refused JoinNotAdjacent } -> Ok NotNeighbours
+    | Error { Fault = PartsNotAdjacent _ } -> Ok NotNeighbours
     | Error { Fault = LinearValueUsedTwice _ } -> Ok UsedTwice
     | Error { Fault = LinearValueUnused _ } -> Ok Unused
     | Error other -> Error other

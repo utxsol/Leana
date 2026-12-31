@@ -5,15 +5,19 @@ namespace Leana.LLIR
 /// This is not an `Address`. An address says how a backend forms a pointer in one function. An
 /// origin says which older region that pointer is known to point into, whoever formed it. Only the
 /// check that two joined regions are neighbours reads origins. They are internal, so no backend can.
+///
+/// Offsets are 64 bits wide: regions that were joined across blocks can be split and joined again
+/// far past the end of the region the offsets are counted from.
 type internal Origin =
-    /// The region starts `offset` bytes after the region that `root` held when it was last defined.
-    | Within of root: ValueId * offset: uint32
-    | InSlot of SlotWindow
+    /// The region starts `offset` bytes after the start of the region that `root` held when it was
+    /// last defined.
+    | Within of root: ValueId * offset: int64
+    | InSlot of slot: SlotId * start: int64
 
 /// What a caller learns about one result of a function, worked out from the function's body.
 type internal ResultOrigin =
     /// On every path the result starts this many bytes into the region passed as that argument.
-    | InsideArgument of index: int * offset: uint32
+    | InsideArgument of index: int * offset: int64
     | UnknownOrigin
 
 /// The results of functions that were already checked. Nothing in a module can state one.
@@ -21,48 +25,74 @@ type internal Summaries = Map<FunctionId, ResultOrigin list>
 
 /// How origins cross block and call boundaries. Every `originOf` returns `ValueNone` for an
 /// operand that is not a region. All counts must already have been checked by typing.
+///
+/// An origin's root is always defined in a block that dominates wherever the origin is used, so it
+/// means the value that block defined when it was last entered. Instructions and calls only take
+/// origins from values of their own block. A block parameter only takes one that every forward edge
+/// gives it, and a path reaches a block through a forward edge before any backward one, because
+/// every backward edge goes to a block that dominates its source.
 module internal Provenance =
 
     /// The origin of a region about which nothing older is known.
-    let own (value: ValueId) : Origin = Within(value, 0u)
+    let own (value: ValueId) : Origin = Within(value, 0L)
 
-    let advance (origin: Origin) (bytes: uint32) : Origin =
+    let advance (origin: Origin) (bytes: int64) : Origin =
         match origin with
         | Within(root, offset) -> Within(root, offset + bytes)
-        | InSlot window ->
-            InSlot
-                { window with
-                    Start = window.Start + bytes }
+        | InSlot(slot, start) -> InSlot(slot, start + bytes)
 
-    let areNeighbours (low: Origin) (lowLength: uint32) (high: Origin) : bool = high = advance low lowLength
+    /// Where two origins start, if both are counted from the same older region.
+    let startsOf (first: Origin) (second: Origin) : struct (int64 * int64) voption =
+        match first, second with
+        | Within(root, start), Within(other, next) when root = other -> ValueSome(struct (start, next))
+        | InSlot(slot, start), InSlot(other, next) when slot = other -> ValueSome(struct (start, next))
+        | Within _, Within _
+        | InSlot _, InSlot _
+        | Within _, InSlot _
+        | InSlot _, Within _ -> ValueNone
 
-    /// What the forward, or the backward, edges into a block pass, listed for each parameter.
-    /// Empty if there are no such edges.
-    let private passed (flow: ControlFlow) (block: BlockId) (backward: bool) : Operand list list =
-        flow.Predecessors.TryFind block
+    let private isRegion (parameter: Parameter) : bool =
+        match parameter.Type with
+        | Region _ -> true
+        | Scalar _
+        | StackToken _
+        | CuToken -> false
+
+    let private regionParameters (block: Block) : ValueId list =
+        block.Parameters |> List.filter isRegion |> List.map _.Id
+
+    let private regionArguments (block: Block) (arguments: Operand list) : Operand list =
+        let keep parameter argument kept =
+            if isRegion parameter then argument :: kept else kept
+
+        List.foldBack2 keep block.Parameters arguments []
+
+    /// What each forward, or each backward, edge into a block passes to its region parameters.
+    let private passed (flow: ControlFlow) (block: Block) (backward: bool) : Operand list list =
+        flow.Predecessors.TryFind block.Id
         |> Option.defaultValue []
         |> List.distinct
-        |> List.filter (fun source -> ControlFlow.isBackward flow source block = backward)
+        |> List.filter (fun source -> ControlFlow.isBackward flow source block.Id = backward)
         |> List.collect (fun source -> Operations.edges flow.Blocks[source].Terminator)
-        |> List.filter (fun edge -> edge.Target = block)
-        |> List.map _.Arguments
-        |> List.transpose
+        |> List.filter (fun edge -> edge.Target = block.Id)
+        |> List.map (fun edge -> regionArguments block edge.Arguments)
 
-    /// The parameters of a block that every forward edge gives the same origin, with that origin.
-    /// Forward predecessors must have been typed, which reverse postorder ensures.
+    /// For each region parameter of a block, the origin that every forward edge gives it, or
+    /// `ValueNone` if they differ. Empty for the entry block. Forward predecessors must have been
+    /// typed, which reverse postorder ensures.
     let entering
         (originOf: Operand -> Origin voption)
         (flow: ControlFlow)
         (block: Block)
-        : (ValueId * Origin) list =
-        match passed flow block.Id false with
+        : (ValueId * Origin voption) list =
+        let meet (agreed: Origin voption) (argument: Operand) =
+            if agreed = originOf argument then agreed else ValueNone
+
+        match passed flow block false with
         | [] -> []
-        | columns ->
-            List.zip block.Parameters columns
-            |> List.choose (fun (parameter, given) ->
-                match given |> List.map originOf |> List.distinct with
-                | [ ValueSome agreed ] -> Some(parameter.Id, agreed)
-                | _ -> None)
+        | first :: others ->
+            let agreed = others |> List.fold (List.map2 meet) (List.map originOf first)
+            List.zip (regionParameters block) agreed
 
     /// The results of a call that the callee's summary places inside one of its arguments.
     let returning
@@ -79,13 +109,13 @@ module internal Provenance =
                 | ValueSome origin -> Some(value, advance origin offset)
                 | ValueNone -> None)
 
-    /// Each parameter that a backward edge passes to, with what those edges pass.
+    /// Each region parameter that a backward edge passes to, with what those edges pass.
     let loopParameters (flow: ControlFlow) : (ValueId * Operand list) list =
         flow.Order
         |> List.collect (fun block ->
-            match passed flow block.Id true with
+            match passed flow block true with
             | [] -> []
-            | columns -> List.zip (block.Parameters |> List.map _.Id) columns)
+            | edges -> List.zip (regionParameters block) (List.transpose edges))
 
     /// Loop parameters with a claim that some backward edge does not hand back.
     let contradicted (originOf: Operand -> Origin voption) (claims: Map<ValueId, Origin>) flow : Set<ValueId> =

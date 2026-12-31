@@ -18,6 +18,14 @@ let private oneRegion = "(@1 r : LinearRegion 8 RW) (a : BitVec 64) : LinearRegi
 
 let private refuse header body column fault = inBody header body |> rejects 2 column fault
 
+let private refuseJoin header body column parts reason =
+    inBody header body |> rejectsJoin 2 column parts reason
+
+let private named (low: string) (high: string) : PartName * PartName = Variable low, Variable high
+
+let private wrongOrder (low: Extent) (high: Extent) : PartsApart = WrongLayout(WrongOrder, low, high)
+let private gap (low: Extent) (high: Extent) : PartsApart = WrongLayout(Gap, low, high)
+
 // ---- Lexing and parsing ----
 
 [<Fact>]
@@ -172,7 +180,8 @@ let ``a region neither arm uses is still dropped at the end`` () =
 [<Fact>]
 let ``halves that an arm may have swapped cannot be joined`` () =
     let body = "let (x, y) := split_at r 4; let (x, y) := if a == 0 then (x, y) else (y, x); join x y"
-    refuse oneRegion body 78 (Refused JoinNotAdjacent)
+    let lost = LostTrack(LowPart, AfterConditional { Line = 2; Column = 43 })
+    refuseJoin oneRegion body 78 (named "x" "y") lost
 
 // ---- Rules the LLIR validator owns, with the place in the source ----
 
@@ -190,7 +199,8 @@ let ``a read-only region cannot be written`` () =
 
 [<Fact>]
 let ``only neighbours can be joined`` () =
-    refuse oneRegion "let (x, y) := split_at r 4; join y x" 29 (Refused JoinNotAdjacent)
+    let order = wrongOrder (extent 4L 4u) (extent 0L 4u)
+    refuseJoin oneRegion "let (x, y) := split_at r 4; join y x" 29 (named "y" "x") order
 
     refuse
         "(@1 r : LinearRegion 4294967295 R) (@1 s : LinearRegion 1 R) : LinearRegion 0 R"
@@ -226,10 +236,15 @@ let private refuseCall body column fault = withHelpers body |> rejects 2 column 
 
 [<Fact>]
 let ``calls that do not keep the parts in place prevent a join`` () =
-    refuseCall "let (x, y) := split_at r 4; join (same y) (same x)" 29 (Refused JoinNotAdjacent)
-    refuseCall "let (x, y) := split_at r 4; let (x, y) := swap x y a; join x y" 55 (Refused JoinNotAdjacent)
+    let refuseParts body column parts reason = withHelpers body |> rejectsJoin 2 column parts reason
+    let same = ResultOf "same", ResultOf "same"
+    let order = wrongOrder (extent 4L 4u) (extent 0L 4u)
+    refuseParts "let (x, y) := split_at r 4; join (same y) (same x)" 29 same order
+    let lost = LostTrack(LowPart, InCallTo "swap")
+    refuseParts "let (x, y) := split_at r 4; let (x, y) := swap x y a; join x y" 55 (named "x" "y") lost
     // A gap: bytes 2 to 4 are missing between the first part and `y`.
-    refuseCall "let (x, y) := split_at r 4; let (p, q) := halve x; join (join p y) q" 58 (Refused JoinNotAdjacent)
+    let missing = gap (extent 0L 2u) (extent 4L 4u)
+    refuseParts "let (x, y) := split_at r 4; let (p, q) := halve x; join (join p y) q" 58 (named "p" "y") missing
 
 [<Fact>]
 let ``calls use up their regions like anything else`` () =
@@ -240,10 +255,11 @@ let ``calls use up their regions like anything else`` () =
 
 [<Fact>]
 let ``a function cannot join two of its parameters`` () =
-    rejects
+    rejectsJoin
         2
         1
-        (Refused JoinNotAdjacent)
+        (named "x" "y")
+        SeparateOrigins
         "def g (@1 x : LinearRegion 4 RW) (@1 y : LinearRegion 4 RW) : LinearRegion 8 RW :=
 join x y
 def f (@1 r : LinearRegion 8 RW) : LinearRegion 8 RW :=
@@ -256,8 +272,9 @@ let private twoRegions (body: string) : string =
 
 [<Fact>]
 let ``regions from two parameters do not join, with or without calls`` () =
-    twoRegions "join r s" |> rejects 2 1 (Refused JoinNotAdjacent)
-    twoRegions "join (same r) (same s)" |> rejects 2 1 (Refused JoinNotAdjacent)
+    twoRegions "join r s" |> rejectsJoin 2 1 (named "r" "s") SeparateOrigins
+    let results = ResultOf "same", ResultOf "same"
+    twoRegions "join (same r) (same s)" |> rejectsJoin 2 1 results SeparateOrigins
 
 [<Fact>]
 let ``pieces with a gap between them do not join`` () =
@@ -266,7 +283,7 @@ let ``pieces with a gap between them do not join`` () =
            let (a, rest) := split_at r 2; let (b, c) := split_at rest 4;
            (join a c, b)"
 
-    rejects 3 13 (Refused JoinNotAdjacent) source
+    rejectsJoin 3 13 (named "a" "c") (gap (extent 0L 2u) (extent 6L 2u)) source
 
 [<Fact>]
 let ``a helper cannot return only part of its region`` () =
@@ -282,4 +299,30 @@ let (x, y) := split_at r 4; let (p, q) := trade x y; join {order}
 def trade (@1 x : LinearRegion 4 RW) (@1 y : LinearRegion 4 RW) : LinearRegion 4 RW × LinearRegion 4 RW := (y, x)"
 
     accept (source "q p") |> ignore
-    source "p q" |> rejects 2 54 (Refused JoinNotAdjacent)
+    let order = wrongOrder (extent 4L 4u) (extent 0L 4u)
+    source "p q" |> rejectsJoin 2 54 (named "p" "q") order
+
+// ---- What a refused join is told ----
+
+/// Refused for good: nothing in the signature says that the two are neighbours.
+[<Fact>]
+let ``two parameters are never taken to be neighbours`` () =
+    "def g (@1 x : LinearRegion 4 RW) (@1 y : LinearRegion 4 RW) : LinearRegion 8 RW := join x y"
+    |> rejectsJoin 1 84 (named "x" "y") SeparateOrigins
+
+[<Fact>]
+let ``a part that starts inside the other is an overlap`` () =
+    // Only an empty part can.
+    let body = "let (x, y) := split_at r 4; let (e, y) := split_at y 0; let w := join x y; join w e"
+    let overlap = WrongLayout(Overlap, extent 0L 8u, extent 4L 0u)
+    refuseJoin oneRegion body 76 (named "w" "e") overlap
+
+[<Fact>]
+let ``an operand that no name stands for is told apart by its place`` () =
+    let body = "let (x, y) := split_at r 4; join (let z := y; z) (if a == 0 then x else x)"
+
+    match Compiler.compile (inBody oneRegion body) with
+    | Error { Fault = PartsNotAdjacent(low, high, _) } ->
+        Assert.Equal({ Name = Variable "z"; Position = { Line = 2; Column = 35 } }, low)
+        Assert.Equal({ Name = Unnamed; Position = { Line = 2; Column = 51 } }, high)
+    | other -> Assert.Fail $"{other}"

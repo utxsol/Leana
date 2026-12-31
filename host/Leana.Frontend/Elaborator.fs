@@ -478,9 +478,28 @@ module internal Elaborator =
             return! toComponents position [ low, part at; high, part (regionType.Length - at) ]
         }
 
+    /// What errors call an operand of `join`.
+    and private partName (expression: Expression) : PartName =
+        match expression.Kind with
+        | Reference name -> Variable name
+        | Apply(name, _) -> ResultOf name
+        | Annotated(inner, _) -> partName inner
+        | Block(_, body) -> partName body
+        | Number _
+        | Operate _
+        | Invert _
+        | Tuple _
+        | Conditional _ -> Unnamed
+
+    and private joinPart (expression: Expression) : JoinPart =
+        { Name = partName expression
+          Position = expression.Position }
+
     /// Whether the parts are neighbours is for the LLIR validator to say, which works out where
     /// each region lies.
     and private join scope position low high : Emit<Component list> =
+        let parts = joinPart low, joinPart high
+
         emit {
             let! low, lowType = region scope low
             let! high, highType = region scope high
@@ -488,6 +507,7 @@ module internal Elaborator =
             do! require fits position (Refused RegionLengthOverflow)
             let! low = consume position low
             let! high = consume position high
+            do! recordJoin high parts
             let! joined = freshValue position
             do! append position (RegionJoin { Joined = joined; Low = low; High = high })
             let whole = { lowType with Length = lowType.Length + highType.Length }

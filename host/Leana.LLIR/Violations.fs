@@ -44,7 +44,7 @@ type Violation =
     | PermissionDenied of needed: Permission
     | AccessOutOfBounds of regionLength: uint32
     | SplitOutOfBounds of regionLength: uint32
-    | JoinNotAdjacent
+    | JoinNotAdjacent of low: ValueId * high: ValueId * cause: JoinCause
     | RegionLengthOverflow
     | InvalidAlignment of uint32
     | NotARodataView

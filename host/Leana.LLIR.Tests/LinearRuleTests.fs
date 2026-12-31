@@ -108,10 +108,12 @@ let ``a split must stay inside the region`` () =
 [<Fact>]
 let ``only adjacent regions join`` () =
     straight [ rw64 ] (Single rw64) [ split 1 2 0 16u; join 3 2 1 ] (ret [ use' 3 ])
-    |> rejectsFunction JoinNotAdjacent
+    |> rejectsFunction (
+        JoinNotAdjacent(v 2, v 1, Misplaced(WrongOrder, { Offset = 16L; Length = 48u }, { Offset = 0L; Length = 16u }))
+    )
 
     straight [ rw64; rw64 ] (Single rw64) [ join 2 0 1 ] (ret [ use' 2 ])
-    |> rejectsFunction JoinNotAdjacent
+    |> rejectsFunction (JoinNotAdjacent(v 0, v 1, Unrelated))
 
 [<Fact>]
 let ``regions of different permission do not join`` () =

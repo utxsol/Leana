@@ -182,19 +182,34 @@ let ``paths that agree after a call on one of them rejoin`` () =
 
 // ---- Refused: the paths, or the calls, do not establish it ----
 
-let private refusedJoin (functions: Function list) : unit = moduleOf functions |> rejects JoinNotAdjacent
+/// Why the join of a module is refused, whichever two values it names.
+let private causeOf (llir: Module) : JoinCause =
+    match planned llir with
+    | [ JoinNotAdjacent(_, _, cause) ] -> cause
+    | other -> failwith $"expected a refused join, got {other}"
+
+let private refused (cause: JoinCause) (llir: Module) : unit = Assert.Equal(cause, causeOf llir)
+
+let private refusedJoin (cause: JoinCause) (functions: Function list) : unit = moduleOf functions |> refused cause
+
+/// Bytes `first` and `second` of one older region, as `offset, length`.
+let private misplaced kind (offset, length) (next, rest) : JoinCause =
+    Misplaced(kind, { Offset = offset; Length = length }, { Offset = next; Length = rest })
 
 [<Fact>]
 let ``paths that swap the halves do not rejoin`` () =
-    refusedJoin [ fork ([], [ use' 3; use' 4 ]) 5 ([], [ use' 7; use' 6 ]) 8 ]
-    refusedJoin [ fork ([], [ use' 4; use' 3 ]) 5 ([], [ use' 6; use' 7 ]) 8 ]
-    refusedJoin [ fork ([], [ use' 4; use' 3 ]) 5 ([], [ use' 7; use' 6 ]) 8 ]
+    let swapsSecond = fork ([], [ use' 3; use' 4 ]) 5 ([], [ use' 7; use' 6 ]) 8
+    let swapsFirst = fork ([], [ use' 4; use' 3 ]) 5 ([], [ use' 6; use' 7 ]) 8
+    refusedJoin (PlaceLost(LowPart, AtMerge(bb 3))) [ swapsSecond ]
+    refusedJoin (PlaceLost(LowPart, AtMerge(bb 3))) [ swapsFirst ]
+    let swapsBoth = fork ([], [ use' 4; use' 3 ]) 5 ([], [ use' 7; use' 6 ]) 8
+    refusedJoin (misplaced WrongOrder (32L, 32u) (0L, 32u)) [ swapsBoth ]
 
 [<Fact>]
 let ``regions from two parameters do not join, even through calls`` () =
     let body = [ call 1 [ 2 ] [ 0 ] (Cu, 91); call 1 [ 3 ] [ 1 ] (91, 92); join 4 2 3 ]
     let main = straight [ low; low ] (Single(rw 32u)) body (Return([ use' 4 ], v 92))
-    refusedJoin [ main; identity low ]
+    refusedJoin Unrelated [ main; identity low ]
 
 /// The reproducer for the one relationship no summary can give: the caller knows that the
 /// arguments are neighbours, but nothing in the callee's signature says so.
@@ -203,17 +218,19 @@ let private joinsItsParameters: Function =
 
 [<Fact>]
 let ``a callee cannot join two parameters, whatever its only caller passes`` () =
-    refusedJoin [ caller [ call 1 [ 3 ] [ 1; 2 ] (Cu, 91) ] 3 91; { joinsItsParameters with Visibility = Internal } ]
-    refusedJoin [ joinsItsParameters ]
+    let internal' = { joinsItsParameters with Visibility = Internal }
+    refusedJoin Unrelated [ caller [ call 1 [ 3 ] [ 1; 2 ] (Cu, 91) ] 3 91; internal' ]
+    moduleOf [ joinsItsParameters ] |> rejects (JoinNotAdjacent(v 0, v 1, Unrelated))
 
 [<Fact>]
 let ``the wrong order, a gap and an overlap do not join after a call`` () =
     let halves = call 1 [ 3; 4 ] [ 1 ] (Cu, 91)
     // Bytes 0 to 8, 8 to 16 and 16 to 64 are values 3, 4 and 2.
-    refusedJoin [ caller [ halves; join 5 4 3 ] 5 91; halving ]
-    refusedJoin [ caller [ halves; join 5 3 2 ] 5 91; halving ]
-    refusedJoin [ caller [ halves; join 5 3 4; join 6 2 5 ] 6 91; halving ]
-    refusedJoin [ caller [ halves; join 5 4 2; join 6 5 3 ] 6 91; halving ]
+    let wrong cause joins result = refusedJoin cause [ caller (halves :: joins) result 91; halving ]
+    wrong (misplaced WrongOrder (8L, 8u) (0L, 8u)) [ join 5 4 3 ] 5
+    wrong (misplaced Gap (0L, 8u) (16L, 48u)) [ join 5 3 2 ] 5
+    wrong (misplaced WrongOrder (16L, 48u) (0L, 16u)) [ join 5 3 4; join 6 2 5 ] 6
+    wrong (misplaced WrongOrder (8L, 56u) (0L, 8u)) [ join 5 4 2; join 6 5 3 ] 6
 
 [<Fact>]
 let ``a helper cannot keep part of its input`` () =
@@ -251,9 +268,9 @@ let ``a helper whose paths return different regions says nothing`` () =
         straight [ rw 32u ] (Single(rw 32u)) [ split 1 2 0 16u; callee; join 5 3 4 ] (Return([ use' 5 ], v 91))
 
     moduleOf [ main; maySwap false false ] |> accepts
-    refusedJoin [ main; maySwap false true ]
-    refusedJoin [ main; maySwap true false ]
-    refusedJoin [ main; maySwap true true ]
+    refusedJoin (PlaceLost(LowPart, AtCall(FunctionId 1))) [ main; maySwap false true ]
+    refusedJoin (PlaceLost(LowPart, AtCall(FunctionId 1))) [ main; maySwap true false ]
+    refusedJoin (misplaced WrongOrder (16L, 16u) (0L, 16u)) [ main; maySwap true true ]
 
 [<Fact>]
 let ``permissions must still match after a call`` () =
@@ -282,7 +299,7 @@ let ``a helper that trades its arguments trades their places too`` () =
         straight [ rw 32u ] (Single(rw 32u)) body (Return([ use' 5 ], v 91))
 
     moduleOf [ main (join 5 4 3); trades ] |> accepts
-    refusedJoin [ main (join 5 3 4); trades ]
+    refusedJoin (misplaced WrongOrder (16L, 16u) (0L, 16u)) [ main (join 5 3 4); trades ]
 
 [<Fact>]
 let ``places are added up through two levels of calls`` () =
@@ -294,7 +311,7 @@ let ``places are added up through two levels of calls`` () =
     let halves = call 1 [ 3; 4 ] [ 1 ] (Cu, 91)
     moduleOf [ caller [ halves; join 5 4 2; join 6 3 5 ] 6 91; passesOn; inner ] |> accepts
     // Bytes 0 to 8 and 16 to 64 have a gap between them.
-    refusedJoin [ caller [ halves; join 5 3 2; join 6 5 4 ] 6 91; passesOn; inner ]
+    refusedJoin (misplaced Gap (0L, 8u) (16L, 48u)) [ caller [ halves; join 5 3 2; join 6 5 4 ] 6 91; passesOn; inner ]
 
 // ---- Regions that have nothing to do with each other ----
 
@@ -323,7 +340,7 @@ let ``views of the same constant do not join, even where their bytes overlap`` (
         straight [] (Single(Region(regionOf 32u 8u ReadOnly))) body (ret [ use' 3 ])
 
     for start in [ 0u; 8u; 16u ] do
-        withTable [ joined start ] |> rejects JoinNotAdjacent
+        withTable [ joined start ] |> refused Unrelated
 
 [<Fact>]
 let ``a region a callee brings along is no part of its argument`` () =
@@ -341,7 +358,7 @@ let ``a region a callee brings along is no part of its argument`` () =
         straight [ rw 32u ] (Pair(ro 32u, sealedLow)) body (Return([ use' 7; use' other ], v 91))
 
     withTable [ main 5 6; brings ] |> accepts
-    withTable [ main 6 5; brings ] |> rejects JoinNotAdjacent
+    withTable [ main 6 5; brings ] |> refused (PlaceLost(LowPart, AtCall(FunctionId 1)))
 
 [<Fact>]
 let ``a stack region still cannot be passed to a function`` () =
@@ -400,16 +417,18 @@ let ``what holds on the first pass only is not believed`` () =
     let kept, swapped = [ use' 15; use' 16 ], [ use' 16; use' 15 ]
     accepts (moduleOf [ loopWithExit rejoined kept kept 12 ])
     // Joined in order on the first pass and in the wrong order on the second.
-    refusedJoin [ loopWithExit rejoined swapped kept 12 ]
+    refusedJoin (PlaceLost(LowPart, AtLoop(bb 1))) [ loopWithExit rejoined swapped kept 12 ]
     // The first exit has them in order, and the second swapped.
-    refusedJoin [ loopWithExit [] [ use' 11; use' 10 ] [ use' 10; use' 11 ] 12 ]
+    refusedJoin (PlaceLost(LowPart, AtLoop(bb 1))) [ loopWithExit [] [ use' 11; use' 10 ] [ use' 10; use' 11 ] 12 ]
 
 [<Fact>]
 let ``halves a loop swaps do not rejoin, after it or inside it`` () =
-    refusedJoin [ loopWith [] [ use' 11; use' 10 ] 12 ]
-    refusedJoin [ loopWith [ join 14 10 11; split 15 16 14 16u ] [ use' 16; use' 15 ] 12 ]
+    // Reported from the first pass, whose exit edge already has them swapped.
+    let swapped = misplaced WrongOrder (16L, 16u) (0L, 16u)
+    refusedJoin swapped [ loopWith [] [ use' 11; use' 10 ] 12 ]
+    refusedJoin swapped [ loopWith [ join 14 10 11; split 15 16 14 16u ] [ use' 16; use' 15 ] 12 ]
     let throughCall = [ call 1 [ 14 ] [ 10 ] (12, 15) ]
-    refusedJoin [ loopWith throughCall [ use' 11; use' 14 ] 15; identity low ]
+    refusedJoin swapped [ loopWith throughCall [ use' 11; use' 14 ] 15; identity low ]
 
 /// Loops in a row, over empty regions that all start where the input does except the first, which
 /// starts at its end. Loop i swaps regions i and i+1. So the first loop visibly changes region 1,
@@ -477,11 +496,18 @@ let ``loops whose changes uncover each other are settled soundly and in bounded 
     // Swapped regions never keep their origin, however late that comes out.
     for loops in [ 1; 2; 3; 8 ] do
         for index in [ 1 .. loops + 1 ] do
-            Assert.Equal<Violation list>([ JoinNotAdjacent ], planned (joiningAtTheEnd loops index))
+            match causeOf (joiningAtTheEnd loops index) with
+            // Wrong already on the way in, or changed by a loop.
+            | Misplaced(WrongOrder, _, _)
+            | PlaceLost(_, AtLoop _) -> ()
+            | other -> Assert.Fail $"{loops} loops, region {index}: {other}"
 
     // The untouched one keeps it, until there are more corrections than the validator makes.
     accepts (joiningAtTheEnd 1 3)
-    Assert.Equal<Violation list>([ JoinNotAdjacent ], planned (joiningAtTheEnd 2 4))
+
+    match causeOf (joiningAtTheEnd 2 4) with
+    | PlaceLost(_, AtLoop _) -> ()
+    | other -> Assert.Fail $"{other}"
     let harmless = moduleOf [ correctionChain 40 (fun _ id -> block id [] [] (TrapAbort 0u)) ]
     accepts harmless
 
@@ -509,7 +535,8 @@ let ``a callee is checked before its caller uses it`` () =
 [<Fact>]
 let ``a callee that never returns says nothing about its result`` () =
     let diverges = straight [ low ] (Single low) [] (TrapAbort 0u) |> numbered 1
-    refusedJoin [ caller [ call 1 [ 3 ] [ 1 ] (Cu, 91); join 4 3 2 ] 4 91; diverges ]
+    let body = [ call 1 [ 3 ] [ 1 ] (Cu, 91); join 4 3 2 ]
+    refusedJoin (PlaceLost(LowPart, AtCall(FunctionId 1))) [ caller body 4 91; diverges ]
 
 [<Fact>]
 let ``edges that pass too little are refused, forward or backward`` () =

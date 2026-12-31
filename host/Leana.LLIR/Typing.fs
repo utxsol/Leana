@@ -30,6 +30,8 @@ module internal Typing =
           /// Parameters and call results known to point into an older region. This is apart from
           /// `Addresses`: backends never see it, and each of these values holds its own pointer.
           Anchors: Map<ValueId, Origin>
+          /// Parameters and results that could have lain in an older region, but were not shown to.
+          Losses: Map<ValueId, PlaceLoss>
           /// Linear values of the current block that have not been consumed yet.
           Live: Set<ValueId> }
 
@@ -140,10 +142,10 @@ module internal Typing =
     /// from a value that holds its own pointer, and only the latter can have an older origin.
     let private originOf (state: State) (value: ValueId) : Origin =
         match state.Addresses[value] with
-        | OnStack window -> InSlot window
+        | OnStack window -> InSlot(window.Slot, int64 window.Start)
         | Based(root, delta) ->
             let anchor = state.Anchors.TryFind root |> Option.defaultValue (Provenance.own root)
-            Provenance.advance anchor delta
+            Provenance.advance anchor (int64 delta)
 
     /// `ValueNone` for an operand that is not a region.
     let private operandOrigin (state: State) (operand: Operand) : Origin voption =
@@ -155,6 +157,31 @@ module internal Typing =
     let private anchor (known: (ValueId * Origin) list) (state: State) : State =
         { state with
             Anchors = known |> List.fold (fun anchors (value, origin) -> anchors.Add(value, origin)) state.Anchors }
+
+    let private lose (loss: PlaceLoss) (values: ValueId list) (state: State) : State =
+        { state with
+            Losses = values |> List.fold (fun losses value -> losses.Add(value, loss)) state.Losses }
+
+    /// Gives each region parameter the origin its forward edges agree on, or records why it has
+    /// none.
+    let private enter (context: Context) (block: Block) (state: State) : State =
+        let place (placed: State) (parameter, found: Origin voption) =
+            match found with
+            | ValueNone -> lose (AtMerge block.Id) [ parameter ] placed
+            | ValueSome _ when context.Varying.Contains parameter -> lose (AtLoop block.Id) [ parameter ] placed
+            | ValueSome origin -> anchor [ parameter, origin ] placed
+
+        Provenance.entering (operandOrigin state) context.Ranges.Flow block
+        |> List.fold place state
+
+    /// Region results lie where the callee's summary puts them, and nowhere known otherwise. Only
+    /// the roots of regions are ever looked up, so it does no harm to record scalars as well.
+    let private placeResults (context: Context) (before: State) (call: CallOperation) (state: State) : State =
+        let summary = context.Summaries[call.Callee]
+        let known = Provenance.returning (operandOrigin before) summary call
+        let placed = known |> List.map fst |> Set.ofList
+        let unplaced = call.Results |> List.filter (placed.Contains >> not)
+        state |> anchor known |> lose (AtCall call.Callee) unplaced
 
     // ---- Scalar instructions ----
 
@@ -259,6 +286,40 @@ module internal Typing =
                 |> defineRegion context split.High high highAddress
         }
 
+    let private misplaced (low: Extent) (high: Extent) : JoinCause =
+        let lowEnd = low.Offset + int64 low.Length
+
+        let misplacement =
+            if high.Offset > lowEnd then Gap
+            elif high.Offset + int64 high.Length <= low.Offset then WrongOrder
+            else Overlap
+
+        Misplaced(misplacement, low, high)
+
+    /// Why two regions that nothing relates cannot be joined.
+    let private unrelated (state: State) (low: Origin) (high: Origin) : JoinCause =
+        let lossOf origin =
+            match origin with
+            | Within(root, _) -> state.Losses.TryFind root
+            | InSlot _ -> None
+
+        match lossOf low, lossOf high with
+        | Some loss, _ -> PlaceLost(LowPart, loss)
+        | None, Some loss -> PlaceLost(HighPart, loss)
+        | None, None -> Unrelated
+
+    /// Requires that the high part starts where the low one ends.
+    let private requireNeighbours context state (join: JoinOperation) (lowLength: uint32) (highLength: uint32) =
+        let low, high = originOf state join.Low, originOf state join.High
+        let refuse cause = failAt context join.High (JoinNotAdjacent(join.Low, join.High, cause))
+
+        match Provenance.startsOf low high with
+        | ValueSome(struct (first, second)) when second = first + int64 lowLength -> Ok()
+        | ValueSome(struct (first, second)) ->
+            let lowExtent = { Offset = first; Length = lowLength }
+            Error(refuse (misplaced lowExtent { Offset = second; Length = highLength }))
+        | ValueNone -> Error(refuse (unrelated state low high))
+
     let private typeJoin context state (join: JoinOperation) =
         result {
             let! low, consumed = consumeRegion context join.Low state
@@ -273,10 +334,7 @@ module internal Typing =
             let fits = low.Length <= System.UInt32.MaxValue - high.Length
             do! Results.require fits (failAt context join.High RegionLengthOverflow)
             let lowAddress = state.Addresses[join.Low]
-            let adjacent =
-                Provenance.areNeighbours (originOf state join.Low) low.Length (originOf state join.High)
-
-            do! Results.require adjacent (failAt context join.High JoinNotAdjacent)
+            do! requireNeighbours context state join low.Length high.Length
 
             let joined =
                 { (low: RegionType) with
@@ -461,8 +519,7 @@ module internal Typing =
                 let counts = ResultCount(results.Length, call.Results.Length)
                 do! Results.require (results.Length = call.Results.Length) (failHere context counts)
                 let defined = List.zip call.Results results |> List.fold (defineResult context) consumed
-                let summary = context.Summaries[call.Callee]
-                return anchor (Provenance.returning (operandOrigin state) summary call) defined
+                return placeResults context state call defined
             }
 
     /// Consumes one syscall argument and returns the region it gives back, if it is one.
@@ -614,13 +671,8 @@ module internal Typing =
     let private checkBlock (context: Context) state (block: Block) : Result<State, ValidationError> =
         let context = { context with Block = block.Id }
 
-        let known =
-            Provenance.entering (operandOrigin state) context.Ranges.Flow block
-            |> List.filter (fun (value, _) -> not (context.Varying.Contains value))
-
-        let start =
-            block.Parameters
-            |> List.fold (defineParameter context) (anchor known { state with Live = Set.empty })
+        let entered = enter context block { state with Live = Set.empty }
+        let start = block.Parameters |> List.fold (defineParameter context) entered
 
         result {
             let! finished = Results.fold (typeInstruction context) start block.Instructions
@@ -674,6 +726,7 @@ module internal Typing =
               Homes = Map.empty
               Addresses = Map.empty
               Anchors = Map.empty
+              Losses = Map.empty
               Live = Set.empty }
 
         let flow = context.Ranges.Flow

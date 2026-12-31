@@ -18,6 +18,7 @@
     <Compile Include="Limits.fs" />
     <Compile Include="Rodata.fs" />
     <Compile Include="Syscalls.fs" />
+    <Compile Include="JoinCause.fs" />
     <Compile Include="Violations.fs" />
     <Compile Include="Operations.fs" />
     <Compile Include="ControlFlow.fs" />

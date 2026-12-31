@@ -59,3 +59,20 @@ export def entry (@1 input : LinearRegion 32 RW) : BitVec 64 × LinearRegion 32 
 /// Rows of a theory with two arguments.
 let cases (rows: (string * 'T) list) : objnull array list =
     rows |> List.map (fun (source, expected) -> [| box source; box expected |])
+
+/// Requires a `join` to be refused at this place, for this reason, naming its parts like this.
+let rejectsJoin
+    (line: int)
+    (column: int)
+    (low: PartName, high: PartName)
+    (reason: PartsApart)
+    (source: string)
+    : unit =
+    match Compiler.compile source with
+    | Error({ Fault = PartsNotAdjacent(lowPart, highPart, actual) } as error) ->
+        Assert.Equal({ Line = line; Column = column }, error.Position)
+        Assert.Equal((low, high, reason), (lowPart.Name, highPart.Name, actual))
+    | Error error -> Assert.Fail $"expected a refused join, got {error.Fault}"
+    | Ok _ -> Assert.Fail "expected a refused join, but the source was accepted"
+
+let extent (offset: int64) (length: uint32) : Extent = { Offset = offset; Length = length }

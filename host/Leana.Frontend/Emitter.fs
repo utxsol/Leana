@@ -28,7 +28,9 @@ type internal FunctionOrigins =
     { Name: Position
       /// Where a region was used up, or else where the value was made.
       Values: Map<ValueId, Position>
-      Blocks: Map<BlockId, Position> }
+      Blocks: Map<BlockId, Position>
+      /// The two parts of each `join`, under the value its high part was passed as.
+      Joins: Map<ValueId, JoinPart * JoinPart> }
 
 /// A function while its body is being elaborated.
 type internal FunctionState =
@@ -96,7 +98,19 @@ module internal Emitter =
           Origins =
             { Name = name
               Values = Map.empty
-              Blocks = Map.empty } }
+              Blocks = Map.empty
+              Joins = Map.empty } }
+
+    /// Remembers what the source calls the two parts of a `join`.
+    let recordJoin (high: ValueId) (parts: JoinPart * JoinPart) : Emit<unit> =
+        fun state ->
+            let joins = state.Origins.Joins.Add(high, parts)
+
+            Ok(
+                (),
+                { state with
+                    Origins = { state.Origins with Joins = joins } }
+            )
 
     let private fresh: Emit<int> =
         fun state -> Ok(state.NextNumber, { state with NextNumber = state.NextNumber + 1 })

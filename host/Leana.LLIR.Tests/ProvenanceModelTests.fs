@@ -211,7 +211,7 @@ let private inputs = [ 0..Passes ]
 let private accepted (seed: int) (shape: Shape) : bool =
     match Planner.plan (moduleFor shape) |> Result.bind Validator.validate with
     | Ok _ -> true
-    | Error { Violation = JoinNotAdjacent } -> false
+    | Error { Violation = JoinNotAdjacent _ } -> false
     | Error error -> failwith $"seed {seed}: {error}"
 
 [<Fact>]

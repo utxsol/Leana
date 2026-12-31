@@ -20,8 +20,36 @@ module Compiler =
             let block = location.Block |> ValueOption.bind (found.Blocks.TryFind >> ValueOption.ofOption)
             value |> ValueOption.orElse block |> ValueOption.defaultValue found.Name
 
-    let private locate origins (error: ValidationError) : FrontendError =
-        Fault.at (positionOf origins error.Location) (Refused error.Violation)
+    let private lossSite (names: Map<FunctionId, string>) (origins: FunctionOrigins) (loss: PlaceLoss) : LossSite =
+        let blockAt block = origins.Blocks.TryFind block |> Option.defaultValue origins.Name
+
+        match loss with
+        | AtMerge block -> AfterConditional(blockAt block)
+        | AtLoop block -> AroundLoop(blockAt block)
+        | AtCall callee -> InCallTo names[callee]
+
+    let private apart names origins (cause: JoinCause) : PartsApart =
+        match cause with
+        | Unrelated -> SeparateOrigins
+        | Misplaced(misplacement, low, high) -> WrongLayout(misplacement, low, high)
+        | PlaceLost(side, loss) -> LostTrack(side, lossSite names origins loss)
+
+    /// A refused `join` is told in the source's names. Every other violation is passed on.
+    let private faultOf (names: Map<FunctionId, string>) origins (error: ValidationError) : FrontendFault =
+        let found =
+            error.Location.Function
+            |> ValueOption.toOption
+            |> Option.bind (fun func -> Map.tryFind func origins)
+
+        match error.Violation, found with
+        | JoinNotAdjacent(_, high, cause), Some origins ->
+            match origins.Joins.TryFind high with
+            | Some(lowPart, highPart) -> PartsNotAdjacent(lowPart, highPart, apart names origins cause)
+            | None -> Refused error.Violation
+        | violation, _ -> Refused violation
+
+    let private locate names origins (error: ValidationError) : FrontendError =
+        Fault.at (positionOf origins error.Location) (faultOf names origins error)
 
     /// Compiles source text to a PORTABLE_DUAL module that passed the LLIR validator, with frames,
     /// compute-unit charges and claims filled in. Total: any text gives a module or one positioned
@@ -34,6 +62,7 @@ module Compiler =
             let! definitions = Parser.parse tokens
             let! elaborated = Elaborator.elaborateAll definitions
             let origins = elaborated |> List.map (fun (func, origins) -> func.Id, origins) |> Map.ofList
+            let names = elaborated |> List.map (fun (func, _) -> func.Id, func.Name) |> Map.ofList
 
             let llir =
                 { Name = ModuleName
@@ -42,5 +71,8 @@ module Compiler =
                   ExternSymbols = []
                   Functions = List.map fst elaborated }
 
-            return! Planner.plan llir |> Result.bind Validator.validate |> Result.mapError (locate origins)
+            return!
+                Planner.plan llir
+                |> Result.bind Validator.validate
+                |> Result.mapError (locate names origins)
         }

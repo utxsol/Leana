@@ -2,6 +2,30 @@ namespace Leana.Frontend
 
 open Leana.LLIR
 
+/// What the source calls one part of a `join`.
+type PartName =
+    | Variable of string
+    /// The result of a call or of a built-in operation.
+    | ResultOf of string
+    | Unnamed
+
+type JoinPart = { Name: PartName; Position: Position }
+
+/// Where the place of a part was lost, in the source's terms.
+type LossSite =
+    /// The paths that meet after the `if` here bring regions from different places.
+    | AfterConditional of Position
+    | AroundLoop of Position
+    /// The function does not return the region from one place within an argument on every path.
+    | InCallTo of string
+
+/// Why two parts cannot be joined.
+type PartsApart =
+    /// Nothing relates the older regions the two parts come from.
+    | SeparateOrigins
+    | WrongLayout of Misplacement * low: Extent * high: Extent
+    | LostTrack of JoinSide * LossSite
+
 type FrontendFault =
     // Lexing and parsing
     | SourceTooLong of limit: int * actual: int
@@ -39,6 +63,8 @@ type FrontendFault =
     | LinearValueUnused of string
     /// One arm of an `if` uses up a linear value that the other leaves alone.
     | ArmsDisagreeOnLinearValue of string
+    /// The two parts of a `join` are not shown to be neighbours, in this order.
+    | PartsNotAdjacent of low: JoinPart * high: JoinPart * PartsApart
     /// An LLIR rule refuses the code, for example an offset it cannot show to be in bounds.
     | Refused of Violation
 
