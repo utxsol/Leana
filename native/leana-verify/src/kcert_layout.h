@@ -1,0 +1,12 @@
+/* Byte offsets inside a .kcert header (.kcert.md section 2). */
+#ifndef LEANA_VERIFY_KCERT_LAYOUT_H
+#define LEANA_VERIFY_KCERT_LAYOUT_H
+
+#define KCERT_HEADER_BYTES 64
+#define KCERT_FEATURE_FLAGS_OFFSET 0x08
+#define KCERT_NODE_COUNT_OFFSET 0x10
+#define KCERT_AUX_POOL_WORDS_OFFSET 0x14
+#define KCERT_LRAT_WORD_COUNT_OFFSET 0x18
+#define KCERT_SBPF_WORD_COUNT_OFFSET 0x1C
+
+#endif

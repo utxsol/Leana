@@ -74,12 +74,8 @@ test_unregistered_status() {
 
 test_arguments() {
   stub_file "$work/ok" 00000000
-  cp "$work/ok" "$work/program.so"
   expect "no arguments" 8 "usage:"
-  expect "certificate and .so" 8 "ELF binding is Phase 2" "$work/ok" "$work/program.so"
-  expect "certificate and missing .so" 8 "ELF binding is Phase 2" "$work/ok" "$work/none.so"
-  expect ".so alone" 8 "ELF binding is Phase 2" "$work/program.so"
-  expect "two certificates" 8 "usage:" "$work/ok" "$work/ok"
+  expect "three arguments" 8 "usage:" "$work/ok" "$work/ok" "$work/ok"
 }
 
 test_unreadable_files() {
@@ -133,6 +129,148 @@ test_corpus_is_readable() {
   [[ $count -gt 0 ]] || fail "no corpus fixtures found"
 }
 
+le16() { printf "\\x$(printf %02x $(($1 & 255)))\\x$(printf %02x $(($1 >> 8 & 255)))"; }
+le32() { le16 $(($1 & 65535)); le16 $(($1 >> 16 & 65535)); }
+le64() { le32 $(($1 & 4294967295)); le32 $(($1 >> 32 & 4294967295)); }
+zeros() { head -c "$1" /dev/zero; }
+
+readonly TEXT_ADDRESS=$((1 << 32))
+readonly EXIT_INSTRUCTION=149
+
+# pair_certificate <path> <rodata words>: one node, the constants 0, 0, 1, 2 ... split over two
+# RODATA_DATA records with another record between them, and three `exit` instructions entered at 1
+pair_certificate() {
+  local path=$1 words=$2 aux=0 index
+  ((words == 0)) || aux=$((words + 7))
+  {
+    printf 'STUB' && le32 0 && le32 2 && le32 0
+    le32 1 && le32 "$aux" && le32 0 && le32 14
+    zeros 32
+    zeros 16
+    if ((words > 0)); then
+      le32 $((7 | 1 << 16)) && le32 0
+      le32 $((3 | 4 << 16)) && zeros 16
+      # The remaining words, the first of which completes the null guard.
+      le32 $((7 | (words - 1) << 16))
+      for ((index = 1; index < words; index++)); do le32 $((index - 1)); done
+    fi
+    le32 3 && le32 3 && le32 1 && le32 100 && le32 0 && le32 $((4 * words)) && le64 0
+    le64 "$EXIT_INSTRUCTION" && le64 "$EXIT_INSTRUCTION" && le64 "$EXIT_INSTRUCTION"
+  } >"$path"
+}
+
+# program_header <flags> <offset> <address> <size>
+program_header() { le32 1 && le32 "$1" && le64 "$2" && le64 "$3" && le64 "$3" && le64 "$4" && le64 "$4" && le64 8; }
+
+# pair_program <path> <rodata words>: the canonical file for pair_certificate
+pair_program() {
+  local path=$1 words=$2 segments=1 index
+  ((words == 0)) || segments=2
+  local first=$((64 + 56 * segments)) size=$((4 * words))
+  {
+    printf '\x7fELF\x02\x01\x01' && zeros 9
+    le16 3 && le16 247 && le32 1 && le64 $((TEXT_ADDRESS + 8)) && le64 64 && le64 0
+    le32 3 && le16 64 && le16 56 && le16 "$segments" && zeros 6
+    ((words == 0)) || program_header 4 "$first" 0 "$size"
+    program_header 1 $((first + size)) "$TEXT_ADDRESS" 24
+    if ((words > 0)); then
+      le32 0
+      for ((index = 1; index < words; index++)); do le32 $((index - 1)); done
+    fi
+    le64 "$EXIT_INSTRUCTION" && le64 "$EXIT_INSTRUCTION" && le64 "$EXIT_INSTRUCTION"
+  } >"$path"
+}
+
+# expect_patched <certificate|program> <offset> <bytes as printf escapes> <text>: overwrites bytes of
+# one half of the two-segment pair and requires exit code 7
+expect_patched() {
+  local half=$1 offset=$2 bytes=$3 text=$4
+  cp "$work/two.kcert" "$work/patched.certificate"
+  cp "$work/two.so" "$work/patched.program"
+  printf "$bytes" | dd of="$work/patched.$half" bs=1 seek="$offset" conv=notrunc status=none
+  expect "$half byte $offset: $text" 7 "$text" "$work/patched.certificate" "$work/patched.program"
+}
+
+test_elf_binding_accepts() {
+  pair_certificate "$work/one.kcert" 0 && pair_program "$work/one.so" 0
+  pair_certificate "$work/two.kcert" 6 && pair_program "$work/two.so" 6
+  expect "one-segment pair" 0 "ELF BINDING:" "$work/one.kcert" "$work/one.so"
+  expect "two-segment pair" 0 "ELF BINDING:" "$work/two.kcert" "$work/two.so"
+  expect "a bound program is not certified" 0 "not certified" "$work/two.kcert" "$work/two.so"
+  expect "each half of one pair with the other" 7 "e_phnum" "$work/one.kcert" "$work/two.so"
+  expect "and the other way round" 7 "too short for its headers" "$work/two.kcert" "$work/one.so"
+}
+
+test_elf_binding_rejects_programs() {
+  expect_patched program 0 '\x7e' "e_ident"
+  expect_patched program 7 '\x03' "e_ident"
+  expect_patched program 15 '\x01' "e_ident"
+  expect_patched program 18 '\x3e' "e_machine"
+  expect_patched program 20 '\x02' "e_version"
+  expect_patched program 24 '\x00' "e_entry"
+  expect_patched program 24 '\x0c' "e_entry"
+  expect_patched program 32 '\x48' "program header table"
+  expect_patched program 48 '\x02' "e_flags"
+  expect_patched program 52 '\x41' "program header table"
+  expect_patched program 54 '\x40' "program header table"
+  expect_patched program 56 '\x03' "e_phnum"
+  expect_patched program 64 '\x02' "not PT_LOAD"
+  expect_patched program 68 '\x06' "wrong permissions"
+  expect_patched program 72 '\xb8' "contiguous"
+  expect_patched program 80 '\x08' "wrong address"
+  expect_patched program 88 '\x08' "wrong address"
+  expect_patched program 96 '\x08' "segment's size"
+  expect_patched program 104 '\x20' "segment's size"
+  expect_patched program 120 '\x02' "not PT_LOAD"
+  expect_patched program 124 '\x05' "wrong permissions"
+  expect_patched program 183 '\x01' "null guard"
+  expect_patched program 184 '\x09' ".rodata differs"
+  expect_patched program 199 '\x01' ".rodata differs"
+  expect_patched program 200 '\x96' ".text differs"
+  expect_patched program 223 '\x01' ".text differs"
+  expect_patched program 224 '\x00' "file's length"
+}
+
+test_elf_binding_rejects_certificates() {
+  local block=$((64 + 16 + 4 * 13))
+  expect_patched certificate 8 '\x00' "carries no sBPF program"
+  expect_patched certificate 16 '\x02' "do not add up"
+  expect_patched certificate "$block" '\x02' "sbpf_version 3"
+  expect_patched certificate $((block + 4)) '\x02' "insn_count"
+  expect_patched certificate $((block + 4)) '\x00' "insn_count"
+  expect_patched certificate $((block + 8)) '\x03' "entrypoint_pc is outside"
+  expect_patched certificate $((block + 8)) '\x00' "e_entry"
+  expect_patched certificate $((block + 20)) '\x10' "RODATA_DATA"
+  expect_patched certificate $((block + 32)) '\x05' ".text differs"
+  # The second record claims more words than the pool has left.
+  expect_patched certificate $((64 + 16 + 4 * 7 + 2)) '\xff\xff' "RODATA_DATA"
+}
+
+test_elf_binding_sizes() {
+  local size
+  for size in 0 63 64 175 176 223; do
+    head -c "$size" "$work/two.so" >"$work/short.so"
+    expect "program cut to $size bytes" 7 "ELF binding failed" "$work/two.kcert" "$work/short.so"
+  done
+  truncate -s 16G "$work/short.so"
+  expect "sparse 16 GiB program" 7 "ELF binding failed" "$work/two.kcert" "$work/short.so"
+  # Below the 16-byte minimum, and a length that is no multiple of 8.
+  for size in 2 5; do
+    pair_certificate "$work/odd.kcert" "$size" && pair_program "$work/odd.so" "$size"
+    expect ".rodata of $size words" 7 "shorter than 16 bytes" "$work/odd.kcert" "$work/odd.so"
+  done
+}
+
+# The certificate's verdict comes first, and a file that cannot be read is no verdict on the pair.
+test_elf_binding_precedence() {
+  stub_file "$work/bad" 00000108
+  expect "kernel status before binding" 1 "0x0108" "$work/bad" "$work/none.so"
+  expect "missing program" 8 "No such file" "$work/two.kcert" "$work/none.so"
+  expect "directory as program" 8 "not a regular file" "$work/two.kcert" "$work"
+  stub_file "$work/ok" 00000000
+  expect "certificate without a header" 7 "has no header" "$work/ok" "$work/two.so"
+}
+
 test_every_registered_status
 test_success_wording
 test_unregistered_status
@@ -142,6 +280,11 @@ test_sizes
 test_hostile_counts
 test_scratch_request_above_the_limit
 test_corpus_is_readable
+test_elf_binding_accepts
+test_elf_binding_rejects_programs
+test_elf_binding_rejects_certificates
+test_elf_binding_sizes
+test_elf_binding_precedence
 
 echo "$(basename "$tool"): $passed passed, $failed failed (stub kernel; no certificate was verified)"
 [[ $failed -eq 0 ]]

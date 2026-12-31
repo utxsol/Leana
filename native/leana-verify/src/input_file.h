@@ -1,6 +1,6 @@
-/* Bounded reading of a .kcert file. */
-#ifndef LEANA_VERIFY_KCERT_FILE_H
-#define LEANA_VERIFY_KCERT_FILE_H
+/* Bounded reading of an untrusted input file. */
+#ifndef LEANA_VERIFY_INPUT_FILE_H
+#define LEANA_VERIFY_INPUT_FILE_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -13,13 +13,13 @@
    checks no header can declare more than KCERT_MAX_BYTES, so this prefix is a size mismatch too. */
 #define KCERT_READ_LIMIT (KCERT_MAX_BYTES + 4)
 
-struct kcert_file {
+struct input_file {
     uint8_t *bytes;
     size_t length;
 };
 
-/* Reads a regular file. Returns 0, or a message on failure through `error` and -1. On success the
-   caller releases `file->bytes` with free(). */
-int kcert_file_read(const char *path, struct kcert_file *file, const char **error);
+/* Reads a regular file, or its first `limit` bytes if it is longer. Returns 0, or a message on
+   failure through `error` and -1. On success the caller releases `file->bytes` with free(). */
+int input_file_read(const char *path, size_t limit, struct input_file *file, const char **error);
 
 #endif

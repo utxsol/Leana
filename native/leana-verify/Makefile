@@ -12,7 +12,7 @@ CC := clang
 OUT ?= obj
 KERNEL_SOURCES ?= ../../artifacts/kernel/c/kernel.c
 
-SOURCES := src/leana_verify.c src/kcert_file.c src/kernel_status.c
+SOURCES := src/leana_verify.c src/input_file.c src/kernel_status.c src/sbpf_section.c src/elf_binding.c
 HEADERS := $(wildcard src/*.h)
 STUB := tests/stub_kernel.c
 KERNEL_INCLUDE := $(dir $(KERNEL_SOURCES))
