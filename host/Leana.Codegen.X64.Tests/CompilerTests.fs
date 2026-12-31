@@ -231,3 +231,78 @@ let ``a call to something that is not a function is refused`` (symbol: string) =
         | Error(AuditFailed(_, [ CallTargetNotAFunction _ ])) -> ()
         | other -> Assert.Fail $"{other}"
     }
+
+// ---- Output containment ----
+
+/// Every file and directory under `root`, hidden ones too.
+let private listing (root: string) : string list =
+    let options = EnumerationOptions(RecurseSubdirectories = true, AttributesToSkip = FileAttributes.None)
+
+    Directory.GetFileSystemEntries(root, "*", options)
+    |> Seq.map (fun path -> Path.GetRelativePath(root, path))
+    |> Seq.sort
+    |> List.ofSeq
+
+/// Runs `body` with an output directory two levels down in a directory of its own.
+let private withNestedOutput (body: string -> string -> System.Threading.Tasks.Task<unit>) =
+    withDirectory (fun sandbox ->
+        task {
+            let output = Directory.CreateDirectory(Path.Combine(sandbox, "outer", "out")).FullName
+            do! body sandbox output
+        })
+
+let private buildInto (output: string) (name: string) =
+    Toolchain.build (compiled sample) output name CancellationToken.None
+
+[<Fact>]
+let ``an output name that could leave the directory writes nothing`` () =
+    withNestedOutput (fun sandbox output ->
+        task {
+            // Exists, so that only the refusal stops a write into it.
+            Directory.CreateDirectory(Path.Combine(output, "nested")) |> ignore
+            let before = listing sandbox
+            let absolute = Path.Combine(sandbox, "escaped")
+            let tooLong = System.String('a', Limits.MaxModuleNameLength + 1)
+
+            for name in
+                [ "../escaped"; "../../escaped"; absolute; "nested/escaped"; "nested\\escaped"; "."; ".."; ""; "9lives"; tooLong ] do
+                let! built = buildInto output name
+                Assert.Equal(Error(OutputRefused(UnsafeOutputName name)), built)
+                Assert.Equal<string list>(before, listing sandbox)
+        })
+
+[<Theory>]
+[<InlineData("sample.o")>]
+[<InlineData("libsample.so")>]
+let ``a link or a directory where an output goes is refused`` (child: string) =
+    withNestedOutput (fun sandbox output ->
+        task {
+            let victim, path = Path.Combine(sandbox, "victim"), Path.Combine(output, child)
+            do! File.WriteAllTextAsync(victim, "untouched")
+
+            let obstacles: (unit -> unit) list =
+                [ fun () -> File.CreateSymbolicLink(path, victim) |> ignore
+                  fun () -> File.CreateSymbolicLink(path, victim + "-absent") |> ignore
+                  fun () -> Directory.CreateDirectory path |> ignore ]
+
+            for place in obstacles do
+                place ()
+                let! built = buildInto output "sample"
+                Assert.Equal(Error(OutputRefused(OutputIsNotAFile path)), built)
+                Assert.Equal("untouched", File.ReadAllText victim)
+                Assert.DoesNotContain("victim-absent", listing sandbox)
+
+                if Directory.Exists path then
+                    Directory.Delete path
+                else
+                    File.Delete path
+        })
+
+[<Fact>]
+let ``the files of an earlier build are replaced`` () =
+    withNestedOutput (fun _ output ->
+        task {
+            let! first = buildInto output "sample"
+            let! second = buildInto output "sample"
+            Assert.Equal(Ok(orFail first), Result.mapError string second)
+        })

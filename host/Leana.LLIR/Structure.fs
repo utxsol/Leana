@@ -1,18 +1,26 @@
 namespace Leana.LLIR
 
-/// Shape checks that every later pass relies on: unique names, known blocks, a clean entry.
-module internal Structure =
+/// The names LLIR accepts. A module's name becomes part of a file name, so it must not be able to
+/// leave the output directory.
+module Identifier =
 
-    let private isIdentifier (name: string) : bool =
-        let isLetter c = System.Char.IsAsciiLetter c || c = '_'
+    let private isLetter (c: char) : bool = System.Char.IsAsciiLetter c || c = '_'
 
+    /// Letters, digits and underscores, not starting with a digit.
+    let internal isValid (name: string) : bool =
         name <> ""
         && isLetter name[0]
         && Seq.forall (fun c -> isLetter c || System.Char.IsAsciiDigit c) name
 
+    let isModuleName (name: string) : bool =
+        isValid name && name.Length <= Limits.MaxModuleNameLength
+
+/// Shape checks that every later pass relies on: unique names, known blocks, a clean entry.
+module internal Structure =
+
     let private checkIdentifiers (error: string -> ValidationError) (names: string list) =
         names
-        |> Results.iter (fun name -> Results.require (isIdentifier name) (error name))
+        |> Results.iter (fun name -> Results.require (Identifier.isValid name) (error name))
 
     let private definedValues (block: Block) : int =
         block.Parameters.Length + (block.Instructions |> List.sumBy (Operations.definitions >> List.length))
@@ -36,6 +44,7 @@ module internal Structure =
         let names = llir.Functions |> List.map _.Name
 
         result {
+            do! Results.require (Identifier.isModuleName llir.Name) (fail (InvalidModuleName llir.Name))
             do! Results.require (count > 0) (fail EmptyModule)
             do! Results.require (count <= Limits.MaxFunctions) (fail (TooManyFunctions count))
             do! llir.Functions |> List.collect _.Blocks |> checkSize Location.wholeModule Limits.MaxFullFunctions

@@ -12,6 +12,7 @@ type Violation =
     | DuplicateFunction of FunctionId
     | DuplicateFunctionName of string
     | InvalidFunctionName of string
+    | InvalidModuleName of string
     | FunctionWithoutBlocks
     | DuplicateBlock
     | DuplicateValue

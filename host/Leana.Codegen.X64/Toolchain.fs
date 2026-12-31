@@ -4,10 +4,12 @@ open System.Diagnostics
 open System.IO
 open System.Threading
 open System.Threading.Tasks
+open Leana.LLIR
 
 type NativeBuildError =
     | ToolFailed of tool: string * exitCode: int * message: string
     | AuditFailed of path: string * AuditFault list
+    | OutputRefused of OutputFault
 
 /// The external LLVM tools the native target needs. This is the only part of the backend that does
 /// I/O. Tool names are looked up on PATH, which the pinned Nix shell sets.
@@ -84,17 +86,18 @@ module Toolchain =
                 | _, Error error -> Error error
         }
 
-    /// Writes `<name>.o`, audits it, links `lib<name>.so` and audits that. Returns the library's path.
-    let build
-        (program: X64Program)
-        (directory: string)
-        (name: string)
-        (cancel: CancellationToken)
-        : Task<Result<string, NativeBuildError>> =
+    /// The paths of `<name>.o` and `lib<name>.so`, refused before anything is written.
+    let private claimOutputs (directory: string) (name: string) : Result<string * string, NativeBuildError> =
+        result {
+            let! object = OutputFile.claim directory "" name ".o"
+            let! library = OutputFile.claim directory "lib" name ".so"
+            return object, library
+        }
+        |> Result.mapError OutputRefused
+
+    let private assemble (program: X64Program) (object: string, library: string) (cancel: CancellationToken) =
         task {
-            let object = Path.Combine(directory, $"{name}.o")
-            let library = Path.Combine(directory, $"lib{name}.so")
-            do! File.WriteAllBytesAsync(object, program.Object, cancel)
+            do! OutputFile.write object program.Object cancel
 
             match! audit inspectObject program.Functions object cancel with
             | Error error -> return Error error
@@ -105,3 +108,14 @@ module Toolchain =
                     let! audited = audit inspectLibrary program.Functions library cancel
                     return audited |> Result.map (fun () -> library)
         }
+
+    /// Writes `<name>.o`, audits it, links `lib<name>.so` and audits that. Returns the library's path.
+    let build
+        (program: X64Program)
+        (directory: string)
+        (name: string)
+        (cancel: CancellationToken)
+        : Task<Result<string, NativeBuildError>> =
+        match claimOutputs directory name with
+        | Error error -> Task.FromResult(Error error)
+        | Ok outputs -> assemble program outputs cancel

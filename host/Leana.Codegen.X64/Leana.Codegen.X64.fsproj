@@ -24,6 +24,7 @@
     <Compile Include="X64Compiler.fs" />
     <Compile Include="CodeAudit.fs" />
     <Compile Include="FileAudit.fs" />
+    <Compile Include="OutputFile.fs" />
     <Compile Include="Toolchain.fs" />
   </ItemGroup>
 
