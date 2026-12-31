@@ -120,11 +120,19 @@
           "Leana.Codegen.SBPF": "[1.0.0, )",
           "Leana.Codegen.X64": "[1.0.0, )",
           "Leana.DiffFuzz.Interop": "[1.0.0, )",
+          "Leana.Frontend": "[1.0.0, )",
           "Leana.Wire": "[1.0.0, )"
         }
       },
       "leana.difffuzz.interop": {
         "type": "Project"
+      },
+      "leana.frontend": {
+        "type": "Project",
+        "dependencies": {
+          "FSharp.Core": "[10.1.405, )",
+          "Leana.LLIR": "[1.0.0, )"
+        }
       },
       "leana.llir": {
         "type": "Project",

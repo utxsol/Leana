@@ -1,4 +1,5 @@
 /// What LLIR's scalar operations mean (docs/LLIR.md section 4), written with .NET integers only.
+/// From LLIR it takes the names of the operations and nothing that computes with them.
 module Leana.DiffFuzz.Tests.Reference
 
 open System
@@ -41,7 +42,11 @@ let private shiftRightSigned width (value: uint64) (count: int) : uint64 =
 
 let binary (width: AluWidth) (operator: BinaryOp) (left: uint64) (right: uint64) : uint64 =
     let left, right = truncated width left, truncated width right
-    let count = int (right % uint64 (Widths.bits (Widths.ofAlu width)))
+
+    let count =
+        match width with
+        | Alu32 -> int (right % 32UL)
+        | Alu64 -> int (right % 64UL)
 
     match operator with
     | Add -> left + right
