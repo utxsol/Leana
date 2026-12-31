@@ -25,6 +25,49 @@ let required_scratch_words (node_count aux_pool_words lrat_word_count sbpf_word_
   : r: U32.t{U32.v r <= U32.v max_scratch_words} =
   required_words node_count aux_pool_words lrat_word_count sbpf_word_count
 
+/// The exported helper is the kernel's own scratch need: Stage 1's 0x0106 capacity check compares
+/// `scratch_len` against this same function of the parsed header.
+let helper_is_the_kernels_check (h: header)
+  : Lemma (required_scratch_words h.node_count h.aux_words h.lrat_words h.sbpf_words
+           == needed_scratch h)
+  = ()
+
+/// A buffer that Stage 1 accepted was given at least the exported helper's answer for its header.
+let acceptance_bound_by_helper (s: bytes{64 <= Seq.length s}) (scratch_len: nat)
+  : Lemma (requires stage1 s scratch_len = ok)
+          (ensures U32.v (required_scratch_words (parse_header s).node_count (parse_header s).aux_words
+                           (parse_header s).lrat_words (parse_header s).sbpf_words) <= scratch_len)
+  = header_status_sized s scratch_len
+
+/// The helper's answer covers the three ranges that share the buffer. First, the SHA-256 work area.
+let scratch_covers_sha256 (n a l sb: U32.t)
+  : Lemma (U32.v sha256_words <= U32.v (required_scratch_words n a l sb))
+  = ()
+
+/// Second, the kinds table that Stages 2 and 3 classify records into.
+let scratch_covers_aux (h: header)
+  : Lemma (requires not (exceeds_ceiling h))
+          (ensures U32.v h.aux_words <= U32.v (needed_scratch h))
+  = ()
+
+/// Third, the literal marks and the three clause tables of Stage 4, whenever there is a stream.
+let scratch_covers_lrat (h: header)
+  : Lemma (requires not (exceeds_ceiling h) /\ h.lrat_words <> 0ul)
+          (ensures U32.v (LRAT.stream_words h.lrat_words) <= U32.v (needed_scratch h))
+  = ()
+
+/// With no LRAT section Stage 4 never runs its stream code: the kernel returns before touching it,
+/// the need shrinks to the larger of the SHA-256 and kinds ranges, and the stream has no obligations.
+let empty_lrat_skips_stage4 (s: bytes{sized s})
+  : Lemma (let h = parse_header s in
+           let stream = Spec.lrat_section s in
+           h.lrat_words = 0ul ==>
+             (U32.v (needed_scratch h)
+                == U32.v (maximum sha256_words (minimum h.aux_words max_aux_pool_words))
+              /\ (let verdict = Stage4.obligations stream 0 0 in
+                  verdict.code = ok /\ verdict.count = 0)))
+  = Stage4.obligations_unfold (Spec.lrat_section s) 0 0
+
 /// `h` is the header of `s`, whose sections have the declared sizes, and `n` words of scratch are enough.
 let framed (s: bytes) (h: header) (n: nat) : prop =
   sized s /\ h == parse_header s /\ U32.v (needed_scratch h) <= n
