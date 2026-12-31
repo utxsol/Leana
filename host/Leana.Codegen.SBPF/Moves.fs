@@ -6,6 +6,8 @@ open Leana.LLIR
 type internal FunctionContext =
     { Function: Function
       Placement: Placement<Register>
+      /// Where the components of the result go: `internalResults` or `programResults`.
+      ReturnRegisters: Register list
       /// The spill cell after the allocated ones, where `sol_memcmp_` leaves its answer.
       CompareCell: int
       Rodata: Map<RodataId, uint32> }
@@ -77,6 +79,16 @@ module internal Moves =
 
     let parallelMove (moves: Move<Register> list) : Asm list = Placement.inOrder R0 copyPlace finishMove moves
 
+    /// How an internal call returns one component, or a pair (docs/LSBPF.md section 3).
+    let internalResults: Register list = [ R0; R1 ]
+
+    /// What the VM reads when the program ends.
+    let programResults: Register list = [ R0 ]
+
+    /// The same when r0 and r1 carry results. No value's home is r0, so these moves form no cycle, but
+    /// r1 can be both a home and a result: r0 is filled from it before it is overwritten.
+    let private moveResults (moves: Move<Register> list) : Asm list = Placement.inOrder R5 copyPlace finishMove moves
+
     let homeOf (context: FunctionContext) (value: ValueId) : Home<Register> = Placement.homeOf context.Placement value
 
     let sourceOf (context: FunctionContext) (operand: Operand) : MoveSource<Register> =
@@ -86,3 +98,15 @@ module internal Moves =
     let passArguments (sources: MoveSource<Register> list) : Asm list =
         List.zip (arguments |> List.take sources.Length |> List.map InRegister) sources
         |> parallelMove
+
+    /// Puts the components of a function's result where its caller or the VM looks for them.
+    let returnResults (context: FunctionContext) (sources: MoveSource<Register> list) : Asm list =
+        let count = min sources.Length context.ReturnRegisters.Length
+
+        List.zip (context.ReturnRegisters |> List.take count |> List.map InRegister) (List.take count sources)
+        |> moveResults
+
+    /// Takes the results of a finished call to their homes.
+    let receiveResults (homes: Home<Register> list) : Asm list =
+        List.zip homes (internalResults |> List.take homes.Length |> List.map (InRegister >> FromHome))
+        |> moveResults

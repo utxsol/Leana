@@ -19,7 +19,7 @@ module CuCharge =
     [<Literal>]
     let private MoveCeiling = 4UL
 
-    /// The call itself, the callee's exit, and saving the result.
+    /// The call itself, the callee's exit, and saving up to two results.
     [<Literal>]
     let private CallCeiling = 4UL
 

@@ -32,13 +32,8 @@ module SbpfCompiler =
         | [ Region _ ], (Single(Scalar Bits64) | Pair(Scalar Bits64, Region _)) -> Ok()
         | _ -> Error(InvalidEntrypointSignature entry.Id)
 
-    let private checkPairReturn (entry: Function) (func: Function) : Result<unit, SbpfError> =
-        match func.Returns with
-        | Pair _ when func.Id <> entry.Id -> Error(PairReturnUnspecified func.Id)
-        | Pair _
-        | Single _ -> Ok()
-
-    /// The entry's own pair return drops its region, which is sound only because nobody calls it.
+    /// The entry returns to the VM, which reads r0 alone, so a caller would find no region in r1. Only
+    /// dead code can call it: a call that the program reaches would be recursive.
     let private checkEntryNotCalled (llir: Module) (entry: Function) : Result<unit, SbpfError> =
         let callsEntry instruction =
             match Operations.effect instruction with
@@ -52,7 +47,7 @@ module SbpfCompiler =
             |> List.exists (fun func -> func.Blocks |> List.exists (fun b -> List.exists callsEntry b.Instructions))
 
         match entry.Returns with
-        | Pair _ -> Results.require (not isCalled) (PairReturnUnspecified entry.Id)
+        | Pair _ -> Results.require (not isCalled) (PairEntrypointCalled entry.Id)
         | Single _ -> Ok()
 
     let private checkSyscallCosts (text: AssembledText) : Result<unit, SbpfError> =
@@ -85,12 +80,16 @@ module SbpfCompiler =
             let emitted, claimed = costs[func.Id], func.Claims.MaxCu
             Results.require (emitted <= claimed) (CuClaimBelowEmitted(func.Id, emitted, claimed)))
 
-    let private lowerAll (validated: ValidatedModule) : Result<AssembledText, SbpfError> =
+    let private lowerAll (validated: ValidatedModule) (entry: Function) : Result<AssembledText, SbpfError> =
         let llir = validated.Module
         let rodata = llir.Rodata |> List.map (fun symbol -> symbol.Id, symbol.Offset) |> Map.ofList
 
+        let lower (func: Function) =
+            let results = if func.Id = entry.Id then Moves.programResults else Moves.internalResults
+            FunctionLowering.lower results rodata (validated.Facts func.Id) func
+
         llir.Functions
-        |> Results.map (fun func -> FunctionLowering.lower rodata (validated.Facts func.Id) func)
+        |> Results.map lower
         |> Result.bind (List.concat >> Assembler.assemble)
 
     let private syscallMask (text: AssembledText) : uint64 =
@@ -104,10 +103,9 @@ module SbpfCompiler =
             do! requirePortable llir
             let! entry = findEntry llir entryName
             do! checkEntrySignature entry
-            do! Results.iter (checkPairReturn entry) llir.Functions
             do! checkEntryNotCalled llir entry
             let! rodata = rodataBytes llir.Rodata
-            let! text = lowerAll validated
+            let! text = lowerAll validated entry
             let frames = llir.Functions |> List.map (fun func -> func.Id, func.Frame.FrameBytes) |> Map.ofList
             do! BytecodeCheck.check frames text
             do! checkSyscallCosts text

@@ -158,13 +158,39 @@ let ``only portable modules and known entries compile`` () =
     rejects (InvalidEntrypointSignature(FunctionId 0)) (moduleOf [ straight [ bv64 ] (Single bv64) [] (ret [ use' 0 ]) ])
 
 [<Fact>]
-let ``an internal pair return is refused because its ABI is unspecified`` () =
+let ``an internal pair returns in r0 and r1`` () =
     let pair =
-        { straight [ rw64 ] entryReturns [] (ret [ lit 1UL; use' 0 ]) with
+        { straight [ bv64; rw64 ] entryReturns [] (ret [ use' 0; use' 1 ]) with
             Id = FunctionId 1
             Name = "pair" }
 
-    rejects (PairReturnUnspecified(FunctionId 1)) (moduleOf [ entry [] 0 Cu; pair ])
+    let move (destination: byte) (source: byte) : Slot =
+        { Opcode = Isa.ClassAlu64 ||| Isa.aluCode AluMov ||| Isa.RegisterSource
+          Destination = destination
+          Source = source
+          Offset = 0s
+          Immediate = 0 }
+
+    let code = compiled (moduleOf [ entry [] 0 Cu; pair ]) |> decoded
+    let first = code |> List.findIndex (fun slot -> slot.Opcode = Isa.Exit) |> (+) 1
+    // r1 is still needed for r0 when the region takes its place.
+    Assert.Equal<Slot list>([ move 0uy 1uy; move 1uy 2uy ], code |> List.skip first |> List.truncate 2)
+
+[<Fact>]
+let ``an entry that returns a pair cannot be called`` () =
+    let call =
+        CallDirect
+            { Results = [ v 1; v 2 ]
+              Callee = FunctionId 0
+              Arguments = [ use' 0 ]
+              Cu = cuFrom Cu 91 }
+
+    let dead =
+        { straight [ rw64 ] entryReturns [ call ] (Return([ use' 1; use' 2 ], v 91)) with
+            Id = FunctionId 1
+            Name = "dead" }
+
+    rejects (PairEntrypointCalled(FunctionId 0)) (moduleOf [ entry [] 0 Cu; dead ])
 
 [<Fact>]
 let ``a block may not cost more than it was charged`` () =

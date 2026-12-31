@@ -70,6 +70,21 @@ type Body(firstId: int, region: int, cu: int) =
         body.Add(make (cuFrom cu after))
         cu <- after
 
+    /// Calls a function that returns a scalar and takes and gives back the current region, which
+    /// `arguments` places among its parameters.
+    member body.CallWithRegion(callee: int, arguments: Operand -> Operand list) : Operand =
+        let result, after = body.Fresh(), body.Fresh()
+
+        body.Spend(fun thread ->
+            CallDirect
+                { Results = [ v result; v after ]
+                  Callee = FunctionId callee
+                  Arguments = arguments (use' region)
+                  Cu = thread })
+
+        region <- after
+        use' result
+
     member body.Call(callee: int, arguments: Operand list) : Operand =
         let result = body.Fresh()
 
@@ -138,6 +153,20 @@ let private WordBytes = 8
 let internalFunction (id: int) parameters (slots: StackSlot list) (blocks: Block list) : Function =
     { planned (func id parameters (Single bv64) blocks) slots with
         Visibility = Internal }
+
+/// An internal function of one block that takes `scalars` `bv64` values with a region among them, at
+/// position `regionAt`, and returns a scalar paired with that region.
+let pairFunction (number: int) (region: ValueType) (regionAt: int) (scalars: int) (write: Body -> Operand list -> Operand) : Function =
+    let count = scalars + 1
+    let types = List.replicate scalars bv64 |> List.insertAt regionAt region
+    let body = Body(count + 1, regionAt, count)
+    let result = write body (List.init count id |> List.removeAt regionAt |> List.map use')
+
+    let code =
+        block 0 (List.mapi param types @ [ param count CuToken ]) body.Instructions
+        <| Return([ result; use' body.Region ], v body.Cu)
+
+    { internalFunction number types [] [ code ] with Returns = Pair(bv64, region) }
 
 /// An internal function of one block over `bv64` parameters 0, 1, ...
 let leaf (id: int) (parameters: int) (write: Body -> Operand list -> Operand) : Function =

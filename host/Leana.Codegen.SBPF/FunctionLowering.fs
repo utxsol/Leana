@@ -28,11 +28,10 @@ module internal FunctionLowering =
         @ [ Jump(blockLabel context fallthrough.Target); Mark label ]
         @ taken
 
-    /// r0 holds the first result. An entry's second result, the input region, already belongs to
-    /// the VM and needs no register.
+    /// At program exit only r0 has a meaning: an entry's second component, the input region, already
+    /// belongs to the VM.
     let private lowerReturn (context: FunctionContext) (values: Operand list) : Asm list =
-        (values |> List.truncate 1 |> List.collect (sourceOf context >> read R0))
-        @ [ ExitFunction ]
+        returnResults context (List.map (sourceOf context) values) @ [ ExitFunction ]
 
     let private lowerTerminator (context: FunctionContext) next (block: Block) : Asm list =
         match block.Terminator with
@@ -80,7 +79,7 @@ module internal FunctionLowering =
                 | ValueSome(syscall, _) -> syscall = SolMemcmp
                 | ValueNone -> false))
 
-    let private contextOf (rodata: Map<RodataId, uint32>) (facts: FunctionFacts) (func: Function) =
+    let private contextOf returnRegisters (rodata: Map<RodataId, uint32>) (facts: FunctionFacts) (func: Function) =
         let allocation = Allocation.allocate registers Lowering.clobbersVolatile facts
         let cells = allocation.SpillCells + (if usesCompare func then 1 else 0)
         let needed = CellBytes * uint32 cells
@@ -93,12 +92,13 @@ module internal FunctionLowering =
                 { Facts = facts
                   Homes = allocation.Homes
                   SlotDepths = FrameLayout.slotDepths func.Frame }
+              ReturnRegisters = returnRegisters
               CompareCell = allocation.SpillCells
               Rodata = rodata })
 
-    let lower (rodata: Map<RodataId, uint32>) (facts: FunctionFacts) (func: Function) : Result<Asm list, SbpfError> =
+    let lower returnRegisters (rodata: Map<RodataId, uint32>) (facts: FunctionFacts) (func: Function) : Result<Asm list, SbpfError> =
         result {
-            let! context = contextOf rodata facts func
+            let! context = contextOf returnRegisters rodata facts func
             let order = facts.Flow.Order
             let next = (order.Tail |> List.map (fun block -> ValueSome block.Id)) @ [ ValueNone ]
 

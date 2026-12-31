@@ -28,9 +28,8 @@ type SbpfError =
     /// A program entry takes the Sealevel input region and returns a `bv64` status, alone or
     /// paired with that region.
     | InvalidEntrypointSignature of FunctionId
-    /// docs/LLIR.md section 5 gives pairs "r0 + caller-reserved stack slot" but no document says how
-    /// the callee finds that slot, and docs/LSBPF.md section 3 bars it from the caller's frame.
-    | PairReturnUnspecified of FunctionId
+    /// A program entry that returns a pair hands only r0 to the VM, so no function may call it.
+    | PairEntrypointCalled of FunctionId
     | SyscallNotEmittable of Syscall
     | FrameBudgetExceeded of FunctionId * needed: uint32 * available: uint32
     | CuChargeExceeded of FunctionId * BlockId * emitted: uint64 * charged: uint64
