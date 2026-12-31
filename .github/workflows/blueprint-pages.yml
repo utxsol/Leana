@@ -1,0 +1,101 @@
+name: Blueprint Pages and README
+
+on:
+  push:
+    branches: [main]
+    # README.md and docs/assets/** are generated, so listing them here would make the workflow trigger itself.
+    paths:
+      - docs/blueprint.html
+      - docs/Leana.html
+      - tools/blueprint-sync/**
+      - .github/workflows/blueprint-pages.yml
+  workflow_dispatch:
+    inputs:
+      generate_preview_clip:
+        description: Also regenerate docs/assets/blueprint-preview.gif
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: blueprint-pages
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync README and SVG assets
+    if: github.ref == 'refs/heads/main' && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: tools/blueprint-sync/package.json
+      - name: Install dependencies
+        working-directory: tools/blueprint-sync
+        run: |
+          bun install --frozen-lockfile
+          bun x playwright-core install --with-deps --only-shell chromium
+      - name: Check the sync tool
+        working-directory: tools/blueprint-sync
+        run: |
+          bun run typecheck
+          bun test
+      - name: Regenerate README and assets
+        working-directory: tools/blueprint-sync
+        env:
+          PREVIEW_CLIP: ${{ inputs.generate_preview_clip && '--preview-clip' || '' }}
+        run: bun run sync ${PREVIEW_CLIP:+"$PREVIEW_CLIP"}
+      - name: Assert the source diagrams are untouched
+        run: git diff --exit-code -- docs/blueprint.html docs/Leana.html
+      - name: Commit generated changes
+        run: |
+          git add -- README.md docs/assets
+          if git diff --cached --quiet; then
+            echo "Generated files are already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "docs: sync README from source diagrams [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main
+
+  deploy:
+    name: Deploy blueprint to GitHub Pages
+    if: github.ref == 'refs/heads/main' && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      SITE_DIR: ${{ github.workspace }}/.pages-site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Stage the public site
+        run: |
+          mkdir "$SITE_DIR"
+          cp docs/blueprint.html "$SITE_DIR/index.html"
+          cp docs/blueprint.html "$SITE_DIR/blueprint.html"
+      - name: Assert the site contains only the blueprint
+        run: |
+          diff <(printf '%s\n' blueprint.html index.html) <(find "$SITE_DIR" -mindepth 1 -printf '%P\n' | LC_ALL=C sort)
+          cmp docs/blueprint.html "$SITE_DIR/index.html"
+          cmp docs/blueprint.html "$SITE_DIR/blueprint.html"
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ env.SITE_DIR }}
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
