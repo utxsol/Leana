@@ -35,6 +35,12 @@ module internal Elaborator =
 
     // ---- Widths of expressions, found without emitting anything ----
 
+    /// What is known in advance about each part of a value. Empty if not even their number is known.
+    type private Expected = ValueType voption list
+
+    /// The width of each part of a value, where evident. A region has none.
+    type private Hint = ScalarWidth voption list
+
     /// `a + b - c` as `a` and `[ + b; - c ]`. A loop, because chains can be very long.
     let private unchain (expression: Expression) : Expression * (Position * BinaryOp * Expression) list =
         let rec walk (expression: Expression) steps =
@@ -51,47 +57,90 @@ module internal Elaborator =
 
         walk expression []
 
-    let private singleWidth (types: ValueType list) : ScalarWidth voption =
-        match types with
-        | [ Scalar width ] -> ValueSome width
-        | _ -> ValueNone
+    let private hintOfType (valueType: ValueType) : ScalarWidth voption =
+        match valueType with
+        | Scalar width -> ValueSome width
+        | Region _
+        | StackToken _
+        | CuToken -> ValueNone
 
-    let private returnWidth (scope: Scope) (name: string) : ScalarWidth voption =
-        match scope.Functions.TryFind name with
-        | Some signature -> singleWidth signature.Returns
-        | None -> ValueNone
+    let private singleWidth (hint: Hint) : ScalarWidth voption =
+        match hint with
+        | [ width ] -> width
+        | _ -> ValueNone
 
     let private firstKnown (find: 'T -> ScalarWidth voption) (items: 'T list) : ScalarWidth voption =
         items |> List.tryPick (find >> ValueOption.toOption) |> ValueOption.ofOption
 
-    /// The width an expression evidently has. Numbers take theirs from the operand next to them,
-    /// so an operand is asked for its width before it is elaborated. A wrong or missing answer only
-    /// leads to an error, since the elaborated operand is still checked.
-    let rec private widthOf (scope: Scope) (expression: Expression) : ScalarWidth voption =
+    /// `known`, with what `other` can add to it part by part.
+    let private complete (known: 'T voption list) (other: 'T voption list) : 'T voption list =
+        if known.IsEmpty then
+            other
+        elif known.Length = other.Length then
+            List.map2 (fun part added -> ValueOption.orElse added part) known other
+        else
+            known
+
+    let private returnHint (scope: Scope) (name: string) : Hint =
+        match scope.Functions.TryFind name with
+        | Some signature -> signature.Returns |> List.map hintOfType
+        | None -> []
+
+    /// The widths an expression evidently has, whichever arm or operand shows them. `inner` holds
+    /// the names bound inside the expression itself. Numbers take their width from this, so it is
+    /// asked before the expression is elaborated. A wrong or missing answer only leads to an error,
+    /// since the elaborated expression is still checked.
+    let rec private hintWithin (inner: Map<string, ScalarWidth voption>) scope (expression: Expression) : Hint =
+        let hintOf = hintWithin inner scope
+        let widthOf = hintOf >> singleWidth
+
         match expression.Kind with
-        | Annotated(_, annotation) -> singleWidth [ annotation ]
-        | Reference name ->
-            match scope.Locals.TryFind name with
-            | Some(ScalarLocal(_, width)) -> ValueSome width
-            | Some(RegionLocal _) -> ValueNone
-            | None -> returnWidth scope name
+        | Annotated(_, annotation) -> [ hintOfType annotation ]
+        | Reference name -> referenceHint inner scope name
         | Operate _ ->
             let first, steps = unchain expression
-            first :: (steps |> List.map (fun (_, _, operand) -> operand)) |> firstKnown (widthOf scope)
-        | Invert(_, source) -> widthOf scope source
-        | Apply(name, arguments) -> applicationWidth scope name arguments
-        | Conditional(_, whenTrue, whenFalse) -> firstKnown (widthOf scope) [ whenTrue; whenFalse ]
-        | Number _
-        | Tuple _
-        | Block _ -> ValueNone
+            [ first :: List.map (fun (_, _, operand) -> operand) steps |> firstKnown widthOf ]
+        | Invert(_, source) -> [ widthOf source ]
+        | Apply(name, arguments) ->
+            match Builtins.find name with
+            | ValueSome(builtin, _) -> builtinHint widthOf builtin arguments
+            | ValueNone -> returnHint scope name
+        | Conditional(_, whenTrue, whenFalse) -> complete (hintOf whenTrue) (hintOf whenFalse)
+        | Tuple(first, second) -> [ widthOf first; widthOf second ]
+        | Block(bindings, body) -> hintWithin (List.fold (bindHint scope) inner bindings) scope body
+        | Number _ -> [ ValueNone ]
 
-    and private applicationWidth scope name arguments : ScalarWidth voption =
-        match Builtins.find name with
-        | ValueSome(Shift _, _) -> arguments |> List.truncate 1 |> firstKnown (widthOf scope)
-        | ValueSome(Widen, _) -> ValueSome Bits64
-        | ValueSome(Narrow width, _) -> ValueSome width
-        | ValueSome((LoadFrom _ | StoreTo _ | SplitAt | JoinParts), _) -> ValueNone
-        | ValueNone -> returnWidth scope name
+    and private referenceHint inner scope name : Hint =
+        match inner.TryFind name, scope.Locals.TryFind name with
+        | Some width, _ -> [ width ]
+        | None, Some(ScalarLocal(_, width)) -> [ ValueSome width ]
+        | None, Some(RegionLocal _) -> [ ValueNone ]
+        | None, None -> returnHint scope name
+
+    and private builtinHint widthOf builtin arguments : Hint =
+        match builtin with
+        | Shift _ -> [ arguments |> List.truncate 1 |> firstKnown widthOf ]
+        | Widen -> [ ValueSome Bits64 ]
+        | Narrow width -> [ ValueSome width ]
+        | LoadFrom width -> [ ValueSome width; ValueNone ]
+        | SplitAt -> [ ValueNone; ValueNone ]
+        | StoreTo _
+        | JoinParts -> [ ValueNone ]
+
+    and private bindHint scope inner (binding: LetBinding) : Map<string, ScalarWidth voption> =
+        let hint = hintWithin inner scope binding.Value
+        let unknown = binding.Names |> List.map (fun _ -> ValueNone)
+        let hint = if hint.Length = unknown.Length then hint else unknown
+
+        List.zip binding.Names hint
+        |> List.fold (fun inner (name, width) -> inner.Add(name.Name, width)) inner
+
+    let private hintOf (scope: Scope) (expression: Expression) : Hint = hintWithin Map.empty scope expression
+
+    let private widthOf (scope: Scope) (expression: Expression) : ScalarWidth voption = hintOf scope expression |> singleWidth
+
+    let private expectWidths (hint: Hint) : Expected = hint |> List.map (ValueOption.map Scalar)
+    let private expectTypes (types: ValueType list) : Expected = types |> List.map ValueSome
 
     // ---- Checks on elaborated parts ----
 
@@ -102,17 +151,21 @@ module internal Elaborator =
         | Bits8
         | Bits16 -> failAt position (NoArithmeticAt width)
 
-    let private conform position (expected: ValueType list voption) (parts: Component list) : Emit<unit> =
-        match expected with
-        | ValueNone -> emit { return () }
-        | ValueSome expected ->
-            emit {
-                do! require (parts.Length = expected.Length) position (WrongShape(expected.Length, parts.Length))
+    let private conform position (expected: Expected) (parts: Component list) : Emit<unit> =
+        let mismatch (wanted, part) =
+            match wanted with
+            | ValueSome wanted when wanted <> typeOf part -> Some(WrongType(wanted, typeOf part))
+            | ValueSome _
+            | ValueNone -> None
 
-                match List.zip expected (List.map typeOf parts) |> List.tryFind (fun (wanted, found) -> wanted <> found) with
-                | Some mismatch -> return! failAt position (WrongType mismatch)
-                | None -> return ()
-            }
+        if expected.IsEmpty then
+            emit { return () }
+        elif parts.Length <> expected.Length then
+            failAt position (WrongShape(expected.Length, parts.Length))
+        else
+            match List.zip expected parts |> List.tryPick mismatch with
+            | Some fault -> failAt position fault
+            | None -> emit { return () }
 
     let private single position (parts: Component list) : Emit<Component> =
         match parts with
@@ -129,21 +182,22 @@ module internal Elaborator =
         | RegionPart(id, region) -> emit { return id, region }
         | ScalarPart(_, width) -> failAt position (NotARegion(Scalar width))
 
-    let private numberPart position expected (value: uint64) : Emit<Component list> =
+    let private numberPart position (expected: Expected) (value: uint64) : Emit<Component list> =
         match expected with
-        | ValueSome [ Scalar width ] ->
+        | [ ValueSome(Scalar width) ] ->
             emit {
                 do! require (value <= Widths.maxValue width) position (NumberTooWide(value, width))
                 return [ ScalarPart(Literal value, width) ]
             }
-        | ValueSome [ other ] -> failAt position (NumberIsNot other)
-        | ValueSome several -> failAt position (WrongShape(several.Length, 1))
-        | ValueNone -> failAt position NumberNeedsType
+        | [ ValueSome other ] -> failAt position (NumberIsNot other)
+        | []
+        | [ ValueNone ] -> failAt position NumberNeedsType
+        | several -> failAt position (WrongShape(several.Length, 1))
 
     // ---- Expressions ----
 
-    /// Checks the result against `expected` if that is given.
-    let rec private elaborate scope (expected: ValueType list voption) (expression: Expression) : Emit<Component list> =
+    /// Checks the result against what `expected` says.
+    let rec private elaborate scope (expected: Expected) (expression: Expression) : Emit<Component list> =
         emit {
             let! parts = elaborateKind scope expected expression
             do! conform expression.Position expected parts
@@ -156,7 +210,7 @@ module internal Elaborator =
         match expression.Kind with
         | Number value -> numberPart position expected value
         | Reference name -> reference scope position name
-        | Annotated(inner, annotation) -> elaborate scope (ValueSome [ annotation ]) inner
+        | Annotated(inner, annotation) -> elaborate scope (expectTypes [ annotation ]) inner
         | Operate _ -> operate scope expected expression
         | Invert(operator, source) -> invert scope expected position operator source
         | Apply(name, arguments) -> apply scope expected position name arguments
@@ -173,12 +227,12 @@ module internal Elaborator =
                 let! part = move position name id
                 return [ part ]
             }
-        | None -> apply scope ValueNone position name []
+        | None -> apply scope [] position name []
 
     /// An operand whose width is `hint` if known, and otherwise whatever the expression turns out to have.
     and private scalar scope (hint: ScalarWidth voption) (expression: Expression) : Emit<Operand * ScalarWidth> =
         emit {
-            let! parts = elaborate scope (hint |> ValueOption.map (fun width -> [ Scalar width ])) expression
+            let! parts = elaborate scope (expectWidths [ hint ]) expression
             let! part = single expression.Position parts
             return! asScalar expression.Position part
         }
@@ -191,7 +245,7 @@ module internal Elaborator =
 
     and private region scope (expression: Expression) : Emit<LinearId * RegionType> =
         emit {
-            let! parts = elaborate scope ValueNone expression
+            let! parts = elaborate scope [] expression
             let! part = single expression.Position parts
             return! asRegion expression.Position part
         }
@@ -199,7 +253,7 @@ module internal Elaborator =
     /// The first operand of an arithmetic operation, with the width its context or it itself gives.
     and private arithmeticOperand scope expected position whole operand : Emit<Operand * AluWidth> =
         emit {
-            let wanted = expected |> ValueOption.bind singleWidth
+            let wanted = expected |> List.map (ValueOption.bind hintOfType) |> singleWidth
             let hint = wanted |> ValueOption.orElseWith (fun () -> widthOf scope whole)
             let! first, width = scalar scope hint operand
             let! width = aluWidth position width
@@ -241,9 +295,9 @@ module internal Elaborator =
         emit {
             let! firstExpected, secondExpected =
                 match expected with
-                | ValueNone -> emit { return ValueNone, ValueNone }
-                | ValueSome [ first; second ] -> emit { return ValueSome [ first ], ValueSome [ second ] }
-                | ValueSome other -> failAt position (WrongShape(other.Length, 2))
+                | [] -> emit { return [], [] }
+                | [ first; second ] -> emit { return [ first ], [ second ] }
+                | other -> failAt position (WrongShape(other.Length, 2))
 
             let! firstParts = elaborate scope firstExpected first
             let! firstPart = single first.Position firstParts
@@ -268,12 +322,15 @@ module internal Elaborator =
                 do! require (arguments.Length = count) position counts
                 return! call scope position signature arguments
             }
-        | false, ValueNone, None -> failAt position (UnknownName name)
+        | false, ValueNone, None ->
+            match Builtins.findComparison name with
+            | ValueSome _ -> failAt position (ComparisonOutsideCondition name)
+            | ValueNone -> failAt position (UnknownName name)
 
     and private call scope position signature arguments : Emit<Component list> =
         let argument (valueType, expression: Expression) =
             emit {
-                let! parts = elaborate scope (ValueSome [ valueType ]) expression
+                let! parts = elaborate scope (expectTypes [ valueType ]) expression
                 return! single expression.Position parts
             }
 
@@ -462,7 +519,7 @@ module internal Elaborator =
     and private block scope expected (bindings: LetBinding list) body : Emit<Component list> =
         let step (scope, owned) (binding: LetBinding) =
             emit {
-                let! parts = elaborate scope (bindingWidth scope binding) binding.Value
+                let! parts = elaborate scope (hintOf scope binding.Value |> expectWidths) binding.Value
                 let counts = WrongShape(binding.Names.Length, parts.Length)
                 do! require (parts.Length = binding.Names.Length) binding.Value.Position counts
                 let scope, added = bind scope binding.Names parts
@@ -475,10 +532,6 @@ module internal Elaborator =
             do! requireUsed (List.rev owned)
             return parts
         }
-
-    /// Lets `let x := if c then 1 else y;` give the number the width of `y`.
-    and private bindingWidth scope binding : ValueType list voption =
-        widthOf scope binding.Value |> ValueOption.map (fun width -> [ Scalar width ])
 
     // ---- Conditionals ----
 
@@ -528,10 +581,12 @@ module internal Elaborator =
             let! falseEdge = edgeTo falseBlock []
             do! closeBlock (BranchIf(condition, trueEdge, falseEdge))
             let! before = live
-            let! types = arm scope expected trueBlock joinBlock whenTrue
+            // A number in the first arm can take its width from the second.
+            let either = hintOf scope whenFalse |> expectWidths |> complete expected
+            let! types = arm scope either trueBlock joinBlock whenTrue
             let! afterTrue = live
             do! restoreLive before
-            let! _ = arm scope (ValueSome types) falseBlock joinBlock whenFalse
+            let! _ = arm scope (expectTypes types) falseBlock joinBlock whenFalse
             let! afterFalse = live
             do! requireAgreement scope position afterTrue afterFalse
             return! openBlock position joinBlock types
@@ -564,7 +619,7 @@ module internal Elaborator =
             let! entry = freshBlock position
             let! parameters = definition.Binders |> List.map _.Type |> openBlock position entry
             let scope, owned = bind scope (definition.Binders |> List.map _.Name) parameters
-            let! parts = elaborate scope (ValueSome(returnTypes definition.Returns)) definition.Body
+            let! parts = elaborate scope (returnTypes definition.Returns |> expectTypes) definition.Body
             do! requireUsed (List.rev owned)
             let! operands = map (toOperand definition.Body.Position) parts
             return! fun state -> closeBlock (Return(operands, state.Cu)) state

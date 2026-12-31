@@ -225,9 +225,9 @@ let ``a helper cannot keep part of its input`` () =
     let main = straight [ rw64 ] (Single(rw 56u)) (split 1 2 0 16u :: body) (Return([ use' 5 ], v 91))
     moduleOf [ main; halving ] |> rejects LinearValueDropped
 
-/// Returns its two parameters in an order that depends on a scalar.
-let private maySwap (swaps: bool) : Function =
-    let second = if swaps then [ use' 7; use' 6 ] else [ use' 6; use' 7 ]
+/// Returns its two parameters, on either of two paths, in order or swapped.
+let private maySwap (firstSwaps: bool) (secondSwaps: bool) : Function =
+    let ordered swaps low high = if swaps then [ use' high; use' low ] else [ use' low; use' high ]
 
     func
         1
@@ -235,8 +235,8 @@ let private maySwap (swaps: bool) : Function =
         (Pair(low, low))
         [ block 0 [ param 0 low; param 1 low; param 2 bv64; param 9 CuToken ] []
           <| BranchIf(when64 Eq (use' 2) (lit 0UL), goto 1 [ use' 0; use' 1; use' 9 ], goto 2 [ use' 0; use' 1; use' 9 ])
-          block 1 [ param 3 low; param 4 low; param 5 CuToken ] [] (Return([ use' 3; use' 4 ], v 5))
-          block 2 [ param 6 low; param 7 low; param 8 CuToken ] [] (Return(second, v 8)) ]
+          block 1 [ param 3 low; param 4 low; param 5 CuToken ] [] (Return(ordered firstSwaps 3 4, v 5))
+          block 2 [ param 6 low; param 7 low; param 8 CuToken ] [] (Return(ordered secondSwaps 6 7, v 8)) ]
 
 [<Fact>]
 let ``a helper whose paths return different regions says nothing`` () =
@@ -250,8 +250,10 @@ let ``a helper whose paths return different regions says nothing`` () =
 
         straight [ rw 32u ] (Single(rw 32u)) [ split 1 2 0 16u; callee; join 5 3 4 ] (Return([ use' 5 ], v 91))
 
-    moduleOf [ main; maySwap false ] |> accepts
-    refusedJoin [ main; maySwap true ]
+    moduleOf [ main; maySwap false false ] |> accepts
+    refusedJoin [ main; maySwap false true ]
+    refusedJoin [ main; maySwap true false ]
+    refusedJoin [ main; maySwap true true ]
 
 [<Fact>]
 let ``permissions must still match after a call`` () =
@@ -271,14 +273,15 @@ let ``a call still uses up its argument`` () =
 
 // ---- Loops ----
 
-/// Halves 1 and 2 of 32 bytes enter a loop's latch as 10 and 11, go back as `back`, and are joined after it.
-let private loopWith (bodyCode: Instruction list) (back: Operand list) cu : Function =
+/// Halves 1 and 2 of 32 bytes enter a loop's latch as 10 and 11, and go back as `back`. They leave
+/// it as `out`, and are joined after it.
+let private loopWithExit (bodyCode: Instruction list) (back: Operand list) (out: Operand list) cu : Function =
     let latch =
         BranchLoopBack
             { MaxTrips = 3u
               Condition = when64 ULt (use' 13) (lit 3UL)
               Header = goto 1 (use' 13 :: back @ [ use' cu ])
-              Exit = goto 2 (back @ [ use' cu ]) }
+              Exit = goto 2 (out @ [ use' cu ]) }
 
     func
         0
@@ -292,6 +295,8 @@ let private loopWith (bodyCode: Instruction list) (back: Operand list) cu : Func
           <| latch
           block 2 [ param 20 low; param 21 low; param 22 CuToken ] [ join 23 20 21 ] (Return([ use' 23 ], v 22)) ]
 
+let private loopWith bodyCode back cu : Function = loopWithExit bodyCode back back cu
+
 [<Fact>]
 let ``halves a loop preserves rejoin after it`` () =
     accepts (moduleOf [ loopWith [] [ use' 10; use' 11 ] 12 ])
@@ -299,6 +304,16 @@ let ``halves a loop preserves rejoin after it`` () =
     accepts (moduleOf [ loopWith body [ use' 14; use' 16 ] 15; writes low ])
     // Joined and split again in every pass.
     accepts (moduleOf [ loopWith [ join 14 10 11; split 15 16 14 16u ] [ use' 15; use' 16 ] 12 ])
+
+[<Fact>]
+let ``what holds on the first pass only is not believed`` () =
+    let rejoined = [ join 14 10 11; split 15 16 14 16u ]
+    let kept, swapped = [ use' 15; use' 16 ], [ use' 16; use' 15 ]
+    accepts (moduleOf [ loopWithExit rejoined kept kept 12 ])
+    // Joined in order on the first pass and in the wrong order on the second.
+    refusedJoin [ loopWithExit rejoined swapped kept 12 ]
+    // The first exit has them in order, and the second swapped.
+    refusedJoin [ loopWithExit [] [ use' 11; use' 10 ] [ use' 10; use' 11 ] 12 ]
 
 [<Fact>]
 let ``halves a loop swaps do not rejoin, after it or inside it`` () =
@@ -399,7 +414,7 @@ let ``a callee is checked before its caller uses it`` () =
     let drops = straight [ low; low ] (Single low) [] (ret [ use' 0 ]) |> numbered 1
     moduleOf [ main; drops ] |> rejects LinearValueDropped
     moduleOf [ main; identity high ] |> rejects (TypeMismatch(high, low))
-    moduleOf [ main; maySwap false ] |> rejects (ArgumentCount(3, 1))
+    moduleOf [ main; maySwap false false ] |> rejects (ArgumentCount(3, 1))
     moduleOf [ main ] |> rejects (UnknownFunction(FunctionId 1))
 
 [<Fact>]

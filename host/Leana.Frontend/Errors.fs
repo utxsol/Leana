@@ -12,6 +12,8 @@ type FrontendFault =
     | NestingTooDeep of limit: int
     // Names and types
     | UnknownName of string
+    /// `slt`, `sle`, `sgt` and `sge` only compare in the condition of an `if`.
+    | ComparisonOutsideCondition of string
     | DuplicateName of string
     /// A built-in operation's name cannot be given to anything else.
     | ReservedName of string
