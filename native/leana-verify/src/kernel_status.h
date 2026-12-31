@@ -6,9 +6,10 @@
 
 #define KERNEL_STATUS_OK UINT32_C(0x0000)
 
-/* Exit codes 1 to 5 are the class of a kernel status. Code 7 is reserved by the spec for a failed
-   ELF binding, which this Phase 1 tool never attempts. */
+/* Exit codes 1 to 5 are the class of a kernel status. Code 7 is a failed match
+   between a valid certificate and its .so. */
 #define EXIT_VERIFIED 0
+#define EXIT_ELF_BINDING 7
 #define EXIT_USAGE_OR_IO 8
 /* The kernel returned a word it must never return, so there is no verdict to report. */
 #define EXIT_KERNEL_CONTRACT 9

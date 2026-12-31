@@ -19,7 +19,7 @@ type BytecodeFault =
     | FallsOffTheEnd
     | CallNotToFunction of target: int
     | JumpLeavesFunction of target: int
-    /// An r10 access that is not wholly inside one frame below its top.
+    /// An r10 access that is not wholly inside its own function's frame.
     | StackAccessOutOfFrame of offset: int
 
 type SbpfError =

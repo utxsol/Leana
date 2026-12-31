@@ -108,7 +108,8 @@ module SbpfCompiler =
             do! checkEntryNotCalled llir entry
             let! rodata = rodataBytes llir.Rodata
             let! text = lowerAll validated
-            do! BytecodeCheck.check text
+            let frames = llir.Functions |> List.map (fun func -> func.Id, func.Frame.FrameBytes) |> Map.ofList
+            do! BytecodeCheck.check frames text
             do! checkSyscallCosts text
             let costs = CuAnalysis.analyze text (validated.CalleesFirst |> List.map _.Id)
             do! checkClaims llir costs

@@ -2,6 +2,21 @@ namespace Leana.Codegen.X64
 
 open Leana.LLIR
 
+/// The `abi_flags` word of an X64_LOWER_MAP record (docs/LX64-ABI.md section 6).
+module AbiFlags =
+
+    [<Literal>]
+    let SysVAmd64 = 0x0001u
+
+    [<Literal>]
+    let NoRedZone = 0x0002u
+
+    [<Literal>]
+    let PicRipRelative = 0x0004u
+
+    [<Literal>]
+    let FreestandingNoExternCalls = 0x0010u
+
 /// The facts one X64_LOWER_MAP record states about a function (docs/LX64-ABI.md section 6).
 type X64FunctionInfo =
     { Name: string
@@ -12,6 +27,13 @@ type X64FunctionInfo =
       /// Whether the function contains `trap_abort`, the only source of `ud2`.
       CanTrap: bool
       CallsExtern: bool }
+
+    /// This backend always emits the first three properties and never emits `endbr64`.
+    member info.AbiFlags: uint32 =
+        AbiFlags.SysVAmd64
+        ||| AbiFlags.NoRedZone
+        ||| AbiFlags.PicRipRelative
+        ||| (if info.CallsExtern then 0u else AbiFlags.FreestandingNoExternCalls)
 
 /// A relocatable object. Nothing about it is verified: it is outside the proof boundary (TCB-08) and
 /// rests on differential testing against the sBPF build.
