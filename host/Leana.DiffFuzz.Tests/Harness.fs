@@ -68,10 +68,12 @@ let private svmText (reply: SvmReply) : string =
     | SvmAborted cu -> $"aborted cu={cu}"
     | SvmFaulted(cu, reason) -> $"faulted cu={cu} {reason}"
 
-let private nativeText (reply: NativeReply) : string =
+/// The account data is all that is kept of the native input: the rest is checked against what was sent.
+let private nativeText (accountBytes: int) (reply: NativeReply) : string =
     match reply with
     | NativeReturned(status, moved, input) ->
-        $"returned status={status} moved={moved} input={Convert.ToHexStringLower input}"
+        let data = Array.sub input SealevelInput.DataOffset accountBytes
+        $"returned status={status} moved={moved} account={Convert.ToHexStringLower data}"
     | NativeOverran -> "overran"
     | NativeTrapped -> "trapped"
 
@@ -80,7 +82,7 @@ let private record (program: string) (runs: DualRun list) : unit =
     let lines (outcome: DualRun) =
         [ "interpreter", svmText outcome.Svm.Interpreter
           "jit", svmText outcome.Svm.Jit
-          "native-x86-64", nativeText outcome.Native ]
+          "native-x86-64", nativeText outcome.Account.Length outcome.Native ]
         |> List.map (fun (engine, reply) -> $"{program}\t{engine}\t{Convert.ToHexStringLower outcome.Account}\t{reply}")
 
     match Environment.GetEnvironmentVariable RecordVariable |> Option.ofObj with

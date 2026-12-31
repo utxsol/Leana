@@ -21,6 +21,8 @@ readonly ENVIRONMENT=$LOGS/environment
 readonly ENGINE_RECORD=$LOGS/engine-results.log
 readonly ENGINES=(interpreter jit native-x86-64)
 readonly PAIR_PROGRAMS=(trade feed nest pairs_{1..8} region_pairs)
+# docs/LSEC-QA.md section 5: the parity matrix takes at least this many differential runs.
+readonly MINIMUM_DIFFERENTIAL_RUNS=10000
 readonly PROJECTS=(
     host/Leana.LLIR.Tests/Leana.LLIR.Tests.fsproj
     host/Leana.Codegen.SBPF.Tests/Leana.Codegen.SBPF.Tests.fsproj
@@ -77,6 +79,14 @@ require_clean_tree() {
         printf 'The working tree is not clean:\n%s\n' "$changed" | tee "$LOGS/dirty-tree.log" >&2
         return 1
     fi
+}
+
+# One run is one input buffer given to both targets.
+check_run_count() {
+    local count
+    count=$(grep -c $'\t'native-x86-64$'\t' "$ENGINE_RECORD" || true)
+    printf 'differential runs: %d, required: %d\n' "$count" "$MINIMUM_DIFFERENTIAL_RUNS"
+    [[ $count -ge $MINIMUM_DIFFERENTIAL_RUNS ]]
 }
 
 # Fails unless each pair program has at least one result, and as many from every engine.
@@ -171,6 +181,7 @@ done
 
 step 'Confirm that every pair-return program ran on the interpreter, the JIT and native x86-64'
 run engine-record check_engines
+run differential-runs check_run_count
 
 step 'Confirm that the gate left the working tree clean'
 require_clean_tree

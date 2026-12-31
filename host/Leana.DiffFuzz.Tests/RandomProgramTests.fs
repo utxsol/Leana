@@ -141,6 +141,11 @@ let private emit (mixer: int) (id: int) (plan: Plan) : Function =
 [<Literal>]
 let private FunctionsPerProgram = 8
 
+/// The eight programs over this many words give most of the 10,000 differential runs that
+/// docs/LSEC-QA.md section 5 asks for and the gate counts.
+[<Literal>]
+let private RandomInputs = 1024
+
 let usesSpillSlots (program: SbpfProgram) : bool =
     program.Text
     |> Array.chunkBySize Isa.SlotBytes
@@ -175,7 +180,7 @@ let ``random functions under register pressure match the interpreter`` (seed: in
         Assert.True(usesSpillSlots compiled)
 
         do!
-            Reference.edges @ Reference.randomWords 24
+            Reference.edges @ Reference.randomWords RandomInputs
             |> List.windowed Parameters
             |> List.map (fun inputs -> computes inputs (plans |> List.map (fun plan -> interpret plan inputs)))
             |> agree program
