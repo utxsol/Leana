@@ -16,7 +16,7 @@ module U32 = FStar.UInt32
 [@@CMacro] let marks_base : U32.t = 0ul
 [@@CMacro] let mark_words : U32.t = 524290ul
 [@@CMacro] let clause_tables : U32.t = 3ul
-let ids_base : U32.t = mark_words
+[@@CMacro] let ids_base : U32.t = mark_words
 let offsets_base (lrat_words: U32.t{U32.v lrat_words <= U32.v max_lrat_words}) : U32.t =
   ids_base + lrat_words
 let counts_base (lrat_words: U32.t{U32.v lrat_words <= U32.v max_lrat_words}) : U32.t =
