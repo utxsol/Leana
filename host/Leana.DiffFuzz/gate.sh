@@ -14,7 +14,8 @@ readonly BASELINE=$(realpath -m "${LEANA_EVIDENCE_DIR:-artifacts/evidence}")
 readonly LOGS=$BASELINE/dual-target
 readonly GENERATED=$BASELINE/kernel
 mkdir -p "$BASELINE"
-readonly CACHE=$(mktemp -d "${TMPDIR:-/tmp}/leana-dual-fstar.XXXXXXXXXX")
+readonly CACHE=${LEANA_FSTAR_CACHE:-$(mktemp -d "${TMPDIR:-/tmp}/leana-dual-fstar.XXXXXXXXXX")}
+[[ -d $CACHE && -w $CACHE ]]
 readonly NATIVE=$BASELINE/native
 readonly RUNNER=$ROOT/host/Leana.DiffFuzz/runner
 readonly CARGO_OUTPUT=$BASELINE/cargo-target
@@ -69,7 +70,6 @@ count_tests() {
 
 step 'Fresh F* proof check, scans, extraction and three extraction self-checks'
 run kernel-check make -C "$ROOT/kernel" proofs scans extraction selftest \
-rm -rf -- "$CACHE"
     CACHE="$CACHE" GEN_C="$GENERATED/c" GEN_FS="$GENERATED/fsharp" \
     LOG="$BASELINE/logs/kernel-proofs"
 
