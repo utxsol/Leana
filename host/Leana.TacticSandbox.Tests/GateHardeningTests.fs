@@ -211,3 +211,13 @@ let ``corrupting any single byte never makes the gate throw`` () =
         let corrupted = Array.copy image
         corrupted[position] <- corrupted[position] ^^^ byte (random.Next(1, 256))
         SandboxGate.inspect limits corrupted |> ignore
+
+[<Fact>]
+let ``the sandbox and its contracts reference no kernel or bridge assembly`` () =
+    let references =
+        [ typeof<SandboxLimits>.Assembly; typeof<Leana.TacticContracts.ITacticHost>.Assembly ]
+        |> List.collect (fun assembly -> List.ofArray (assembly.GetReferencedAssemblies()))
+        |> List.map (fun reference -> string reference.Name)
+
+    Assert.Contains("Leana.TacticContracts", references)
+    Assert.Empty(references |> List.filter _.StartsWith("Leana.Kernel"))
