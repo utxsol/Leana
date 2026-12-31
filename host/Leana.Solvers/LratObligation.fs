@@ -27,7 +27,6 @@ module LratObligation =
         | LratStep.AddClause(id, _, _) :: _ when id <= previousId -> Error(ProofError.ClauseIdNotIncreasing id)
         | LratStep.AddClause(id, _, []) :: _ -> Error(ProofError.HintlessStep id)
         | LratStep.AddClause(id, _, _) :: rest -> checkSteps id rest
-        | LratStep.DeleteClauses [] :: _ -> Error ProofError.EmptyDeletion
         | LratStep.DeleteClauses _ :: rest -> checkSteps previousId rest
 
     let private clauseWords (clause: Literal list) : uint32 list =

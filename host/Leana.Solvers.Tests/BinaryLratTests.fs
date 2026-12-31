@@ -62,7 +62,7 @@ let ``a negative hint becomes a RAT marker, keeps its place, and the proof check
 
         match LratChecker.check words with
         | Ok summary -> Assert.Equal(1, summary.RatSteps)
-        | Error reason -> Assert.Fail reason
+        | Error rejection -> Assert.Fail $"%A{rejection}"
 
 [<Fact>]
 let ``numbers of several bytes are read in full`` () =
@@ -118,8 +118,10 @@ let ``literals above the variable limit are refused`` () =
     assertFails (ProofError.LiteralOutOfRange 524_290UL) (convert square [ add 6L [ 262_145L ] [ 1L ] ])
 
 [<Fact>]
-let ``an empty deletion is refused`` () =
-    assertFails ProofError.EmptyDeletion (convert square [ delete []; add 6L [] [ 1L ] ])
+let ``an empty deletion is kept, because kcert allows it`` () =
+    match convert square [ delete []; add 6L [] [ 1L ] ] with
+    | Ok words -> Assert.Equal<uint32[]>([| 2u; 0u; 1u; 6u; 0u; 1u; 1u |], words[words.Length - 7 ..])
+    | Error error -> Assert.Fail $"%A{error}"
 
 [<Fact>]
 let ``bytes that are not a record are refused`` () =

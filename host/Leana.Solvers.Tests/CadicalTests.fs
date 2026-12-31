@@ -22,7 +22,7 @@ let private refuteAndCheck (formula: Cnf) =
         | Error error -> return failwith $"%A{error}"
         | Ok words ->
             match LratChecker.check words with
-            | Error reason -> return failwith $"the checker rejected CaDiCaL's proof: {reason}"
+            | Error rejection -> return failwith $"the checker rejected CaDiCaL's proof: %A{rejection}"
             | Ok summary ->
                 let asked = Cnf.clauses formula |> List.map (List.map Literal.toWord)
                 Assert.Equal<uint32 list list>(asked, summary.InitialClauses)

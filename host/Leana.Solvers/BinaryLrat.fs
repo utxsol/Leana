@@ -24,7 +24,6 @@ type ProofError =
     | ClauseIdNotIncreasing of id: uint32
     /// The step has no hints. `.kcert` requires at least one, so a RAT step on a fresh variable cannot be written.
     | HintlessStep of id: uint32
-    | EmptyDeletion
     | NoEmptyClause
     | ObligationTooLarge of words: int64
 

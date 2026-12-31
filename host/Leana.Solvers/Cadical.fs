@@ -67,8 +67,8 @@ module Cadical =
 
     /// Quiet, with nothing but the binary proof on standard output, and the formula on standard input.
     ///
-    /// `--factor=0` pins the default. Bounded variable addition is the one technique in CaDiCaL 3.0.1 that
-    /// writes RAT steps, and some of those have no hints, which `.kcert` v1.0 cannot express.
+    /// `.kcert` section 5 requires `--factor=0`. Bounded variable addition is the one technique in CaDiCaL 3.0.1
+    /// that writes RAT steps, and those that introduce a fresh variable have no hints, which the format cannot express.
     let private arguments (config: CadicalConfig) : string list =
         [ "-q"; "-n"; "--no-status"; "--lrat"; "--binary=true"; "--factor=0" ]
         @ (match config.ConflictLimit with
