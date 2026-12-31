@@ -45,21 +45,28 @@ Accepting evidence never takes its requirements from the commit under test. `upl
 `record-approval`, `publish` and `approve` fetch `main` from the clone's `origin` remote and use the
 `policy.json` and `stores.json` found there, whatever the working tree says. They require that:
 
-- the evidence's commit is on that branch;
+- the evidence's commit is on that branch's first-parent history: a state `main` itself has been at,
+  not merely a commit that a merge brought along. Grafts, replacement refs and commit graphs of the
+  clone are ignored, and a shallow clone is refused;
 - at least two stores are required, among them a directory and a GitHub release repository;
 - the specs, pinned inputs, tracked files and toolchain that the manifest states are the ones derived
   again from the git objects of that commit and tag, and from the run records;
 - `validate`, `record-approval`, `publish` and `approve` run in a clean checkout of a commit on that
-  branch;
+  history;
 - `approve` runs inside the commit's dev shell, where the tools are the ones the runs recorded.
 
-So a commit is merged before its evidence can be accepted, by a fast-forward or a merge commit: after a
-squash or a rebase the tested commit is not on the branch. An accepted `archive.json` keeps the commit
-of the branch whose requirements it met, and `audit` judges it by those.
+So merge first, then run the gate on the merge commit, or fast-forward `main` to the tested commit.
+The commits of a branch merged with a merge commit do not count, and neither does anything after a
+squash or a rebase. Advance `main` only by merge commits made on it, or by fast-forwarding commits
+built on its tip: fast-forwarding to a branch that merged `main` into itself moves earlier states,
+and the evidence accepted at them, off the first-parent history. An accepted `archive.json` keeps the
+commit of the branch whose requirements it met, and `audit` judges it by those.
 
 A bundle is identified by gate, full source commit and revision, for example `g1-<commit>-r1`. It is
 first a *candidate*, then *accepted*. Nothing ever replaces it: a correction is a higher revision
-whose manifest names the revision and digest it corrects, and why.
+whose manifest names the revision and digest it corrects, and why. Every accepting command refuses a
+revision above 1 that names no earlier one, or one that no required store holds with that digest, so
+the earlier revision must have been uploaded.
 
 Work inside `nix develop`, in a clean checkout of the commit under test that is **not below a home
 directory**, because tool output names the checkout path and the scan rejects home directories.
@@ -132,9 +139,10 @@ against this. Every manifest states it in `runRecordTrust`.
 
 ## Scan for sensitive data
 
-Bundles, manifests and every record written to `audit/gates/` are scanned for credentials, secret
-assignments, private keys, email and IP addresses, home directories, and the name of the user and
-machine. A finding stops the operation and is reported by file, line and rule, never with its text.
+Bundles, manifests and every record written to `audit/gates/` are scanned for credentials (in headers,
+URLs, assignments and options), private keys, email and IP addresses, home directories, and the name of
+the user and machine. An IPv6 address counts only in the blocks that hosts use, so that paths and list
+patterns such as `a::b` pass. A finding stops the operation and is reported by file, line and rule, never with its text.
 Remove the cause and run the gate again; logs are not redacted. An exception for a harmless text is a
 reviewed entry with a reason under `scanAllowances` in `policy.json`.
 
