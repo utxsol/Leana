@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs every check of the wire codec, the corpus, the firewall, the parity suite, the LRAT
-# certificate route, LLIR, both code generators and leana-verify, and fails on the first problem. Works from a clean checkout;
-# the only requirement is Nix.
+# certificate route, LLIR, both code generators and leana-verify, and fails on the first problem.
+# Works from a clean checkout; the only requirement is Nix.
 #
 # The kernel is the extracted artifact of Agent 1's verified F* modules: the corpus is compared
 # against its verdict on all three execution paths (in-process F# extraction, C11 behind the
