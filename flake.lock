@@ -1,0 +1,45 @@
+{
+  "nodes": {
+    "litesvm": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798480888,
+        "narHash": "sha256-l4thaVB0NfUaqJXZZarfWjIb2bDQVCVVwp8xQGhHKRM=",
+        "owner": "LiteSVM",
+        "repo": "litesvm",
+        "rev": "0e1d068f631a3db7a6eef7745b926d6e9f921ea1",
+        "type": "github"
+      },
+      "original": {
+        "owner": "LiteSVM",
+        "repo": "litesvm",
+        "rev": "0e1d068f631a3db7a6eef7745b926d6e9f921ea1",
+        "type": "github"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1798627441,
+        "narHash": "sha256-uL+VwtefSFGHFkQv2/jqwzHQB7WsnK2KZAVAA5dggV8=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "02a9f7a576edafdffba565cbfd9fabf5996e88f6",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "02a9f7a576edafdffba565cbfd9fabf5996e88f6",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "litesvm": "litesvm",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
