@@ -57,8 +57,8 @@ flowchart TB
   step0_env --> frontend_elab
   fstar_spec --> pulse_kernel
   pulse_kernel --> zero_admit_gate
-  zero_admit_gate -->|"--custard_backend FSharp"| custard_fs
-  zero_admit_gate -->|"--custard_backend C"| custard_c11
+  zero_admit_gate -->|"--codegen FSharp"| custard_fs
+  zero_admit_gate -->|"--codegen C"| custard_c11
   frontend_elab --> tactic_cil
   tactic_cil --> sandbox_gate
   sandbox_gate -->|"Audited PE stream"| tactic_alc
@@ -110,7 +110,7 @@ flowchart TB
   step0_env --> zero_admit_gate
   fstar_spec --> pulse_kernel
   pulse_kernel --> zero_admit_gate
-  zero_admit_gate -->|"--custard_backend C"| custard_c11
+  zero_admit_gate -->|"--codegen C"| custard_c11
   kcert_wire --> endpoint_verify
   custard_c11 --> endpoint_verify
   codegen_targets --> endpoint_verify
@@ -150,8 +150,8 @@ flowchart TB
   end
   fstar_spec --> pulse_kernel
   pulse_kernel --> zero_admit_gate
-  zero_admit_gate -->|"--custard_backend FSharp"| custard_fs
-  zero_admit_gate -->|"--custard_backend C"| custard_c11
+  zero_admit_gate -->|"--codegen FSharp"| custard_fs
+  zero_admit_gate -->|"--codegen C"| custard_c11
   frontend_elab -->|"Frozen flat arena"| kcert_wire
   kcert_wire --> custard_fs
   kcert_wire --> endpoint_verify
@@ -247,7 +247,7 @@ flowchart TB
 
 | Component | Inputs | Outputs | Invariants | Verification Gate |
 | --- | --- | --- | --- | --- |
-| **Pinned Toolchain (Nix / Container)**<br>Tier 0: Step 0 Foundation | Pinned F\* (Custard+Pulse), Z3, .NET 10 SDK, Clang sbpfv3, sbpf-linker, CaDiCaL | Deterministic build and proof-replay environment | Zero floating tool versions; reproducible Z3 .hints replay | Toolchain hash lock check |
+| **Pinned Toolchain (Nix / Container)**<br>Tier 0: Step 0 Foundation | Pinned F\* (Custard+Pulse), Z3, .NET 10 SDK, Clang sbpfv3, CaDiCaL | Deterministic build and proof-replay environment | Zero floating tool versions; proofs stable under --quake 3 from an empty cache | Toolchain hash lock check |
 
 </details>
 

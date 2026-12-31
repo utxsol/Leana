@@ -50,12 +50,12 @@
   </g>
   <g>
     <g>
-      <rect x="245.6" y="212" width="188.8" height="18" rx="9" fill="#f2f0f0"/>
-      <text x="340" y="224" textLength="172.8" font-family="'Google Sans Code', 'Google Sans Mono', monospace" font-size="12" font-style="italic" text-anchor="middle">--custard_backend FSharp</text>
+      <rect x="274.4" y="212" width="131.2" height="18" rx="9" fill="#f2f0f0"/>
+      <text x="340" y="224" textLength="115.2" font-family="'Google Sans Code', 'Google Sans Mono', monospace" font-size="12" font-style="italic" text-anchor="middle">--codegen FSharp</text>
     </g>
     <g>
-      <rect x="475.6" y="212" width="152.8" height="18" rx="9" fill="#f2f0f0"/>
-      <text x="552" y="224" textLength="136.8" font-family="'Google Sans Code', 'Google Sans Mono', monospace" font-size="12" font-style="italic" text-anchor="middle">--custard_backend C</text>
+      <rect x="498" y="212" width="108" height="18" rx="9" fill="#f2f0f0"/>
+      <text x="552" y="224" textLength="79.2" font-family="'Google Sans Code', 'Google Sans Mono', monospace" font-size="12" font-style="italic" text-anchor="middle">--codegen C</text>
     </g>
     <g>
       <rect x="174.8" y="328" width="138.4" height="18" rx="9" fill="#f2f0f0"/>
