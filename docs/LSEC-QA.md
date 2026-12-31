@@ -9,7 +9,7 @@ Stage 1: Framing, Header & Cryptographic Integrity (0x0101–0x0108)
 | 0x0103 | ERR_HDR_UNSUPPORTED_VERSION | major_version = 0; major_version = 2; major_version = 0xFFFF with valid magic | G1 |
 | 0x0104 | ERR_HDR_RESERVED_BITS | feature_flags bit 4 set (0x0010); bit 31 set (0x80000000); valid major = 1 with non-zero reserved bits | G1 |
 | 0x0105 | ERR_HDR_LENGTH_MISMATCH | 4 extra trailing zero bytes appended after valid payload; payload truncated by 1 byte | G1 |
-| 0x0106 | ERR_HDR_CAPACITY_EXCEEDED | node_count = 1,048,577; aux_pool_words = 2,097,153; lrat_word_count = 4,194,305; sbpf_word_count = 262,146; section counts whose byte sum would overflow u32 | G1 |
+| 0x0106 | ERR_HDR_CAPACITY_EXCEEDED | node_count = 1,048,577; aux_pool_words = 2,097,153; lrat_word_count = 4,194,305; sbpf_word_count = 262,146; section counts whose byte sum would overflow u32; scratch buffer one word too small, alone and combined with a wrong file size (0x0105) | G1 |
 | 0x0107 | ERR_HDR_FLAG_SECTION_CONFLICT | HAS_LRAT = 0 with lrat_word_count = 4; HAS_LRAT = 1 with lrat_word_count = 0; HAS_SBPF_V3 = 1 with sbpf_word_count = 6 or LINEAR_QTT_STRICT = 0 | G1 |
 | 0x0108 | ERR_HDR_SHA256_MISMATCH | Valid container with 1 bit flipped in final payload word; valid payload with zeroed payload_sha256 field | G1 |
 Stages 2 & 3: Aux Pool Walk & Arena Structural Integrity (0x0201–0x0208)
