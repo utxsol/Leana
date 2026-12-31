@@ -2,6 +2,8 @@
 /// under test, the working tree or the operator's files say.
 module Leana.Evidence.Tests.TrustTests
 
+open System
+open System.Buffers.Binary
 open System.IO
 open System.Threading.Tasks
 open Leana.Evidence
@@ -46,6 +48,122 @@ let ``a commit beside the trusted branch cannot be accepted under its own policy
         do! approve case.Session Sample.none |> isUntrusted
         do! audit case.Session Sample.none |> isUntrusted
     }
+
+/// Commits a change that is not on the trusted branch and collects a complete gate there.
+let private collectAside (original: Sample.Repository) : Task<Sample.Repository * Case> =
+    task {
+        Sample.writeFile original.Root "docs/readme.txt" "A change nobody merged.\n"
+        let! side = Sample.commitAll original "Work aside"
+        do! Sample.recordAll side
+        let! collected = Sample.collectAs side "gate" "collected" |> Expect.ok
+        return side, openCase side collected
+    }
+
+/// A trusted branch that has moved on from the first commit, and a complete gate beside it.
+let private collectBesideNewerMain (original: Sample.Repository) =
+    task {
+        Sample.writeFile original.Root "docs/newer.txt" "Newer work.\n"
+        let! newer = Sample.commitAll original "Move the branch on"
+        do! Sample.publishMain newer
+        do! Sample.git original.Root [ "reset"; "--quiet"; "--hard"; original.Commit ]
+        let! side, case = collectAside original
+        do! upload case.Session "primary" Sample.none |> isUntrusted
+        return newer, side, case
+    }
+
+[<Fact>]
+let ``grafts cannot put a side commit on the trusted branch`` () =
+    task {
+        use! original = Sample.create ()
+        let! newer, side, case = collectBesideNewerMain original
+        let grafts = Path.Combine(original.Root, ".git", "info", "grafts")
+        File.WriteAllText(grafts, $"{newer.Commit} {side.Commit}\n")
+        do! upload case.Session "primary" Sample.none |> isUntrusted
+    }
+
+/// Rewrites a commit graph so that it gives `child` the first parent `parent`.
+let private forgeCommitGraph (root: string) (child: string) (parent: string) : unit =
+    let path = Path.Combine(root, ".git", "objects", "info", "commit-graph")
+    let bytes = File.ReadAllBytes path
+    let int32At offset = BinaryPrimitives.ReadInt32BigEndian(ReadOnlySpan(bytes, offset, 4))
+
+    let chunk (name: string) =
+        [ 0 .. int bytes[6] - 1 ]
+        |> List.map (fun index -> 8 + 12 * index)
+        |> List.find (fun entry -> Text.Encoding.ASCII.GetString(bytes, entry, 4) = name)
+        |> fun entry -> int32At (entry + 8)
+
+    let names, data = chunk "OIDL", chunk "CDAT"
+
+    let position (commit: string) =
+        let wanted = Convert.FromHexString commit
+        Seq.initInfinite id |> Seq.find (fun index -> bytes[names + 20 * index ..][.. 19] = wanted)
+
+    let parents = data + 36 * position child + 20
+    BinaryPrimitives.WriteInt32BigEndian(Span(bytes, parents, 4), position parent)
+    File.SetUnixFileMode(path, UnixFileMode.UserRead ||| UnixFileMode.UserWrite)
+    File.WriteAllBytes(path, bytes)
+
+[<Fact>]
+let ``a forged commit graph cannot put a side commit on the trusted branch`` () =
+    task {
+        use! original = Sample.create ()
+        let! newer, side, case = collectBesideNewerMain original
+        do! Sample.git original.Root [ "commit-graph"; "write"; "--reachable" ]
+        forgeCommitGraph original.Root newer.Commit side.Commit
+        do! upload case.Session "primary" Sample.none |> isUntrusted
+    }
+
+[<Fact>]
+let ``a shallow clone accepts nothing`` () =
+    withCase (fun case ->
+        task {
+            let shallow = Path.Combine(case.Repository.Root, ".git", "shallow")
+            File.WriteAllText(shallow, $"{case.Repository.Commit}\n")
+            do! upload case.Session "primary" Sample.none |> isUntrusted
+        })
+
+/// Merges one commit from a side branch into the trusted branch, and returns that commit.
+let private mergeSideBranch (repository: Sample.Repository) : Task<Sample.Repository> =
+    task {
+        do! Sample.git repository.Root [ "checkout"; "--quiet"; "-b"; "side" ]
+        Sample.writeFile repository.Root "docs/side.txt" "Work of a branch.\n"
+        let! side = Sample.commitAll repository "A step of a branch"
+        do! Sample.git repository.Root [ "checkout"; "--quiet"; "main" ]
+        do! Sample.git repository.Root [ "merge"; "--quiet"; "--no-ff"; "--message"; "Merge"; "side" ]
+        do! Sample.publishMain repository
+        return side
+    }
+
+[<Fact>]
+let ``a commit that a merge brought along is not one the trusted branch was at`` () =
+    task {
+        use! original = Sample.create ()
+        let! side = mergeSideBranch original
+        do! Sample.git original.Root [ "checkout"; "--quiet"; "--detach"; side.Commit ]
+        do! Sample.recordAll side
+        let! collected = Sample.collectAs side "gate" "collected" |> Expect.ok
+        let case = openCase side collected
+        do! upload case.Session "primary" Sample.none |> isUntrusted
+    }
+
+[<Fact>]
+let ``an audit takes requirements only from a commit the trusted branch was at`` () =
+    withCase (fun case ->
+        task {
+            let! side = mergeSideBranch case.Repository
+            do! uploadAll case
+            do! validateAll case
+            do! recordUserApproval case
+            do! publishAll case
+            let! destination = approve case.Session Sample.none |> Expect.ok
+            let tracked = { case.Session with Directory = destination }
+            let! _ = audit tracked Sample.none |> Expect.ok
+            let path = Path.Combine(destination, Verification.ReferenceFile)
+            let! reference = Json.read<ArchiveReference> path Sample.none |> Expect.ok
+            File.WriteAllBytes(path, Json.serialize { reference with TrustedCommit = Some side.Commit })
+            do! audit tracked Sample.none |> isUntrusted
+        })
 
 [<Fact>]
 let ``a commit on the trusted branch still meets the branch's current policy`` () =

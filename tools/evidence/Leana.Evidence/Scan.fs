@@ -3,6 +3,7 @@
 module Leana.Evidence.Scan
 
 open System
+open System.Buffers.Binary
 open System.IO
 open System.Net
 open System.Net.Sockets
@@ -46,11 +47,29 @@ let private entropy (text: string) : float =
 let private isIdentifierCharacter (character: char) : bool =
     Char.IsAsciiLetterOrDigit character || character = '_'
 
-let private parses (family: AddressFamily) (text: string) : bool =
+let private tryAddress (family: AddressFamily) (text: string) : IPAddress option =
     match IPAddress.TryParse text with
-    | true, parsed ->
-        parsed |> Option.ofObj |> Option.exists (fun address -> address.AddressFamily = family)
-    | false, _ -> false
+    | true, parsed -> parsed |> Option.ofObj |> Option.filter (fun address -> address.AddressFamily = family)
+    | false, _ -> None
+
+/// The first 16 bits of the IPv6 blocks whose addresses hosts use.
+let private hostBlocks: (int * int) list =
+    [ 0x0064, 0x0064 // translation to IPv4, 64:ff9b::/96
+      0x0100, 0x0100 // discard only, 100::/64
+      0x2000, 0x3FFF // global unicast, documentation included
+      0x5F00, 0x5F00 // segment routing
+      0xFC00, 0xFDFF // unique local
+      0xFE80, 0xFFFF ] // link local, site local and multicast
+
+/// True for an IPv6 address that can name a machine. The rest of the space is unassigned, and is
+/// what paths and list patterns such as `a::b` or `bad::add` happen to spell.
+let private namesHost (address: IPAddress) : bool =
+    let bytes = address.GetAddressBytes()
+    let first = int (BinaryPrimitives.ReadUInt16BigEndian(ReadOnlySpan(bytes, 0, 2)))
+
+    IPAddress.IsLoopback address
+    || address.IsIPv4MappedToIPv6
+    || hostBlocks |> List.exists (fun (low, high) -> first >= low && first <= high)
 
 /// True when four numbers are not a part of a longer dotted number or of a `v1.2.3.4` version.
 let private isFreeStanding (line: string) (found: Match) : bool =
@@ -72,7 +91,8 @@ let private ipv4Rule: Rule =
       Find =
         fun line ->
             compiled.Matches line
-            |> Seq.filter (fun found -> parses AddressFamily.InterNetwork found.Value && isFreeStanding line found)
+            |> Seq.filter (fun found ->
+                (tryAddress AddressFamily.InterNetwork found.Value).IsSome && isFreeStanding line found)
             |> Seq.map _.Value }
 
 /// A span of one line that holds hexadecimal digits and colons.
@@ -116,29 +136,34 @@ let private isPathSeparator (line: string) (span: Span) : bool =
     (text.StartsWith "::" && (isNameAt (span.Start - 1) || isNameAt span.Finish))
     || (text.EndsWith "::" && isNameAt span.Finish)
 
-/// A bare `::` is the unspecified address, which names no machine; in source and logs it is the
-/// F# list operator. Every other IPv6 address has a hexadecimal digit.
 let private addressAt (line: string) (span: Span) : string option =
     let trimmed = withoutPunctuation line span
     let text = line.Substring(trimmed.Start, trimmed.Finish - trimmed.Start)
 
     let isAddress =
-        Seq.exists Char.IsAsciiHexDigit text
-        && parses AddressFamily.InterNetworkV6 text
+        tryAddress AddressFamily.InterNetworkV6 text |> Option.exists namesHost
         && not (isPathSeparator line trimmed)
 
     if isAddress then Some text else None
 
-/// The address in a run, on its own or after one label such as `bad:`.
+/// Where an address may begin in a run: at its start, after one label such as `bad:`, or after any
+/// `::`, as in `client::2001:db8::1`.
+let private addressStarts (line: string) (whole: Span) : int seq =
+    seq {
+        yield whole.Start
+
+        match line.IndexOf(':', whole.Start, whole.Finish - whole.Start) with
+        | -1 -> ()
+        | colon -> yield colon
+
+        for index in whole.Start .. whole.Finish - 2 do
+            if line[index] = ':' && line[index + 1] = ':' then
+                yield index + 2
+    }
+
 let private addressIn (line: string) (run: Span) : string option =
     let whole = withoutFragments line run
-
-    let afterLabel () =
-        match line.IndexOf(':', whole.Start, whole.Finish - whole.Start) with
-        | -1 -> None
-        | colon -> addressAt line { whole with Start = colon }
-
-    addressAt line whole |> Option.orElseWith afterLabel
+    addressStarts line whole |> Seq.tryPick (fun start -> addressAt line { whole with Start = start })
 
 let private ipv6Rule: Rule =
     let compiled = pattern @"[0-9A-Fa-f]*:[0-9A-Fa-f]*:[0-9A-Fa-f:]*"
@@ -155,7 +180,9 @@ let private secretWords: string =
 
 /// A secret's name followed by a value that looks random; the value may hold any punctuation.
 let private secretRule (name: string) (before: string) : Rule =
-    let compiled = pattern (@"(?i)" + before + @"[""']?(?<value>[^\s""'`-][^\s""'`]{11,})")
+    // A quoted value may begin with `-`; an unquoted one that does is the next option.
+    let value = @"(?:[""'](?<value>[^\s""'`]{12,})|(?<value>[^\s""'`-][^\s""'`]{11,}))"
+    let compiled = pattern (@"(?i)" + before + value)
 
     { Name = name
       Find =
@@ -172,7 +199,11 @@ let private fixedRules: Rule list =
           "api-key"
           @"\b(?:sk-[A-Za-z0-9_-]{20,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|AIza[A-Za-z0-9_-]{35}|npm_[A-Za-z0-9]{36})"
       rule "json-web-token" @"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*"
-      rule "authorization-header" @"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{16,}|\bauthorization:\s*basic\s+[A-Za-z0-9+/=]{8,}"
+      rule "authorization-header" @"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{16,}"
+      rule
+          "authorization-header"
+          @"(?i)\bauthorization[""']?\s*[:=]\s*[""']?(?:basic\s+[A-Za-z0-9+/=]{8,}|(?:token|apikey|digest)\s+[A-Za-z0-9._~+/=-]{16,}|[0-9a-f]{32,})"
+      rule "url-credentials" @"\b[A-Za-z][A-Za-z0-9+.-]*://[^\s/?#:@""']*:[^\s/?#@""']+@[^\s/?#""']+"
       rule "private-key" @"-----BEGIN [A-Z0-9 ]*PRIVATE KEY"
       secretRule "secret-assignment" (secretWords + @"[A-Za-z0-9_-]*[""']?\s*[:=]\s*")
       secretRule "secret-option" (@"--[a-z0-9-]*" + secretWords + @"[a-z0-9-]*(?:\s+|=)")

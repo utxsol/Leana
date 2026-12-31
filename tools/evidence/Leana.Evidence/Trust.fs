@@ -47,8 +47,10 @@ let requireOnTrusted
     : TaskResult<unit> =
     taskResult {
         do! Git.requireCommitId commit
-        let! contained = Git.isAncestor root commit trusted cancel
-        let reason = $"{subject} {commit} is not on the trusted branch of '{Remote}'"
+        let! shallow = Git.isShallow root cancel
+        do! Check.require (not shallow) (Untrusted "a shallow clone cannot show the history of the trusted branch")
+        let! contained = Git.isOnFirstParentLine root commit trusted cancel
+        let reason = $"{subject} {commit} is not on the first-parent history of the trusted branch of '{Remote}'"
         do! Check.require contained (Untrusted reason)
     }
 

@@ -115,6 +115,20 @@ module Schema =
     [<Literal>]
     let FirstRevision = 1
 
+    /// Revision 1 corrects nothing; a higher one names an earlier revision, its bundle and why.
+    let namesItsCorrection (revision: int) (corrects: Correction option) : bool =
+        match corrects with
+        | None -> revision = FirstRevision
+        | Some correction ->
+            correction.Revision >= FirstRevision
+            && revision > correction.Revision
+            && not (System.String.IsNullOrWhiteSpace correction.BundleSha256)
+            && not (System.String.IsNullOrWhiteSpace correction.Reason)
+
+    [<Literal>]
+    let CorrectionRule =
+        "revision 1 corrects nothing; a higher one must name an earlier revision, its bundle and a reason"
+
     [<Literal>]
     let BundleFormat = "ustar+gzip"
 

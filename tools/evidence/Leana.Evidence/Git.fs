@@ -15,10 +15,10 @@ let private SkippedTag = 'S'
 
 let private command (root: string) (arguments: string list) : ChildProcess.Command =
     { Executable = "git"
-      // Replacement refs would let a clone show other content under the same object name.
-      Arguments = "--no-replace-objects" :: arguments
+      // Replacement refs, grafts and a commit graph can each give an object other content or parents.
+      Arguments = "--no-replace-objects" :: "-c" :: "core.commitGraph=false" :: arguments
       Directory = root
-      Environment = [] }
+      Environment = [ "GIT_GRAFT_FILE", "/dev/null" ] }
 
 let private git (root: string) (arguments: string list) (cancel: CancellationToken) : TaskResult<byte[]> =
     ChildProcess.output (command root arguments) cancel
@@ -113,18 +113,24 @@ let commitTime (root: string) (commit: string) (cancel: CancellationToken) : Tas
         return DateTimeOffset.Parse(text bytes, CultureInfo.InvariantCulture)
     }
 
-let isAncestor
+/// A shallow repository has cut parents away, so its history cannot be trusted.
+let isShallow (root: string) (cancel: CancellationToken) : TaskResult<bool> =
+    taskResult {
+        let! bytes = git root [ "rev-parse"; "--is-shallow-repository" ] cancel
+        return text bytes = "true"
+    }
+
+/// Whether the commit is the tip or one of its first parents: a state the branch itself was in, not
+/// merely a commit that a merge brought along.
+let isOnFirstParentLine
     (root: string)
-    (ancestor: string)
-    (descendant: string)
+    (commit: string)
+    (tip: string)
     (cancel: CancellationToken)
     : TaskResult<bool> =
     taskResult {
-        let merge = command root [ "merge-base"; "--is-ancestor"; ancestor; descendant ]
-        let! result = ChildProcess.capture merge cancel
-        let failure = CommandFailed(ChildProcess.display merge, result.ExitCode, result.Stderr)
-        do! Check.require (result.ExitCode = 0 || result.ExitCode = 1) failure
-        return result.ExitCode = 0
+        let! bytes = git root [ "rev-list"; "--first-parent"; tip ] cancel
+        return records '\n' bytes |> List.contains commit
     }
 
 /// Fetches one ref of a remote into a ref of this tool's own, and returns the object it names.

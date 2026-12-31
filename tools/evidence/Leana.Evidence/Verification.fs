@@ -49,6 +49,8 @@ let private referenceFault (record: GateRecord) : BundleFault option =
         Some(ReferenceMismatch $"unsupported bundle format '{manifest.BundleFormat}'")
     elif manifest.RunRecordTrust <> Schema.RunRecordTrust then
         Some(ReferenceMismatch "the manifest does not state that run records are unauthenticated")
+    elif not (Schema.namesItsCorrection manifest.Revision manifest.Corrects) then
+        Some(ReferenceMismatch Schema.CorrectionRule)
     else
         None
 

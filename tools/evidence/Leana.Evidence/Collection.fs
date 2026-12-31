@@ -1,7 +1,6 @@
 /// Turns the recorded evidence of one commit into a bundle, its manifest and an archive reference.
 module Leana.Evidence.Collection
 
-open System
 open System.IO
 open System.Threading
 
@@ -118,17 +117,9 @@ let private readRecords
     }
 
 let private requireRevision (request: Request) : Result<unit, EvidenceError> =
-    let isValid =
-        match request.Corrects with
-        | None -> request.Revision = Schema.FirstRevision
-        | Some correction ->
-            correction.Revision >= Schema.FirstRevision
-            && request.Revision > correction.Revision
-            && not (String.IsNullOrWhiteSpace correction.Reason)
-
     Check.require
-        isValid
-        (InvalidArgument "revision 1 corrects nothing; a higher one must name an earlier revision and a reason")
+        (Schema.namesItsCorrection request.Revision request.Corrects)
+        (InvalidArgument Schema.CorrectionRule)
 
 let private buildManifest
     (workspace: Runs.Workspace)

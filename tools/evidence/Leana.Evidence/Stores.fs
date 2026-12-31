@@ -79,6 +79,24 @@ let private requireAbsent (store: IEvidenceStore) (key: BundleKey) (cancel: Canc
         do! Check.require (state = Absent) (AlreadyExists $"{key.Identity} in store '{store.Name}'")
     }
 
+/// Whether the store holds this identity, as a candidate or accepted, with exactly this digest.
+let holds (key: BundleKey) (sha256: string) (cancel: CancellationToken) (store: IEvidenceStore) : TaskResult<bool> =
+    taskResult {
+        match! store.State(key, cancel) with
+        | Absent -> return false
+        | Candidate
+        | Accepted
+        | Unlocked ->
+            return!
+                Files.withTemporaryDirectory (fun directory ->
+                    taskResult {
+                        let path = Path.Combine(directory, key.File)
+                        do! store.Fetch(key, path, cancel)
+                        let! digest = TaskResult.ofTask (Files.digestAs key.File path cancel)
+                        return digest.Sha256 = sha256
+                    })
+    }
+
 let private requireLocked (store: IEvidenceStore) (key: BundleKey) (cancel: CancellationToken) : TaskResult<unit> =
     taskResult {
         let! state = store.State(key, cancel)

@@ -96,8 +96,15 @@ let replace (collected: Collection.Collected) (change: Manifest -> Manifest * (B
                   Content = Bundle.FromBytes bytes }
                 :: (alter entries |> List.filter (fun item -> item.Path <> Schema.ManifestEntry)))
 
-        let reference = { record.Reference with ManifestSha256 = (Files.digestBytes "" bytes).Sha256 }
-        File.Move(path, Path.Combine(collected.Directory, reference.Bundle.Path), true)
+        let file = $"{Schema.identity manifest.Gate manifest.Commit manifest.Revision}.tar.gz"
+
+        let reference =
+            { record.Reference with
+                Revision = manifest.Revision
+                ManifestSha256 = (Files.digestBytes "" bytes).Sha256
+                Bundle = { record.Reference.Bundle with Path = file } }
+
+        File.Move(path, Path.Combine(collected.Directory, file), true)
         File.WriteAllBytes(Path.Combine(collected.Directory, ManifestFile), bytes)
         File.WriteAllBytes(Path.Combine(collected.Directory, ReferenceFile), Json.serialize reference)
     }

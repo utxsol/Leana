@@ -26,6 +26,7 @@
     <Compile Include="ApprovalTests.fs" />
     <Compile Include="TrackedFileTests.fs" />
     <Compile Include="TrustTests.fs" />
+    <Compile Include="CorrectionTests.fs" />
     <Compile Include="IntegrityTests.fs" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fake-attributes.sh" CopyToOutputDirectory="PreserveNewest" />

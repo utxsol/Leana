@@ -73,6 +73,28 @@ let private derivedFindings
               yield! difference (items |> List.map _.Digest) manifest.Files ]
     }
 
+/// A correction must name an earlier revision that a required store still holds, byte for byte.
+let private correctionFindings
+    (trust: Trust.Requirements)
+    (manifest: Manifest)
+    (cancel: CancellationToken)
+    : TaskResult<string list> =
+    taskResult {
+        match manifest.Corrects with
+        | _ when not (Schema.namesItsCorrection manifest.Revision manifest.Corrects) -> return [ Schema.CorrectionRule ]
+        | None -> return []
+        | Some correction ->
+            let identity = Schema.identity manifest.Gate manifest.Commit correction.Revision
+            let key = { Identity = identity; File = $"{identity}.tar.gz" }
+            let! held = trust.Stores |> TaskResult.traverse (holds key correction.BundleSha256 cancel)
+
+            let missing =
+                $"no required store holds revision {correction.Revision} with sha256 {correction.BundleSha256}, "
+                + "which this revision says it corrects"
+
+            return if List.contains true held then [] else [ missing ]
+    }
+
 let private gateFindings
     (session: Session)
     (trust: Trust.Requirements)
@@ -83,13 +105,15 @@ let private gateFindings
     taskResult {
         let! committedAt = Git.commitTime session.Root manifest.Commit cancel
         let! derived = derivedFindings session trust manifest cancel
+        let! correction = correctionFindings trust manifest cancel
         let policy = trust.Policy
 
         let findings =
             [ if manifest.RequiredClasses <> gate.Classes then
                   "the manifest requires different classes than the trusted policy"
               yield! Policy.findings policy gate manifest.Commit committedAt manifest.Runs manifest.Attestations
-              yield! derived ]
+              yield! derived
+              yield! correction ]
 
         do! Check.require findings.IsEmpty (MissingEvidence findings)
     }
