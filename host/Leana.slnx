@@ -1,2 +1,32 @@
 <Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="../corpus/generator/Leana.Corpus.fsproj" />
+  <Project Path="../tools/evidence/Leana.Evidence.Tests/Leana.Evidence.Tests.fsproj" />
+  <Project Path="../tools/evidence/Leana.Evidence/Leana.Evidence.fsproj" />
+  <Project Path="Leana.Codegen.SBPF.Tests/Leana.Codegen.SBPF.Tests.fsproj" />
+  <Project Path="Leana.Codegen.SBPF/Leana.Codegen.SBPF.fsproj" />
+  <Project Path="Leana.Codegen.X64.Tests/Leana.Codegen.X64.Tests.fsproj" />
+  <Project Path="Leana.Codegen.X64/Leana.Codegen.X64.fsproj" />
+  <Project Path="Leana.DiffFuzz.Tests/Leana.DiffFuzz.Tests.fsproj" />
+  <Project Path="Leana.DiffFuzz/Leana.DiffFuzz.fsproj" />
+  <Project Path="Leana.Frontend.Tests/Leana.Frontend.Tests.fsproj" />
+  <Project Path="Leana.Frontend/Leana.Frontend.fsproj" />
+  <Project Path="Leana.KernelBridge.Tests/Leana.KernelBridge.Tests.fsproj" />
+  <Project Path="Leana.KernelBridge/Leana.KernelBridge.fsproj" />
+  <Project Path="Leana.LLIR.Tests/Leana.LLIR.Tests.fsproj" />
+  <Project Path="Leana.LLIR/Leana.LLIR.fsproj" />
+  <Project Path="Leana.LratCertificate.Tests/Leana.LratCertificate.Tests.fsproj" />
+  <Project Path="Leana.LratCertificate/Leana.LratCertificate.fsproj" />
+  <Project Path="Leana.Solvers.Tests/Leana.Solvers.Tests.fsproj" />
+  <Project Path="Leana.Solvers/Leana.Solvers.fsproj" />
+  <Project Path="Leana.TacticContracts.Tests/Leana.TacticContracts.Tests.fsproj" />
+  <Project Path="Leana.TacticContracts/Leana.TacticContracts.fsproj" />
+  <Project Path="Leana.TacticSandbox.Tests/Leana.TacticSandbox.Tests.fsproj" />
+  <Project Path="Leana.TacticSandbox/Leana.TacticSandbox.fsproj" />
+  <Project Path="Leana.Wire.Tests/Leana.Wire.Tests.fsproj" />
+  <Project Path="Leana.Wire/Leana.Wire.fsproj" />
 </Solution>
