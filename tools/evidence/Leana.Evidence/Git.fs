@@ -57,11 +57,20 @@ let private hiddenPaths (root: string) (cancel: CancellationToken) : TaskResult<
             |> List.map (fun entry -> $"'{entry[2..]}' is hidden from git status (assume-unchanged or skip-worktree)")
     }
 
+/// Untracked files by the tracked `.gitignore` rules alone. `status` would also obey the exclude
+/// lists of this clone and of this account's home directory, and so hide a stray file.
+let private untrackedPaths (root: string) (cancel: CancellationToken) : TaskResult<string list> =
+    taskResult {
+        let! bytes = git root [ "ls-files"; "-z"; "--others"; "--exclude-per-directory=.gitignore" ] cancel
+        return records '\000' bytes |> List.map (fun path -> $"?? {path}")
+    }
+
 let requireClean (root: string) (cancel: CancellationToken) : TaskResult<unit> =
     taskResult {
         let! bytes = git root [ "status"; "--porcelain"; "--untracked-files=all" ] cancel
         let! hidden = hiddenPaths root cancel
-        let changes = records '\n' bytes @ hidden
+        let! untracked = untrackedPaths root cancel
+        let changes = List.distinct (records '\n' bytes @ hidden @ untracked)
         do! Check.require changes.IsEmpty (DirtyTree changes)
     }
 

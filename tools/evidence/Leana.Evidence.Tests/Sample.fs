@@ -99,10 +99,14 @@ let filesystemStore (scratch: string) (name: string) : Stores.IEvidenceStore =
     Directory.CreateDirectory(Path.Combine(scratch, $"{name}-attributes")) |> ignore
     Stores.FilesystemStore settings
 
+/// The upload locks go beside the fake `gh`, and so vanish with the scratch directory.
 let githubSettings (name: string) (executable: string) : Stores.GitHubSettings =
+    let beside = Path.GetDirectoryName executable |> Option.ofObj |> Option.defaultValue executable
+
     { Name = name
       Repository = "someone/evidence"
-      Executable = executable }
+      Executable = executable
+      LockDirectory = Path.Combine(beside, "locks") }
 
 /// Puts a private copy of fake-gh.sh, whose state lives beside it, into the directory.
 let installGh (directory: string) : string =
@@ -245,4 +249,3 @@ let bundlePath (collected: Collection.Collected) : string =
 
 let classFile (repository: Repository) (className: string) (file: string) : string =
     Path.Combine(Runs.classDirectory repository.Workspace repository.Commit className, file)
-

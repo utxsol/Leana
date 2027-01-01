@@ -168,7 +168,8 @@ let private checkCopy
     : TaskResult<unit> =
     taskResult {
         do! verify Bundle.standardLimits subject.Record source path cancel
-        do! Scan.bundle session.Identity subject.Trust.Policy.ScanAllowances Bundle.standardLimits path cancel
+        let allowances = subject.Trust.Policy.ScanAllowances
+        do! Scan.bundle session.Identity allowances Bundle.standardLimits source path cancel
     }
 
 /// Scans a document that will be committed to the public repository.

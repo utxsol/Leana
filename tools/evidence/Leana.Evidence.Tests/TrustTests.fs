@@ -187,7 +187,9 @@ let ``a store configuration that is not on the trusted branch is ignored`` () =
             Sample.writeStores case.Repository.Root { Sample.storeSettings scratch with Filesystem = [ elsewhere ] }
             let! _ = Sample.commitAll case.Repository "Point somewhere else"
             let! store = upload case.Session "backup" Sample.none |> Expect.ok
-            Assert.Equal(Path.Combine(scratch, "backup"), store.Location)
+            Assert.Equal((Sample.filesystemStore scratch "backup").Location, store.Location)
+            Assert.NotEqual<string>((Stores.FilesystemStore elsewhere :> Stores.IEvidenceStore).Location, store.Location)
+            Assert.True(File.Exists(bundleFile case "candidates" "backup"))
         })
 
 [<Fact>]

@@ -152,7 +152,8 @@ let ``a bundle is scanned in its paths and in its manifest too`` () =
         use _ = repository
 
         let scanFor (identity: Scan.Identity) =
-            Scan.bundle identity [] Bundle.standardLimits (Sample.bundlePath collected) Sample.none |> Expect.error
+            Scan.bundle identity [] Bundle.standardLimits "the copy" (Sample.bundlePath collected) Sample.none
+            |> Expect.error
 
         let findingsOf (error: EvidenceError) =
             match error with
@@ -164,3 +165,26 @@ let ``a bundle is scanned in its paths and in its manifest too`` () =
         let! inManifest = scanFor { Sample.identity with User = "frozen" }
         Assert.Contains(findingsOf inManifest, fun finding -> finding.File = Schema.ManifestEntry)
     }
+
+/// Such an error is recorded in a validation, which is committed publicly.
+[<Fact>]
+let ``a rejected copy is named by its source, never by where its file lies`` () =
+    Files.withTemporaryDirectory (fun directory ->
+        task {
+            let path = IO.Path.Combine(directory, "copy.tar.gz")
+            IO.File.WriteAllText(path, "not a bundle")
+
+            let! fault =
+                Scan.bundle Sample.identity [] Bundle.standardLimits "the copy" path Sample.none |> Expect.error
+
+            match fault with
+            | RejectedBundle(source, _) -> Assert.Equal("the copy", source)
+            | other -> failwith (EvidenceError.describe other)
+
+            let! repository, collected = Sample.createCollected ()
+            use _ = repository
+            let missing = IO.Path.Combine(directory, "missing.tar.gz")
+            let verify = Verification.verify Bundle.standardLimits collected.Record "the copy" missing Sample.none
+            let! error = verify |> Expect.error
+            Assert.DoesNotContain(directory, EvidenceError.describe error)
+        })

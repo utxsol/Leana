@@ -15,10 +15,13 @@ type FilesystemSettings =
       Lock: string list
       Inspect: string list }
 
+/// `lockDirectory` holds the upload locks. Every shell of the machine must see the same one, which
+/// rules out the temporary directory: a development shell has its own.
 type GitHubSettings =
     { Name: string
       Repository: string
-      Executable: string }
+      Executable: string
+      LockDirectory: string }
 
 /// Stores for accepted gates refuse rehearsals; only a configuration for tests may take them.
 type StoreSettings =
@@ -46,6 +49,7 @@ type StoreKind =
 type IEvidenceStore =
     abstract Name: string
     abstract Kind: StoreKind
+    /// How records name the store's place. It is committed publicly, so it is never a local path.
     abstract Location: string
     abstract State: key: BundleKey * cancel: CancellationToken -> TaskResult<BundleState>
     /// Stores a new candidate; an identity that the store knows in any state is refused.
@@ -214,7 +218,8 @@ type FilesystemStore(settings: FilesystemSettings) =
     interface IEvidenceStore with
         member _.Name = settings.Name
         member _.Kind = FilesystemCopy
-        member _.Location = settings.Directory
+        // The directory itself stays out of records; the tracked configuration says where it is.
+        member _.Location = $"directory-sha256:{Files.digestText settings.Directory}"
         member _.State(key, cancel) = state key cancel
 
         member this.Upload(key, source, cancel) =
@@ -328,13 +333,16 @@ type GitHubReleaseStore(settings: GitHubSettings) =
 
     /// Keeps uploads of one bundle from this machine apart, since `gh` checks and creates separately.
     let lockUpload (identity: string) : Result<FileStream, EvidenceError> =
-        let repository = (Files.digestBytes "" (Encoding.UTF8.GetBytes settings.Repository)).Sha256
-        let path = Path.Combine(Path.GetTempPath(), $"leana-evidence-{repository}-{identity}.lock")
+        let repository = Files.digestText settings.Repository
+        let path = Path.Combine(settings.LockDirectory, $"leana-evidence-{repository}-{identity}.lock")
 
         try
+            Directory.CreateDirectory settings.LockDirectory |> ignore
             Ok(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
-        with :? IOException ->
-            Error(unavailable $"another upload of {identity} is running")
+        with
+        | :? IOException
+        | :? UnauthorizedAccessException ->
+            Error(unavailable $"another upload of {identity} is running, or its lock file cannot be opened")
 
     interface IEvidenceStore with
         member _.Name = settings.Name
@@ -415,6 +423,9 @@ let private faults (settings: StoreSettings) : string list =
       for store in settings.GithubRelease do
           if not (isRepository store.Repository) then
               $"'{store.Repository}' is not an owner/name repository"
+
+          if not (Path.IsPathFullyQualified store.LockDirectory) then
+              $"'{store.LockDirectory}' is not an absolute path"
       for location in sharedLocations settings do
           $"'{location}' is used by more than one store" ]
 

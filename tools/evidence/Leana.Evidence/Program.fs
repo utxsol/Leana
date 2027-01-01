@@ -142,7 +142,7 @@ let private onRecord
 let private upload (session: Approval.Session) (options: Options) (cancel: CancellationToken) =
     taskResult {
         let! store = Approval.upload session options["--store"] cancel
-        return $"uploaded a candidate to '{store.Name}' at {store.Location}"
+        return $"uploaded a candidate to '{store.Name}' ({store.Location})"
     }
 
 let private validate (session: Approval.Session) (options: Options) (cancel: CancellationToken) =

@@ -63,6 +63,10 @@ module Files =
           Bytes = bytes.LongLength
           Sha256 = Convert.ToHexStringLower(SHA256.HashData bytes) }
 
+    /// The digest of a text, to name it without repeating it.
+    let digestText (text: string) : string =
+        (digestBytes "" (Text.Encoding.UTF8.GetBytes text)).Sha256
+
     /// Digests a file and records it under the given relative path.
     let digestAs (path: string) (file: string) (cancel: CancellationToken) : Task<FileDigest> =
         task {

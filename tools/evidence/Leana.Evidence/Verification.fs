@@ -181,7 +181,7 @@ let verify
     (cancel: CancellationToken)
     : TaskResult<unit> =
     taskResult {
-        do! Check.require (File.Exists bundlePath) (InvalidArgument $"{bundlePath} does not exist")
+        do! Check.require (File.Exists bundlePath) (InvalidArgument $"{source}: there is no bundle file to verify")
         do! referenceFault record |> asError source
         do! resultFault record.Manifest |> asError source
         do! evidenceFault record.Manifest |> asError source

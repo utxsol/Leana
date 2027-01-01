@@ -281,20 +281,22 @@ let document
         do! requireNone findings
     }
 
-/// Scans every file of a bundle, its paths included. The bundle also holds the manifest.
+/// Scans every file of a bundle, its paths included. The bundle also holds the manifest. `source`
+/// names the copy in an error, which may be recorded.
 let bundle
     (identity: Identity)
     (allowances: ScanAllowance list)
     (limits: Bundle.Limits)
+    (source: string)
     (path: string)
     (cancel: CancellationToken)
     : TaskResult<unit> =
     task {
-        use source = File.OpenRead path
+        use stream = File.OpenRead path
         let rules = rulesFor identity
         let visit file content = scanStream rules allowances file content cancel
 
-        match! Bundle.visit limits source visit cancel with
-        | Error fault -> return Error(RejectedBundle(path, fault))
+        match! Bundle.visit limits stream visit cancel with
+        | Error fault -> return Error(RejectedBundle(source, fault))
         | Ok findings -> return requireNone (List.concat findings)
     }

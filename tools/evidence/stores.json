@@ -10,6 +10,6 @@
     }
   ],
   "githubRelease": [
-    { "name": "github", "repository": "utxsol/leana-evidence", "executable": "gh" }
+    { "name": "github", "repository": "utxsol/leana-evidence", "executable": "gh", "lockDirectory": "/tmp" }
   ]
 }

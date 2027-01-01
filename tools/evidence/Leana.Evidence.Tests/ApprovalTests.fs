@@ -60,7 +60,7 @@ let private withPublished (work: Case -> Task<unit>) : Task<unit> =
         })
 
 /// The bundle as a store keeps it, as `candidates` or `accepted` where the store tells them apart.
-let private bundleFile (case: Case) (state: string) (store: string) : string =
+let bundleFile (case: Case) (state: string) (store: string) : string =
     let file = case.Collected.Record.Reference.Bundle.Path
     let identity = file.Replace(".tar.gz", "")
     let folder = if store = "primary" then "releases" else state
@@ -195,6 +195,8 @@ let ``a damaged candidate gets a recorded failed validation, which blocks publis
             Assert.True good.Passed
             Assert.Equal(case.Repository.Commit, good.ToolCommit)
             Assert.False bad.Passed
+            let recorded = Path.Combine(case.Session.Directory, Dossier.validationFile "backup")
+            Assert.DoesNotContain(case.Repository.Scratch, File.ReadAllText recorded)
             Assert.NotEqual<string>(good.BundleSha256, bad.BundleSha256)
             do! userApproval case |> Expect.finding "store 'backup': the validation failed"
             do! publish case.Session "primary" Sample.none |> Expect.finding "store 'backup': the validation failed"

@@ -201,8 +201,9 @@ let private checkCollected
     : TaskResult<unit> =
     taskResult {
         let bundlePath = Path.Combine(directory, record.Reference.Bundle.Path)
-        do! Verification.verify Bundle.standardLimits record "the new bundle" bundlePath cancel
-        do! Scan.bundle identity policy.ScanAllowances Bundle.standardLimits bundlePath cancel
+        let source = "the new bundle"
+        do! Verification.verify Bundle.standardLimits record source bundlePath cancel
+        do! Scan.bundle identity policy.ScanAllowances Bundle.standardLimits source bundlePath cancel
     }
 
 /// Bundles the evidence of a gate at the checked-out commit into a new directory. The directory

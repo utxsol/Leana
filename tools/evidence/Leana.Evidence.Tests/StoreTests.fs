@@ -1,5 +1,6 @@
 module Leana.Evidence.Tests.StoreTests
 
+open System
 open System.IO
 open System.Threading.Tasks
 open Leana.Evidence
@@ -133,6 +134,22 @@ let ``a store that is down, denied or lacks the bundle says so`` () =
         })
 
 [<Fact>]
+let ``the upload lock is where the configuration puts it, not in this shell's temporary directory`` () =
+    withScratch (fun directory ->
+        task {
+            let store = Sample.githubStore directory
+            // A name of its own, so that no lock of another test or an earlier run can be mistaken for it.
+            let identity = $"gate-{Guid.NewGuid():N}"
+            let unique = { Identity = identity; File = $"{identity}.tar.gz" }
+            let source = Path.Combine(directory, unique.File)
+            File.WriteAllText(source, "x")
+            do! store.Upload(unique, source, Sample.none) |> Expect.ok
+            let pattern = $"*{identity}.lock"
+            Assert.Single(Directory.GetFiles(Path.Combine(directory, "locks"), pattern)) |> ignore
+            Assert.Empty(Directory.GetFiles(Path.GetTempPath(), pattern))
+        })
+
+[<Fact>]
 let ``concurrent uploads make one draft`` () =
     withScratch (fun directory ->
         task {
@@ -193,7 +210,8 @@ let private settings (directories: (string * string) list) (repositories: (strin
         |> List.map (fun (name, repository) ->
             { Name = name
               Repository = repository
-              Executable = "gh" }) }
+              Executable = "gh"
+              LockDirectory = "/locks" }) }
 
 [<Fact>]
 let ``a configuration that names one location twice, or an unsafe one, is refused`` () =
@@ -222,6 +240,8 @@ let ``a configuration that names one location twice, or an unsafe one, is refuse
                   settings [ "a", "relative" ] []
                   settings [] [ "a", "--flag" ]
                   settings [] [ "a", "o/r/x" ]
+                  { settings [] [ "a", "o/r" ] with
+                      GithubRelease = [ Sample.githubSettings "a" (Path.Combine("relative", "gh")) ] }
                   { settings [] [] with SchemaVersion = Schema.Version + 1 } ]
 
             for candidate in refused do
