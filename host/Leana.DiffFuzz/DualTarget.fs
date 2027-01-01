@@ -1,5 +1,6 @@
 namespace Leana.DiffFuzz
 
+open System.IO
 open System.Threading
 open System.Threading.Tasks
 open Leana.LLIR
@@ -64,9 +65,10 @@ module DualTarget =
         }
 
     /// Compiles a module with both backends and writes the programs into
-    /// `directory`, named after the module.
+    /// `directory`, named after the module. The paths in the result are fully qualified.
     let build (directory: string) (validated: ValidatedModule) (cancel: CancellationToken) : Task<Result<DualBuild, DualError>> =
         let llir = validated.Module
+        let directory = Path.GetFullPath directory
 
         let compiled =
             result {

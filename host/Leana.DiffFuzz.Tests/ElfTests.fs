@@ -21,7 +21,7 @@ let private headerBytes, programHeaderBytes, instructionBytes = 64, 56, 8
 /// Offsets inside a program header.
 let private flagsField, offsetField, sizeField, memoryField = 0x04, 0x08, 0x20, 0x28
 
-let private loadDynamic = 2u
+let private segmentLoad, segmentDynamic = 1u, 2u
 let private writableAndExecutable = 3uy
 let private machineX64 = 62uy
 let private textAddress = 0x1_0000_0000UL
@@ -49,20 +49,25 @@ let private entryAt (address: uint64) : byte array -> byte array =
 
 let private entryLater (bytes: int) : byte array -> byte array = addToWord entryOffset (uint64 bytes)
 
-/// Inserts a PT_DYNAMIC header, a copy of the text's otherwise, as number `index`, and moves every
-/// segment's offset past it, so that the extra header is the only defect.
-let private withDynamicAt (index: int) (file: byte array) : byte array =
+/// Inserts a copy of the text's program header, of type `kind`, as number `index`, and moves every
+/// segment's offset past it, so that the file stays consistent around the extra header.
+let private withTextHeaderCopy (kind: uint32) (index: int) (file: byte array) : byte array =
     let text = textHeader file
-    let dynamic = patch 0 (LittleEndian.bytes32 loadDynamic) file[text .. text + programHeaderBytes - 1]
+    let copy = patch 0 (LittleEndian.bytes32 kind) file[text .. text + programHeaderBytes - 1]
     let count = segmentCount file + 1
-    let inserted = Array.concat [ file[.. header index - 1]; dynamic; file[header index ..] ]
+    let inserted = Array.concat [ file[.. header index - 1]; copy; file[header index ..] ]
 
     [ 0 .. count - 1 ]
     |> List.fold
         (fun changed at -> addToWord (header at + offsetField) (uint64 programHeaderBytes) changed)
         (patch countOffset (LittleEndian.bytes16 (uint16 count)) inserted)
 
-let private appendedDynamic (file: byte array) : byte array = withDynamicAt (segmentCount file) file
+let private appendedDynamic (file: byte array) : byte array =
+    withTextHeaderCopy segmentDynamic (segmentCount file) file
+
+/// Directly before the text's own header, where a second PT_LOAD is harmless to Agave.
+let private beforeText (kind: uint32) (file: byte array) : byte array =
+    withTextHeaderCopy kind (segmentCount file - 1) file
 
 // ---- Cases ----
 
@@ -135,15 +140,14 @@ let private headerMutations: Mutation list =
 let private segmentMutations: Mutation list =
     [ refusedByBoth
           "PT_DYNAMIC in place of the first segment"
-          (patch (header 0) (LittleEndian.bytes32 loadDynamic))
+          (patch (header 0) (LittleEndian.bytes32 segmentDynamic))
           NotLoad
           BadProgramHeader
       refusedByBoth
           "PT_DYNAMIC in place of the text"
-          (fun file -> patch (textHeader file) (LittleEndian.bytes32 loadDynamic) file)
+          (fun file -> patch (textHeader file) (LittleEndian.bytes32 segmentDynamic) file)
           NotLoad
           BadProgramHeader
-      refusedByBoth "PT_DYNAMIC inserted before the segments" (withDynamicAt 0) ExtraHeader BadProgramHeader
       refusedByBoth
           "writable text"
           (fun file -> patch (textHeader file + flagsField) [| writableAndExecutable |] file)
@@ -155,6 +159,12 @@ let private segmentMutations: Mutation list =
           WrongLength
           BadProgramHeader
       refusedByBoth "cut inside the headers" (fun file -> file[.. header 1 - 21]) TooShort BadHeader ]
+
+/// The second is the control for the first: what Agave refuses is the type of the extra header, not
+/// its place.
+let private headersBeforeText: Mutation list =
+    [ refusedByBoth "PT_DYNAMIC inserted before the text" (beforeText segmentDynamic) ExtraHeader BadProgramHeader
+      refusedByVerifier "PT_LOAD copy inserted before the text" (beforeText segmentLoad) ExtraHeader ]
 
 let private unacceptedPrograms: Mutation list =
     [ refusedByVerifier "PT_DYNAMIC appended after the segments" appendedDynamic ExtraHeader
@@ -306,7 +316,7 @@ let ``one- and two-segment files load, deploy and bind`` () : Task =
 let ``damaged files are refused, each for its own reason`` () : Task =
     task {
         for source in [ oneSegment; twoSegments ] do
-            do! check source (headerMutations @ segmentMutations)
+            do! check source (headerMutations @ segmentMutations @ headersBeforeText)
     }
 
 [<Fact>]

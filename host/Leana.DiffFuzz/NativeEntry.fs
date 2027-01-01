@@ -1,6 +1,7 @@
 namespace Leana.DiffFuzz
 
 open System
+open System.IO
 open System.Runtime.InteropServices
 
 /// What every program under test exports.
@@ -15,6 +16,7 @@ type EntryResult = { Status: uint64; Region: nativeint }
 
 /// Why a shared library cannot be run as a program under test.
 type NativeEntryError =
+    | ProgramPathNotAbsolute of path: string
     | ProgramNotLoaded of path: string
     | EntryExportMissing of symbol: string
 
@@ -64,8 +66,12 @@ module NativeEntry =
             handle.Dispose()
             Error(EntryExportMissing EntryPoint.Symbol)
 
-    /// Loads the program from this exact path. The caller disposes the result.
+    /// Loads the program from this exact file: the path must be fully qualified, because the system
+    /// loader would search for a bare name. The caller disposes the result.
     let load (path: string) : Result<NativeEntry, NativeEntryError> =
-        match NativeLibrary.TryLoad path with
-        | true, library -> bind library
-        | false, _ -> Error(ProgramNotLoaded path)
+        if not (Path.IsPathFullyQualified path) then
+            Error(ProgramPathNotAbsolute path)
+        else
+            match NativeLibrary.TryLoad path with
+            | true, library -> bind library
+            | false, _ -> Error(ProgramNotLoaded path)
