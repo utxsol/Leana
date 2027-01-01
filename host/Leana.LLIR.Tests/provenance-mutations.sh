@@ -122,7 +122,7 @@ fault "D1 gap reported as overlap" $typing 'if high.Offset > lowEnd then Gap' 'i
 fault "D2 wrong order reported as overlap" $typing 'then WrongOrder' 'then Overlap'
 fault "D3 loss at a merge not recorded" $typing '| ValueNone -> lose (AtMerge block.Id) [ parameter ] placed' '| ValueNone -> placed'
 fault "D4 loss around a loop called a merge" $typing 'lose (AtLoop block.Id)' 'lose (AtMerge block.Id)'
-fault "D5 loss in a call not recorded" $typing 'lose (AtCall call.Callee) unplaced' 'lose (AtCall call.Callee) []'
+fault "D5 loss in a call not recorded" $typing 'lose (AtCall call.Callee) unplaced' 'lose (AtCall call.Callee) (List.truncate 0 unplaced)'
 fault "D6 loss of the high part overlooked" $typing \
     '| None, Some loss -> PlaceLost(HighPart, loss)' '| None, Some _ -> Unrelated'
 fault "D7 frontend names the parts the other way round" $compiler \
