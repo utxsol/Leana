@@ -21,16 +21,19 @@ jobs:
         with:
           path: artifacts/kernel
           # The extraction is a pure function of the verified sources and the pinned F* that
-          # produces it. A miss is not an error: corpus/check-all.sh extracts on demand, so the
-          # cache-less path is exactly the one the gate runs from a fresh clone.
-          key: kernel-extraction-v1-${{ hashFiles('kernel/**', 'nix/fstar.nix', 'flake.lock') }}
+          # produces it. corpus/check-all.sh checks the restored files against their stamp and
+          # extracts again on a miss or a mismatch.
+          key: kernel-extraction-v2-${{ hashFiles('kernel/**', 'flake.nix', 'nix/fstar.nix', 'flake.lock') }}
       - name: Full A2 gate (codec, corpus, firewall, parity, bridge, leana-verify)
         run: nix develop -c bash corpus/check-all.sh
+      - name: Stale extractions are noticed
+        run: nix develop -c bash tools/evidence/test-stale-extraction.sh
+      - run: make assert-clean
       - name: Save the extracted kernel
         uses: actions/cache/save@v4
         with:
           path: artifacts/kernel
-          key: kernel-extraction-v1-${{ hashFiles('kernel/**', 'nix/fstar.nix', 'flake.lock') }}
+          key: kernel-extraction-v2-${{ hashFiles('kernel/**', 'flake.nix', 'nix/fstar.nix', 'flake.lock') }}
 
   # Agent 3's gate: tactic contracts, the sandbox red-team suite, and the solver oracles.
   sandbox:
@@ -42,3 +45,16 @@ jobs:
           nix_path: nixpkgs=channel:nixos-unstable
       - name: Tactic sandbox gate (contracts, sandbox red team, solvers)
         run: nix develop -c bash host/Leana.TacticSandbox.Tests/test-sandbox.sh
+      - run: make assert-clean
+
+  # The evidence archive tool: recording, bundling, verification, stores and approval.
+  evidence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          nix_path: nixpkgs=channel:nixos-unstable
+      - name: Evidence tool tests
+        run: make test-evidence
+      - run: make assert-clean
