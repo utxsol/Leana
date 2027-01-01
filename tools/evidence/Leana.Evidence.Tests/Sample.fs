@@ -70,7 +70,8 @@ let git (root: string) (arguments: string list) : Task<unit> =
                 { Executable = "git"
                   Arguments = identity @ arguments
                   Directory = root
-                  Environment = [] }
+                  // The tests set their repositories up without the account's or the system's settings.
+                  Environment = [ "GIT_CONFIG_GLOBAL", "/dev/null"; "GIT_CONFIG_NOSYSTEM", "1" ] }
                 none
             |> Expect.ok
 

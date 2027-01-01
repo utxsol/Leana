@@ -32,6 +32,7 @@
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fake-attributes.sh" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fake-gh.sh" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fake-gpg.sh" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

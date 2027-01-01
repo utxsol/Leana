@@ -49,6 +49,27 @@ let ``stores below a home directory pass the whole way, and no record says where
             Assert.DoesNotContain("/home/", text)
     }
 
+/// `log.showSignature` is an ordinary account setting, and merge commits are often signed.
+[<Fact>]
+let ``a setting that shows signatures does not disturb the reading of a signed commit`` () =
+    task {
+        use! original = Sample.create ()
+        let gpg = Path.Combine(original.Scratch, "gpg")
+        File.Copy(Path.Combine(System.AppContext.BaseDirectory, "fake-gpg.sh"), gpg)
+        File.SetUnixFileMode(gpg, UnixFileMode.UserRead ||| UnixFileMode.UserExecute)
+        do! Sample.git original.Root [ "config"; "gpg.program"; gpg ]
+        do! Sample.git original.Root [ "config"; "log.showSignature"; "true" ]
+        Sample.writeFile original.Root "docs/readme.txt" "Signed work.\n"
+        do! Sample.git original.Root [ "add"; "--all" ]
+        do! Sample.git original.Root [ "commit"; "--quiet"; "--gpg-sign"; "--message"; "Signed" ]
+        let! head = Git.head original.Root Sample.none |> Expect.ok
+        let repository = { original with Commit = head }
+        do! Sample.publishMain repository
+        do! Sample.recordAll repository
+        let! _ = Sample.collectAs repository "gate" "collected" |> Expect.ok
+        return ()
+    }
+
 /// An account's or a clone's own exclude list must not decide whether the tree is clean.
 [<Theory>]
 [<InlineData("the clone's exclude file")>]

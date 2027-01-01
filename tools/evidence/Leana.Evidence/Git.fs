@@ -118,7 +118,8 @@ let objectId (root: string) (expression: string) (cancel: CancellationToken) : T
 
 let commitTime (root: string) (commit: string) (cancel: CancellationToken) : TaskResult<DateTimeOffset> =
     taskResult {
-        let! bytes = git root [ "show"; "--no-patch"; "--format=%cI"; commit ] cancel
+        // An account may ask `show` to report signatures, which would precede the date.
+        let! bytes = git root [ "show"; "--no-patch"; "--no-show-signature"; "--format=%cI"; commit ] cancel
         return DateTimeOffset.Parse(text bytes, CultureInfo.InvariantCulture)
     }
 
