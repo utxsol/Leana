@@ -54,7 +54,7 @@ Every tagged v1.0.0 release publishes a self-contained, cryptographically signed
    * Complete kernel/*.fst files (Kestrel/Leana Types, Spec, Arena, LRAT, SBPF, Entry, CLI).
    * Full make check verification log from an empty cache with --quake 3, confirming --admit_smt_queries false, zero admit(), and bounded z3rlimit.
  * Auditable C11 Source Drop & Metrics (audit/c11-tcb/):
-   * Exact Custard-generated C11 sources (kernel.c/.h, leana_verify.c), their exact paths and SHA-256 digests recorded in the evidence manifest, non-comment SLOC count per file, zero-warning Clang build log (-Wall -Wextra -Werror), and clean ASan/UBSan execution transcripts.
+   * Exact Custard-generated C11 sources (kernel.c/.h) and the handwritten leana_verify.c, their exact paths and SHA-256 digests recorded in the evidence manifest, non-comment SLOC count per file, zero-warning Clang build log (-Wall -Wextra -Werror), and clean ASan/UBSan execution transcripts.
  * Axiom, Syscall & Cost-Schedule Ledger (audit/axiom-ledger.md):
    * Complete enumeration of every F* assume (target: zero in logic, strictly explicit ABI axioms if any), the pinned Solana SIMD feature-gate matrix (SIMD-0500, 0178, 0189, 0377, 0339), the exact 18-syscall Murmur32 hash table, and every Agave CU cost constant encoded in Stage 6.
  * Frozen Specification Binder (audit/specs/):

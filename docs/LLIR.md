@@ -5,7 +5,7 @@ LLIR is not a general-purpose untyped optimizer IR like LLVM IR. It is a strictl
  * Complete @0 Erasure Before LLIR Entry: Zero Prop terms, universe levels, dependent indices, or LRAT witnesses exist as runtime values inside LLIR. Their verified consequences survive solely as immutable compile-time metadata attached to LLIR types and instructions (such as region lengths, permission masks, non-zero divisor tags, and loop trip-count ceilings).
  * Zero Implicit Allocation & Zero Exceptions: LLIR has no heap allocator instruction, no dynamic stack allocation (alloca), no garbage collection safepoints, and no unwinding/exception edges.
  * Single Portable Core with Explicit Target Profiles: Every LLIR module declares one of two profiles:
-   * PORTABLE_DUAL (Default): Compiles identically to both sBPF v3 and x86-64 for cross-target differential verification (leana-diff --cross-target). Caps function parameters at 5, enforces .rodata base ≥ 8, enforces 4,096-byte frames, and forbids external C calls.
+   * PORTABLE_DUAL (Default): Compiles identically to both sBPF v3 and x86-64 for cross-target differential verification (leana-diff --cross-target); modules using syscall_static compile to x86-64 only from G2. Caps function parameters at 5, enforces .rodata base ≥ 8, enforces 4,096-byte frames, and forbids external C calls.
    * NATIVE_X64_EXT: Relaxes the parameter cap to 6 and permits whitelisted PLT32 C-ABI calls (extern_c_call) for off-chain F# host libraries and bots.
  * Pre-Codegen Structural Gate: A deterministic linear-pass LLIR validator checks SSA dominance, linear token conservation, static frame bounds, and CU monotonicity before either backend runs.
 2. Value Forms & Linear Type System
