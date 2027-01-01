@@ -5,6 +5,7 @@
     <Platform Name="x86" />
   </Configurations>
   <Project Path="../corpus/generator/Leana.Corpus.fsproj" />
+  <Project Path="../kernel/selfcheck/SelfCheck.fsproj" />
   <Project Path="../tools/evidence/Leana.Evidence.Tests/Leana.Evidence.Tests.fsproj" />
   <Project Path="../tools/evidence/Leana.Evidence/Leana.Evidence.fsproj" />
   <Project Path="Leana.Codegen.SBPF.Tests/Leana.Codegen.SBPF.Tests.fsproj" />

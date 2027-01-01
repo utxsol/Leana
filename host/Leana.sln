@@ -51,6 +51,8 @@ Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "Leana.Evidence", "..\tools\
 EndProject
 Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "Leana.Evidence.Tests", "..\tools\evidence\Leana.Evidence.Tests\Leana.Evidence.Tests.fsproj", "{425CD4CB-BF90-4363-A895-4D2E236C0285}"
 EndProject
+Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "SelfCheck", "..\kernel\selfcheck\SelfCheck.fsproj", "{53134321-5F8C-41B6-B735-3D904A0A34EA}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -361,6 +363,18 @@ Global
 		{425CD4CB-BF90-4363-A895-4D2E236C0285}.Release|x64.Build.0 = Release|Any CPU
 		{425CD4CB-BF90-4363-A895-4D2E236C0285}.Release|x86.ActiveCfg = Release|Any CPU
 		{425CD4CB-BF90-4363-A895-4D2E236C0285}.Release|x86.Build.0 = Release|Any CPU
+		{53134321-5F8C-41B6-B735-3D904A0A34EA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{53134321-5F8C-41B6-B735-3D904A0A34EA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{53134321-5F8C-41B6-B735-3D904A0A34EA}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{53134321-5F8C-41B6-B735-3D904A0A34EA}.Debug|x64.Build.0 = Debug|Any CPU
+		{53134321-5F8C-41B6-B735-3D904A0A34EA}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{53134321-5F8C-41B6-B735-3D904A0A34EA}.Debug|x86.Build.0 = Debug|Any CPU
+		{53134321-5F8C-41B6-B735-3D904A0A34EA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{53134321-5F8C-41B6-B735-3D904A0A34EA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{53134321-5F8C-41B6-B735-3D904A0A34EA}.Release|x64.ActiveCfg = Release|Any CPU
+		{53134321-5F8C-41B6-B735-3D904A0A34EA}.Release|x64.Build.0 = Release|Any CPU
+		{53134321-5F8C-41B6-B735-3D904A0A34EA}.Release|x86.ActiveCfg = Release|Any CPU
+		{53134321-5F8C-41B6-B735-3D904A0A34EA}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
