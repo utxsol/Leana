@@ -16,7 +16,6 @@ git clone -q "$source_tree" "$scratch/tree"
 cd "$scratch/tree"
 provenance=host/Leana.LLIR/Provenance.fs
 typing=host/Leana.LLIR/Typing.fs
-adjacency=host/Leana.LLIR/Adjacency.fs
 elaborator=host/Leana.Frontend/Elaborator.fs
 compiler=host/Leana.Frontend/Compiler.fs
 printf 'Head: `%s`\n' "$(git rev-parse HEAD)" > "$record"
@@ -84,15 +83,15 @@ fault "C3 last correction returns an unchecked state" $typing \
     'return! settle corrections { context with Varying = all }' 'return (ignore all; final)'
 
 # The join faults (a), (c) and (d) of the first review, restated: the code they were made in is gone.
-neighbours='if next - start = distance then Holds else Elsewhere(start, next)'
-fault "a1 neighbour equality weakened, gap accepted" $adjacency "$neighbours" \
-    'if next - start >= distance then Holds else Elsewhere(start, next)'
-fault "a2 neighbour equality weakened, wrong order accepted" $adjacency "$neighbours" \
-    'if next - start <= distance then Holds else Elsewhere(start, next)'
-fault "c length ignored for parts that start together" $adjacency "$neighbours" \
-    'if next - start = distance || next = start then Holds else Elsewhere(start, next)'
-fault "d joined region placed at the high part" $typing 'return defineRegion context join.Joined joined lowAddress related' \
-    'return (ignore lowAddress; defineRegion context join.Joined joined state.Addresses[join.High] related)'
+neighbours='| ValueSome(struct (first, second)) when second = first + int64 lowLength -> Ok()'
+fault "a1 neighbour equality weakened, gap accepted" $typing "$neighbours" \
+    '| ValueSome(struct (first, second)) when second >= first + int64 lowLength -> Ok()'
+fault "a2 neighbour equality weakened, wrong order accepted" $typing "$neighbours" \
+    '| ValueSome(struct (first, second)) when second <= first + int64 lowLength -> Ok()'
+fault "c length ignored for parts that start together" $typing "$neighbours" \
+    '| ValueSome(struct (first, second)) when second = first + int64 lowLength || second = first -> Ok()'
+fault "d joined region placed at the high part" $typing 'return defineRegion context join.Joined joined lowAddress consumed' \
+    'return (ignore lowAddress; defineRegion context join.Joined joined state.Addresses[join.High] consumed)'
 
 # (e) is the expected type handed to the second arm in Elaborator.conditional. That code still exists.
 fault "e second arm not checked against the first" $elaborator \
