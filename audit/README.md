@@ -68,8 +68,16 @@ whose manifest names the revision and digest it corrects, and why. Every accepti
 revision above 1 that names no earlier one, or one that no required store holds with that digest, so
 the earlier revision must have been uploaded.
 
-Work inside `nix develop`, in a clean checkout of the commit under test that is **not below a home
-directory**, because tool output names the checkout path and the scan rejects home directories.
+Work inside `nix develop`, in a clean checkout of the commit under test. For `run`, both the checkout
+and `TMPDIR` must **not be below a home directory**: the gates' own output names both (build and test
+logs print full paths), logs are bundled as they are, and the scan rejects home directories. `collect`
+then fails after the gates have run, so check before starting. The accepting commands work anywhere.
+
+The tree counts as clean only by the tracked `.gitignore` files. A file that the clone's or the
+account's own exclude lists would hide still makes it dirty.
+
+Records name no local path. A filesystem store appears in them as a digest of its directory;
+`stores.json` at the record's `trustedCommit` says where that is.
 
 ```sh
 evidence() { dotnet run --project tools/evidence/Leana.Evidence -c Release -- "$@"; }
@@ -160,8 +168,12 @@ reads a compressed or encoded file inside a bundle as bytes and does not open it
 - The trusted branch is whatever the `origin` remote of the clone holds, and the tool is whatever was
   built in that clone. Whoever controls the clone or the remote controls what is accepted, so accept
   from a fresh clone of the real repository.
-- Uploads to GitHub are locked against each other only on one machine. Drafts made at the same time
-  from two machines share a tag; the tool then refuses both until one is removed by hand.
+- Uploads to GitHub are locked against each other only on one machine, through a file in the
+  `lockDirectory` of `stores.json`; only the account that created that file can use it again. Drafts
+  made at the same time from two machines share a tag; the tool then refuses both until one is removed
+  by hand.
+- `validate` and `record-approval` refuse a name or reference that contains the account or host name of
+  the machine they run on.
 
 The tool cannot prevent these. `approve` and `audit` detect a missing or altered copy in either store,
 and the bundle can then be recovered from the other one. Run `audit` before relying on old evidence.
