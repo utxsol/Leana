@@ -3,6 +3,8 @@ module Leana.DiffFuzz.Tests.HarnessTests
 
 open System
 open System.Diagnostics
+open System.IO
+open System.Runtime.InteropServices
 open System.Threading
 open System.Threading.Tasks
 open Leana.LLIR
@@ -285,5 +287,59 @@ let ``unsupported entries and small accounts are refused`` () : Task =
                     let! tooSmall = runBuild built [ Array.zeroCreate 8 ]
                     let expected: Result<unit, DualError> = Error(AccountTooSmall(8, 20_096u))
                     Assert.Equal(expected, Result.map ignore tooSmall)
+                })
+    }
+
+// ---- Deployment replies and the native entry ----
+
+[<Fact>]
+let ``a deployment reply is read`` () =
+    Assert.StrictEqual(ValueSome Deployed, Replies.tryDeployment "deployed\n")
+    Assert.StrictEqual(ValueSome(DeploymentRefused "some logs"), Replies.tryDeployment "rejected some logs\n")
+
+[<Theory>]
+[<InlineData("")>]
+[<InlineData("deployed")>]
+[<InlineData("deployed\ndeployed\n")>]
+[<InlineData("deployed now\n")>]
+[<InlineData("loaded\n")>]
+let ``a malformed deployment reply is refused`` (output: string) =
+    Assert.StrictEqual(ValueNone, Replies.tryDeployment output)
+
+[<Theory>]
+[<InlineData("libc.so.6")>]
+[<InlineData("./program.so")>]
+[<InlineData("")>]
+let ``a path the system loader could search for is refused`` (path: string) =
+    Assert.Equal(Error(ProgramPathNotAbsolute path), NativeEntry.load path |> Result.map ignore)
+
+[<Fact>]
+let ``a missing library and a missing export are errors, not exceptions`` () : Task =
+    task {
+        let load path = NativeEntry.load path |> Result.map ignore
+        // A real library, without the export.
+        let other = Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "libclrjit.so")
+        Assert.Equal(Error(ProgramNotLoaded "/nonexistent.so"), load "/nonexistent.so")
+        Assert.Equal(Error(EntryExportMissing "leana_entry"), load other)
+        let! replies = Runners.runNative (config ()) other [ input ] CancellationToken.None
+
+        match replies with
+        | Error(RunnerExited(_, code, message)) ->
+            Assert.Equal(ExitCode.NoResult, code)
+            Assert.Contains("EntryExportMissing", message)
+        | outcome -> Assert.Fail $"{outcome}"
+    }
+
+[<Fact>]
+let ``a relative output directory still gives the native host a full path`` () : Task =
+    task {
+        do!
+            withDirectory (fun directory ->
+                task {
+                    let relative = Path.GetRelativePath(Directory.GetCurrentDirectory(), directory)
+                    let! built = build relative (adding 1UL)
+                    Assert.True(Path.IsPathFullyQualified built.NativeLibrary, built.NativeLibrary)
+                    let! runs = runBuild built [ words [ 5UL; 0UL ] ]
+                    Assert.Empty((Assert.Single(orFail runs)).Divergences)
                 })
     }

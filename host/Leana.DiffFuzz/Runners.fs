@@ -47,10 +47,16 @@ module Runners =
     let private toLines (inputs: byte array list) : string =
         inputs |> List.map (fun input -> Convert.ToHexStringLower input + "\n") |> String.concat ""
 
-    /// Loads the file and runs it once per account content.
-    let runSvm (config: RunnerConfig) (program: string) (accounts: byte array list) (cancel: CancellationToken) =
+    /// Starts the LiteSVM runner once and reads its whole answer.
+    let private askSvm
+        (config: RunnerConfig)
+        (arguments: string list)
+        (input: string)
+        (read: string -> 'T voption)
+        (cancel: CancellationToken)
+        : Task<Result<'T, RunnerError>> =
         task {
-            let! reply = BoundedProcess.run config.Limits config.LiteSvmRunner [ program ] (toLines accounts) cancel
+            let! reply = BoundedProcess.run config.Limits config.LiteSvmRunner arguments input cancel
 
             return
                 match reply with
@@ -58,11 +64,24 @@ module Runners =
                 | Ok reply when reply.ExitCode <> ExitCode.Success ->
                     Error(RunnerExited(config.LiteSvmRunner, reply.ExitCode, reply.Errors))
                 | Ok reply ->
-                    match Replies.trySvmSession (accounts |> List.map _.Length) reply.Output with
-                    | ValueSome session -> Ok session
+                    match read reply.Output with
+                    | ValueSome answer -> Ok answer
                     | ValueNone -> Error(RunnerReplyMalformed config.LiteSvmRunner)
         }
-        : Task<Result<SvmSession, RunnerError>>
+
+    /// Loads the file and runs it once per account content.
+    let runSvm
+        (config: RunnerConfig)
+        (program: string)
+        (accounts: byte array list)
+        (cancel: CancellationToken)
+        : Task<Result<SvmSession, RunnerError>> =
+        let read = Replies.trySvmSession (accounts |> List.map _.Length)
+        askSvm config [ program ] (toLines accounts) read cancel
+
+    /// Deploys the file through loader v3.
+    let deploySvm (config: RunnerConfig) (program: string) (cancel: CancellationToken) : Task<Result<Deployment, RunnerError>> =
+        askSvm config [ program; "deploy" ] "" Replies.tryDeployment cancel
 
     /// Judges one native process: the inputs it answered, plus a trap if that is how it ended.
     let private readNative (inputs: byte array list) (reply: ProcessReply) : Result<NativeReply list, RunnerError> =

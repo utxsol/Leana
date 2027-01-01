@@ -141,10 +141,10 @@ let private emit (mixer: int) (id: int) (plan: Plan) : Function =
 [<Literal>]
 let private FunctionsPerProgram = 8
 
-/// The eight programs over this many words give most of the 10,000 differential runs that
-/// docs/LSEC-QA.md section 5 asks for and the gate counts.
+/// The eight programs over this many words each give most of the 10,000 distinct inputs that
+/// docs/LSEC-QA.md section 5 asks runs for, and that the gate counts.
 [<Literal>]
-let private RandomInputs = 1024
+let private RandomInputs = 1536
 
 let usesSpillSlots (program: SbpfProgram) : bool =
     program.Text
@@ -176,11 +176,11 @@ let ``random functions under register pressure match the interpreter`` (seed: in
             computing $"random_{seed}" Parameters plans.Length callees (fun body inputs ->
                 plans |> List.mapi (fun index _ -> body.Call(index + 1, inputs)))
 
-        let compiled = SbpfCompiler.compile (validated program) Leana.DiffFuzz.Interop.EntryPoint.Symbol |> orFail
+        let compiled = SbpfCompiler.compile (validated program) Leana.DiffFuzz.EntryPoint.Symbol |> orFail
         Assert.True(usesSpillSlots compiled)
 
         do!
-            Reference.edges @ Reference.randomWords RandomInputs
+            Reference.edges @ Reference.randomWordsFor seed RandomInputs
             |> List.windowed Parameters
             |> List.map (fun inputs -> computes inputs (plans |> List.map (fun plan -> interpret plan inputs)))
             |> agree program

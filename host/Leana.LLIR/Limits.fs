@@ -44,6 +44,10 @@ module Limits =
     [<Literal>]
     let MaxFullFunctions = 16
 
+    /// Leaves room in a 255-byte file name for the prefix and suffix an output adds.
+    [<Literal>]
+    let MaxModuleNameLength = 200
+
     /// The alignments a region, slot or constant may state: powers of two up to that of a frame.
     let isAlignment (bytes: uint32) : bool = bytes <= FrameAlign && System.UInt32.IsPow2 bytes
 

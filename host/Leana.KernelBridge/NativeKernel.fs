@@ -1,10 +1,12 @@
 namespace Leana.KernelBridge
 
 open System
+open System.IO
 open System.Runtime.InteropServices
 
 /// Why a shared library cannot serve as a kernel.
 type NativeKernelError =
+    | LibraryPathNotAbsolute of path: string
     | LibraryNotLoaded of path: string
     | EntryPointMissing of symbol: string
 
@@ -103,8 +105,12 @@ module NativeKernel =
             handle.Dispose()
             Error error
 
-    /// Loads the kernel from this exact path. The caller disposes the result.
+    /// Loads the kernel from this exact file: the path must be fully qualified, because the system
+    /// loader would search for a bare name. The caller disposes the result.
     let load (path: string) : Result<NativeKernel, NativeKernelError> =
-        match NativeLibrary.TryLoad path with
-        | true, library -> bind library
-        | false, _ -> Error(LibraryNotLoaded path)
+        if not (Path.IsPathFullyQualified path) then
+            Error(LibraryPathNotAbsolute path)
+        else
+            match NativeLibrary.TryLoad path with
+            | true, library -> bind library
+            | false, _ -> Error(LibraryNotLoaded path)

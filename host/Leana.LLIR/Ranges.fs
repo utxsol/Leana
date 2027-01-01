@@ -55,23 +55,55 @@ module internal Ranges =
         | Some _
         | None -> ValueNone
 
+    /// The value and the literal of a comparison written in that order.
+    let private against (value: Operand) (literal: Operand) : (ValueId * uint64) voption =
+        match value, literal with
+        | Value value, Literal literal -> ValueSome(value, literal)
+        | Value _, Value _
+        | Literal _, Value _
+        | Literal _, Literal _ -> ValueNone
+
     let private upperBoundOf (guard: Condition) : (ValueId * uint64) voption =
-        match guard.Comparison, guard.Left, guard.Right with
-        | ULt, Value value, Literal limit
-        | UGt, Literal limit, Value value when limit > 0UL -> ValueSome(value, limit - 1UL)
-        | ULe, Value value, Literal limit
-        | UGe, Literal limit, Value value
-        | Eq, Value value, Literal limit -> ValueSome(value, limit)
-        | _ -> ValueNone
+        let below =
+            ValueOption.bind (fun (value, limit) ->
+                if limit > 0UL then
+                    ValueSome(value, limit - 1UL)
+                else
+                    ValueNone)
+
+        match guard.Comparison with
+        | ULt -> against guard.Left guard.Right |> below
+        | UGt -> against guard.Right guard.Left |> below
+        | ULe
+        | Eq -> against guard.Left guard.Right
+        | UGe -> against guard.Right guard.Left
+        | Ne
+        | SLt
+        | SLe
+        | SGt
+        | SGe
+        | BitTest -> ValueNone
 
     let private nonZeroIn (guard: Condition) : ValueId voption =
-        match guard.Comparison, guard.Left, guard.Right with
-        | Ne, Value value, Literal 0UL
-        | Ne, Literal 0UL, Value value
-        | UGt, Value value, Literal _
-        | ULt, Literal _, Value value -> ValueSome value
-        | (UGe | Eq), Value value, Literal limit when limit > 0UL -> ValueSome value
-        | _ -> ValueNone
+        let valueLeft = against guard.Left guard.Right
+        let valueRight = against guard.Right guard.Left
+
+        let whenLiteral (holds: uint64 -> bool) =
+            ValueOption.bind (fun (value, literal) -> if holds literal then ValueSome value else ValueNone)
+
+        match guard.Comparison with
+        | Ne -> valueLeft |> ValueOption.orElse valueRight |> whenLiteral (fun literal -> literal = 0UL)
+        // Anything above some number, or below which some number lies, is not zero.
+        | UGt -> valueLeft |> ValueOption.map fst
+        | ULt -> valueRight |> ValueOption.map fst
+        | UGe
+        | Eq -> valueLeft |> whenLiteral (fun literal -> literal > 0UL)
+        | ULe
+        | SLt
+        | SLe
+        | SGt
+        | SGe
+        | BitTest -> ValueNone
 
     let private addGuard (facts: GuardFacts) (guard: Condition) : GuardFacts =
         let upperBounds =

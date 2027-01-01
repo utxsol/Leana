@@ -212,3 +212,29 @@ let ``a signature may not state an impossible alignment`` (align: uint32) =
 [<InlineData(8u)>]
 [<InlineData(16u)>]
 let ``a signature may state a power of two up to the frame's`` (align: uint32) = acceptsFunction (takesAlignedTo align)
+
+// ---- Module names ----
+
+let private named (name: string) : Module =
+    { moduleOf [ identity ] with Name = name }
+
+/// The backends name their output files after the module.
+[<Theory>]
+[<InlineData("../escaped")>]
+[<InlineData("../../escaped")>]
+[<InlineData("/tmp/escaped")>]
+[<InlineData("nested/escaped")>]
+[<InlineData("nested\\escaped")>]
+[<InlineData(".")>]
+[<InlineData("..")>]
+[<InlineData("")>]
+[<InlineData("9lives")>]
+[<InlineData("two words")>]
+let ``a module name that could leave a directory is refused`` (name: string) =
+    rejects (InvalidModuleName name) (named name)
+
+[<Fact>]
+let ``a module name has a longest length`` () =
+    accepts (named (String.replicate Limits.MaxModuleNameLength "a"))
+    let tooLong = String.replicate (Limits.MaxModuleNameLength + 1) "a"
+    rejects (InvalidModuleName tooLong) (named tooLong)

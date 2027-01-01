@@ -2,6 +2,8 @@
 module Leana.KernelBridge.Tests.NativeKernelTests
 
 open System
+open System.IO
+open System.Runtime.InteropServices
 open System.Threading.Tasks
 open Leana.KernelBridge
 open Leana.KernelBridge.Tests
@@ -76,9 +78,21 @@ let ``a missing library is an error value`` () =
 
 [<Fact>]
 let ``a library without the kernel entry points is an error value`` () =
-    match NativeKernel.load "libc.so.6" with
+    // A real library of the running .NET runtime, given by its full path.
+    let other = Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "libclrjit.so")
+
+    match NativeKernel.load other with
     | Error error -> Assert.Equal(EntryPointMissing "Leana_Entry_Pulse_required_scratch_words", error)
-    | Ok _ -> Assert.Fail "libc has no kernel entry points"
+    | Ok _ -> Assert.Fail "the JIT compiler has no kernel entry points"
+
+[<Theory>]
+[<InlineData("libc.so.6")>]
+[<InlineData("./libleana_stub_kernel.so")>]
+[<InlineData("")>]
+let ``a path the system loader could search for is refused`` (path: string) =
+    match NativeKernel.load path with
+    | Error error -> Assert.Equal(LibraryPathNotAbsolute path, error)
+    | Ok _ -> Assert.Fail $"loaded '{path}'"
 
 [<Fact>]
 let ``a length beyond the array never reaches native code`` () =

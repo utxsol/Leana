@@ -5,7 +5,6 @@ module Leana.DiffFuzz.Tests.RodataProgram
 open Leana.LLIR
 open Leana.LLIR.LittleEndian
 open Leana.DiffFuzz
-open Leana.DiffFuzz.Interop
 
 [<Literal>]
 let private ShiftCount = 4

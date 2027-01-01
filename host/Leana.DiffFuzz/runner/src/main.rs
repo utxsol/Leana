@@ -1,6 +1,6 @@
 //! Loads one sBPF program into LiteSVM and runs it twice per stdin line: interpreted and compiled.
 //!
-//! Usage: `leana-litesvm-runner <program.so>`
+//! Usage: `leana-litesvm-runner <program.so> [deploy]`
 //!
 //! Each input line is the hex content of the program's single writable account.
 //! The replies on stdout, one line each:
@@ -12,9 +12,13 @@
 //!   `aborted <cu>`                          the program called `abort`
 //!   `faulted <cu> <error and logs>`         anything else, such as an access violation
 //!
+//! With `deploy` the program is only deployed through loader v3, and the one reply is
+//! `deployed` or `rejected <logs>`.
+//!
 //! A program that Agave refuses to load is a normal answer, so the exit code stays 0.
 //! It is non-zero when the runner itself could not do its job, or a run did not use its engine.
 
+mod deploy;
 mod engine;
 
 use {
@@ -53,11 +57,20 @@ const CUSTOM_ZERO: u64 = 1 << 32;
 const ABORT_MESSAGE: &str = "SBF program panicked";
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let path = std::env::args()
-        .nth(1)
-        .ok_or("usage: leana-litesvm-runner <program.so>")?;
+    let mut arguments = std::env::args().skip(1);
+    let path = arguments
+        .next()
+        .ok_or("usage: leana-litesvm-runner <program.so> [deploy]")?;
     let program = Arc::new(std::fs::read(path)?);
     let mut out = io::stdout().lock();
+    match arguments.next().as_deref() {
+        None => {}
+        Some("deploy") => {
+            writeln!(out, "{}", deploy::deploy(&program)?)?;
+            return Ok(());
+        }
+        Some(mode) => return Err(format!("unknown mode '{mode}'").into()),
+    }
 
     let mut sessions = Vec::new();
     for engine in Engine::ALL {
@@ -79,6 +92,24 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     Ok(())
 }
+/// The LiteSVM configuration every program is loaded and deployed in.
+fn test_validator() -> LiteSVM {
+    let budget = ComputeBudget {
+        compute_unit_limit: MAX_COMPUTE_UNITS,
+        ..ComputeBudget::new_with_defaults(false)
+    };
+    LiteSVM::default()
+        .with_mainnet_features()
+        .with_builtins()
+        .with_lamports(u64::MAX / 2)
+        .with_sysvars()
+        .with_feature_accounts()
+        .with_compute_budget(budget)
+        .with_sigverify(false)
+        .with_blockhash_check(false)
+        // Identical inputs must run again, not be refused as duplicate transactions.
+        .with_transaction_history(0)
+}
 
 struct Session {
     engine: Engine,
@@ -89,21 +120,7 @@ struct Session {
 
 impl Session {
     fn new(engine: Engine, program: &Arc<Vec<u8>>) -> Result<Self, Box<dyn Error>> {
-        let budget = ComputeBudget {
-            compute_unit_limit: MAX_COMPUTE_UNITS,
-            ..ComputeBudget::new_with_defaults(false)
-        };
-        let mut svm = LiteSVM::default()
-            .with_mainnet_features()
-            .with_builtins()
-            .with_lamports(u64::MAX / 2)
-            .with_sysvars()
-            .with_feature_accounts()
-            .with_compute_budget(budget)
-            .with_sigverify(false)
-            .with_blockhash_check(false)
-            // Identical inputs must run again, not be refused as duplicate transactions.
-            .with_transaction_history(0);
+        let mut svm = test_validator();
         let payer = Keypair::new();
         svm.airdrop(&payer.pubkey(), ACCOUNT_LAMPORTS)
             .map_err(|failure| failure.err)?;

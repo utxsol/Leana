@@ -160,6 +160,46 @@ let ``a guard on the wrong arm does not prove a divisor`` () =
           block 2 [ param 4 CuToken ] [] (Return([ lit 0UL ], v 4)) ]
     |> rejectsFunction DivisorMayBeZero
 
+/// Divides by value 0 where `0 cmp 1` is known to hold.
+let private dividingUnder (comparison: Comparison) (left: Operand) (right: Operand) : Function =
+    func
+        0
+        [ bv64 ]
+        (Single bv64)
+        [ block
+              0
+              [ param 0 bv64; param 1 CuToken ]
+              []
+              (BranchIf(when64 comparison left right, goto 1 [ use' 1 ], goto 2 [ use' 1 ]))
+          block 1 [ param 2 CuToken ] [ Binary(v 3, Alu64, UDivNz, lit 1UL, use' 0) ] (Return([ use' 3 ], v 2))
+          block 2 [ param 4 CuToken ] [] (Return([ lit 0UL ], v 4)) ]
+
+/// Every way a comparison with a literal shows that a value is not zero, in either order.
+[<Fact>]
+let ``a guard proves a divisor in each form that implies it`` () =
+    let value, zero, five = use' 0, lit 0UL, lit 5UL
+
+    for comparison, left, right in
+        [ Ne, value, zero
+          Ne, zero, value
+          UGt, value, zero
+          ULt, zero, value
+          UGe, value, five
+          Eq, value, five ] do
+        acceptsFunction (dividingUnder comparison left right)
+
+    for comparison, left, right in
+        [ Ne, value, five
+          UGt, zero, value
+          ULt, value, five
+          UGe, value, zero
+          UGe, five, value
+          Eq, value, zero
+          Eq, five, value
+          ULe, value, five
+          SGt, value, five ] do
+        rejectsFunction DivisorMayBeZero (dividingUnder comparison left right)
+
 // ---- Loops ----
 
 [<Fact>]

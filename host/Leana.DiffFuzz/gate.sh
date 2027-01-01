@@ -5,6 +5,9 @@ set -euo pipefail
 
 readonly ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$ROOT"
+# The kernel Makefile calls Nix again, so the setting goes through the environment.
+export NIX_CONFIG="${NIX_CONFIG:-}
+extra-experimental-features = nix-command flakes"
 if [[ -z ${IN_NIX_SHELL:-} ]]; then
     exec nix develop --no-warn-dirty "$ROOT" -c \
         bash "$ROOT/host/Leana.DiffFuzz/gate.sh" "$@"
@@ -14,29 +17,33 @@ readonly BASELINE=$(realpath -m "${LEANA_EVIDENCE_DIR:-artifacts/evidence}")
 readonly LOGS=$BASELINE/dual-target
 # The kernel self-check and Leana.KernelBridge read the extraction from here and nowhere else.
 readonly GENERATED=$ROOT/artifacts/kernel
-readonly NATIVE=$BASELINE/native
+# Everything under BASELINE is collected as evidence, so build trees stay outside it.
+readonly BUILD=$ROOT/artifacts/dual-target-build
+readonly NATIVE=$BUILD/native
 readonly RUNNER=$ROOT/host/Leana.DiffFuzz/runner
-readonly CARGO_OUTPUT=$BASELINE/cargo-target
+readonly CARGO_OUTPUT=$BUILD/cargo-target
 readonly ENVIRONMENT=$LOGS/environment
 readonly ENGINE_RECORD=$LOGS/engine-results.log
 readonly ENGINES=(interpreter jit native-x86-64)
 readonly PAIR_PROGRAMS=(trade feed nest pairs_{1..8} region_pairs)
-# docs/LSEC-QA.md section 5: the parity matrix takes at least this many differential runs.
-readonly MINIMUM_DIFFERENTIAL_RUNS=10000
+# docs/LSEC-QA.md section 5: the parity matrix takes at least this many differential runs. Only
+# distinct inputs are counted.
+readonly MINIMUM_UNIQUE_INPUTS=10000
 readonly PROJECTS=(
     host/Leana.LLIR.Tests/Leana.LLIR.Tests.fsproj
     host/Leana.Codegen.SBPF.Tests/Leana.Codegen.SBPF.Tests.fsproj
     host/Leana.Codegen.X64.Tests/Leana.Codegen.X64.Tests.fsproj
+    host/Leana.Frontend.Tests/Leana.Frontend.Tests.fsproj
     host/Leana.DiffFuzz.Tests/Leana.DiffFuzz.Tests.fsproj
 )
 
-for path in dual-target native logs/kernel-proofs cargo-target; do
-    mkdir -p "$BASELINE/$path"
-done
+mkdir -p "$LOGS" "$BASELINE/logs/kernel-proofs" "$NATIVE" "$CARGO_OUTPUT"
 : > "$ENVIRONMENT"
 chmod 600 "$ENVIRONMENT"
 : > "$ENGINE_RECORD"
 export CARGO_BUILD_JOBS=2
+# An idle MSBuild worker or compiler server would inherit a gate lock and keep holding it.
+export MSBUILDDISABLENODEREUSE=1 UseSharedCompilation=false
 : "${LITESVM_SRC:?The pinned toolchain must supply LITESVM_SRC.}"
 [[ -f $LITESVM_SRC/crates/litesvm/Cargo.toml ]]
 
@@ -49,7 +56,7 @@ run() {
     local name=$1
     shift
     printf '%s: ' "$name" | tee -a "$ENVIRONMENT"
-    if "$@" > "$LOGS/$name.log" 2>&1; then
+    if "$@" > "$LOGS/$name.log" 2>&1 9>&-; then
         printf 'exit 0\n' | tee -a "$ENVIRONMENT"
     else
         local status=$?
@@ -81,12 +88,12 @@ require_clean_tree() {
     fi
 }
 
-# One run is one input buffer given to both targets.
-check_run_count() {
+# An input is the account bytes given to both targets. One that several runs share counts once.
+check_input_count() {
     local count
-    count=$(grep -c $'\t'native-x86-64$'\t' "$ENGINE_RECORD" || true)
-    printf 'differential runs: %d, required: %d\n' "$count" "$MINIMUM_DIFFERENTIAL_RUNS"
-    [[ $count -ge $MINIMUM_DIFFERENTIAL_RUNS ]]
+    count=$(grep $'\t'native-x86-64$'\t' "$ENGINE_RECORD" | cut -f3 | LC_ALL=C sort -u | wc -l)
+    printf 'unique inputs: %d, required: %d\n' "$count" "$MINIMUM_UNIQUE_INPUTS"
+    [[ $count -ge $MINIMUM_UNIQUE_INPUTS ]]
 }
 
 # Fails unless each pair program has at least one result, and as many from every engine.
@@ -108,6 +115,13 @@ check_engines() {
     done
 }
 
+# The pinned shell does not supply these two, and a missing flock must not read as a running gate.
+for tool in git flock; do
+    if ! command -v "$tool" > /dev/null; then
+        printf 'The gate needs %s on PATH\n' "$tool" >&2
+        exit 1
+    fi
+done
 require_clean_tree
 # Two gates in one tree would overwrite each other's extraction.
 mkdir -p "$ROOT/artifacts"
@@ -170,9 +184,10 @@ for mode in plain sanitized; do
         tool=$NATIVE/leana-verify-sanitized
     fi
     run "corpus-$mode" bash "$ROOT/native/leana-verify/tests/run-corpus.sh" "$tool"
+    run "corpus-$mode-count" grep -E 'corpus: [1-9][0-9]* passed, 0 failed' "$LOGS/corpus-$mode.log"
 done
 
-step 'Run all LLIR, sBPF, x86-64 and three-engine differential tests with no skips'
+step 'Run all LLIR, sBPF, x86-64, frontend and three-engine differential tests with no skips'
 for project in "${PROJECTS[@]}"; do
     name=$(basename "$project" .Tests.fsproj)
     run "test-$name" dotnet test "$ROOT/$project" -c Release --no-build --nologo -m:1
@@ -181,7 +196,7 @@ done
 
 step 'Confirm that every pair-return program ran on the interpreter, the JIT and native x86-64'
 run engine-record check_engines
-run differential-runs check_run_count
+run differential-inputs check_input_count
 
 step 'Confirm that the gate left the working tree clean'
 require_clean_tree

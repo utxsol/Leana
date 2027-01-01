@@ -22,9 +22,6 @@
           "Leana.LLIR": "[1.0.0, )"
         }
       },
-      "leana.difffuzz.interop": {
-        "type": "Project"
-      },
       "leana.frontend": {
         "type": "Project",
         "dependencies": {

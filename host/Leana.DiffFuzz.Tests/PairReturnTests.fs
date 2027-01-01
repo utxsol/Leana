@@ -8,7 +8,6 @@ open Leana.LLIR
 open Leana.LLIR.Tests.Fixtures
 open Leana.Codegen.SBPF
 open Leana.DiffFuzz
-open Leana.DiffFuzz.Interop
 open Leana.DiffFuzz.Tests.Harness
 open Leana.DiffFuzz.Tests.Programs
 open Xunit

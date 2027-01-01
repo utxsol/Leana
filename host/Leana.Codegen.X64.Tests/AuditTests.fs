@@ -259,3 +259,37 @@ let ``a library that registers more than symbols is refused`` (flag: string, ent
         let! faults = libraryFaults goodSections [ flag ]
         Assert.Equal<AuditFault list>([ ForbiddenDynamicEntry entry ], faults)
     }
+
+// ---- Calls into a real linkage table ----
+
+/// A function that calls `target`, linked into a library whose one import is `labs`.
+let private linkedCallFaults (target: string) =
+    assembled (source [] (framed [ $"call {target}" ])) (fun path ->
+        task {
+            let library = path + ".so"
+            let! _ = tool "ld.lld" [ "-shared"; "-o"; library; path ]
+            let! listing = tool "llvm-objdump" (CodeAudit.objdumpArguments @ [ library ])
+            let! report = tool "llvm-readelf" (FileAudit.readelfArguments @ [ library ])
+            let table = FileAudit.linkageTable report
+            Assert.True table.IsSome
+            return CodeAudit.check (SharedLibrary table) [ { info 16u with CallsExtern = true } ] listing
+        })
+
+[<Fact>]
+let ``a call to an import's linkage entry is allowed`` () =
+    task {
+        let! faults = linkedCallFaults "labs@PLT"
+        Assert.Empty faults
+    }
+
+/// The table has a 16-byte header and then one 16-byte entry.
+[<Theory>]
+[<InlineData("labs@PLT - 16")>] // the header
+[<InlineData("labs@PLT - 8")>] // inside the header
+[<InlineData("labs@PLT + 6")>] // inside the entry
+[<InlineData("labs@PLT + 16")>] // past the table
+let ``a call anywhere else around the linkage table is refused`` (target: string) =
+    task {
+        let! faults = linkedCallFaults target
+        Assert.Equal<string list>([ nameof CallTargetNotAFunction ], faults |> List.map kindOf)
+    }
