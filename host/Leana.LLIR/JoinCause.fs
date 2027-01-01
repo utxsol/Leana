@@ -34,3 +34,10 @@ type JoinCause =
     | Misplaced of Misplacement * low: Extent * high: Extent
     /// Where this part lies was lost, so nothing relates it to the other one.
     | PlaceLost of JoinSide * PlaceLoss
+    /// Both parts were lost, at two different blocks. The validator only follows two parameters of
+    /// one block.
+    | LostAtTwoBlocks of BlockId * BlockId
+    /// Some edge into this block does not pass the two as neighbours in this order.
+    | NotOnEveryPath of BlockId
+    /// Showing it takes more edge examinations than one function gets.
+    | AnalysisBudgetExhausted of limit: int
