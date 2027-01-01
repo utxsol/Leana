@@ -163,8 +163,9 @@ run pinned-versions bash -c \
 grep -q '^solana-sbpf v0.23.0$' "$LOGS/pinned-versions.log"
 grep -q '^solana-program-runtime v4.3.2$' "$LOGS/pinned-versions.log"
 
-step 'Build leana-verify normally and with ASan/UBSan against this fresh C11 extraction'
+step 'Build leana-verify and libleana_kernel.so, plain and with ASan/UBSan, against this fresh C11 extraction'
 run verifier-build make -B -C "$ROOT/native/leana-verify" leana-verify leana-verify-sanitized \
+    kernel-corpus-sanitized \
     OUT="$NATIVE" KERNEL_SOURCES="$GENERATED/c/kernel.c"
 export LEANA_LITESVM_RUNNER=$RUNNER_BIN
 export LEANA_VERIFY=$NATIVE/leana-verify
@@ -186,6 +187,13 @@ for mode in plain sanitized; do
     run "corpus-$mode" bash "$ROOT/native/leana-verify/tests/run-corpus.sh" "$tool"
     run "corpus-$mode-count" grep -E 'corpus: [1-9][0-9]* passed, 0 failed' "$LOGS/corpus-$mode.log"
 done
+
+step 'Test that the corpus check fails, then run the corpus through the sanitized libleana_kernel.so'
+run corpus-selftest bash "$ROOT/native/leana-verify/tests/test-run-corpus.sh"
+run corpus-library-sanitized bash "$ROOT/native/leana-verify/tests/run-corpus.sh" \
+    --short-scratch "$NATIVE/sanitized/kernel-corpus-driver"
+run corpus-library-sanitized-count grep -E 'corpus: [1-9][0-9]* passed, 0 failed' \
+    "$LOGS/corpus-library-sanitized.log"
 
 step 'Run all LLIR, sBPF, x86-64, frontend and three-engine differential tests with no skips'
 for project in "${PROJECTS[@]}"; do

@@ -2,10 +2,9 @@
    the program the certificate describes. */
 #include "elf_binding.h"
 #include "input_file.h"
-#include "kcert_layout.h"
 #include "kernel_abi.h"
+#include "kernel_call.h"
 #include "kernel_status.h"
-#include "little_endian.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -13,20 +12,6 @@
 
 /* The step succeeded and the run goes on. Every other value is the exit code to leave with. */
 #define CONTINUE 0
-
-/* Asks the kernel how much scratch this input needs. An input without a whole header has no
-   counts, so all four are zero. */
-static uint32_t required_scratch_words(const struct input_file *file)
-{
-    if (file->length < KCERT_HEADER_BYTES) {
-        return Leana_Entry_Pulse_required_scratch_words(0, 0, 0, 0);
-    }
-    const uint8_t *header = file->bytes;
-    return Leana_Entry_Pulse_required_scratch_words(load_le32(header + KCERT_NODE_COUNT_OFFSET),
-                                                    load_le32(header + KCERT_AUX_POOL_WORDS_OFFSET),
-                                                    load_le32(header + KCERT_LRAT_WORD_COUNT_OFFSET),
-                                                    load_le32(header + KCERT_SBPF_WORD_COUNT_OFFSET));
-}
 
 static int report_success(const char *program_path)
 {
@@ -44,16 +29,6 @@ static int report_success(const char *program_path)
     return EXIT_VERIFIED;
 }
 
-static int report_rejection(uint32_t status)
-{
-    const char *name = kernel_status_name(status);
-    if (name == NULL) {
-        name = "is not a status the kernel may return; there is no verdict";
-    }
-    fprintf(stderr, "0x%04" PRIX32 " %s\n", status, name);
-    return kernel_status_exit_code(status);
-}
-
 static int read_input(const char *path, size_t limit, struct input_file *file)
 {
     const char *error;
@@ -66,7 +41,7 @@ static int read_input(const char *path, size_t limit, struct input_file *file)
 
 static int check_certificate(const struct input_file *file)
 {
-    uint32_t words = required_scratch_words(file);
+    uint32_t words = kernel_call_scratch_words(file);
     if (words > LEANA_MAX_SCRATCH_WORDS) {
         fprintf(stderr, "leana-verify: the kernel asked for %" PRIu32 " scratch words\n", words);
         return EXIT_KERNEL_CONTRACT;
@@ -79,7 +54,7 @@ static int check_certificate(const struct input_file *file)
     uint32_t status =
         Leana_Entry_Pulse_verify_kcert_buffer(file->bytes, file->length, scratch, words);
     free(scratch);
-    return status == KERNEL_STATUS_OK ? CONTINUE : report_rejection(status);
+    return status == KERNEL_STATUS_OK ? CONTINUE : kernel_call_report_rejection(status);
 }
 
 static int check_program(const struct input_file *certificate, const char *program_path)

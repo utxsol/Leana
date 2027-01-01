@@ -7,7 +7,7 @@ set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
-mkdir -p "$scratch/bin" "$scratch/tree"
+mkdir -p "$scratch/bin" "$scratch/tree/artifacts/kernel/c"
 cp -r "$root/kernel" "$root/nix" "$root/flake.nix" "$root/flake.lock" "$scratch/tree/"
 
 cat > "$scratch/bin/nix" <<'NIX'
@@ -29,7 +29,6 @@ extract() {
   PATH="$scratch/bin:$PATH" LEANA_EVIDENCE_DIR="$scratch/evidence" \
     make -C "$scratch/tree/kernel" extraction > "$scratch/make.log" 2>&1
 }
-
 extract || { cat "$scratch/make.log"; exit 1; }
 grep -q "waiting for another Nix process" "$scratch/make.log"
 printf 'F* standard output\nF* standard error\n' > "$scratch/expected"
