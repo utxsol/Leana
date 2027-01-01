@@ -326,3 +326,52 @@ let summary = context.Summaries[call.Callee]
 ```
 - `dotnet test host/Leana.DiffFuzz.Tests -c Release --filter 'FullyQualifiedName~ProvenanceTests|FullyQualifiedName~RegionPairTests|FullyQualifiedName~OwnershipTests'`: exit 1, Failed: 13, Passed: 0, Skipped: 0
   Failing: accepted ownership programs do what the model says on both targets; a half rejoins after a helper with a loop (2); halves rejoin after going through a helper (5); halves rejoin where paths with different calls meet; pieces rejoin when they and their call results are spilled; pieces returned as a pair and traded by a helper rejoin; two regions returned in reverse keep their places and their contents; two returned regions keep their places and their contents.
+
+## Join faults restated against the claim check
+The relational check moved the neighbour equality into `Adjacency.relate`, so a1, a2, c and d above
+apply only at the head they name. The same faults were made at:
+Head: `bcbf3f25114f59ca2e8c5d258228ee19f0793aac`
+
+## M0 unmutated
+- `dotnet test host/Leana.LLIR.Tests -c Release`: exit 0, Failed: 0, Passed: 179, Skipped: 0
+- `dotnet test host/Leana.Frontend.Tests -c Release`: exit 0, Failed: 0, Passed: 208, Skipped: 0
+
+## a1 neighbour equality weakened, gap accepted
+In `host/Leana.LLIR/Adjacency.fs`, replace
+`if next - start = distance then Holds else Elsewhere(start, next)`
+with
+`if next - start >= distance then Holds else Elsewhere(start, next)`
+- `dotnet test host/Leana.LLIR.Tests -c Release`: exit 1, Failed: 4, Passed: 175, Skipped: 0
+  Failing: no accepted join is wrong for any input; parts with a gap between them; places are added up through two levels of calls; the wrong order, a gap and an overlap do not join after a call.
+- `dotnet test host/Leana.Frontend.Tests -c Release`: exit 1, Failed: 5, Passed: 203, Skipped: 0
+  Failing: calls that do not keep the parts in place prevent a join; pieces that some path leaves apart cannot be joined (2); pieces with a gap between them do not join; random programs are accepted or refused as the ownership model says.
+
+## a2 neighbour equality weakened, wrong order accepted
+In `host/Leana.LLIR/Adjacency.fs`, replace
+`if next - start = distance then Holds else Elsewhere(start, next)`
+with
+`if next - start <= distance then Holds else Elsewhere(start, next)`
+- `dotnet test host/Leana.LLIR.Tests -c Release`: exit 1, Failed: 14, Passed: 165, Skipped: 0
+  Failing: a correction that uncovers another is not taken on trust; a helper that trades its arguments trades their places too; a helper whose paths return different regions says nothing; a part that starts inside the other; halves a loop swaps do not rejoin, after it or inside it; loops whose changes uncover each other are settled soundly and in bounded time; no accepted join is wrong for any input; only adjacent regions join; parts in the wrong order; paths that part the two are told so; paths that swap the halves do not rejoin; the longer of two parts at one place cannot come first; the wrong order, a gap and an overlap do not join after a call; what holds on the first pass only is not believed.
+- `dotnet test host/Leana.Frontend.Tests -c Release`: exit 1, Failed: 12, Passed: 196, Skipped: 0
+  Failing: a helper that trades its regions trades their places too; an operand that no name stands for is told apart by its place; a part that starts inside the other is an overlap; calls that do not keep the parts in place prevent a join; halves that an arm may have swapped cannot be joined; only neighbours can be joined; pieces that some path leaves apart cannot be joined (5); random programs are accepted or refused as the ownership model says.
+
+## c length ignored for parts that start together
+In `host/Leana.LLIR/Adjacency.fs`, replace
+`if next - start = distance then Holds else Elsewhere(start, next)`
+with
+`if next - start = distance || next = start then Holds else Elsewhere(start, next)`
+- `dotnet test host/Leana.LLIR.Tests -c Release`: exit 1, Failed: 2, Passed: 177, Skipped: 0
+  Failing: no accepted join is wrong for any input; the longer of two parts at one place cannot come first.
+- `dotnet test host/Leana.Frontend.Tests -c Release`: exit 1, Failed: 1, Passed: 207, Skipped: 0
+  Failing: pieces that some path leaves apart cannot be joined.
+
+## d joined region placed at the high part
+In `host/Leana.LLIR/Typing.fs`, replace
+`return defineRegion context join.Joined joined lowAddress related`
+with
+`return (ignore lowAddress; defineRegion context join.Joined joined state.Addresses[join.High] related)`
+- `dotnet test host/Leana.LLIR.Tests -c Release`: exit 1, Failed: 13, Passed: 166, Skipped: 0
+  Failing: a loop that does not keep a place loses it; a part that starts inside the other; both halves rejoin after separate calls, twice over; call results and block parameters keep a pointer of their own; halves a loop swaps do not rejoin, after it or inside it; no accepted join is wrong for any input; pieces joined and split again on one of two later paths are refused; places are added up through two levels of calls; results that point into the middle of an argument rejoin in order; the high half rejoins after a call; the low half rejoins after a call; the wrong order, a gap and an overlap do not join after a call; what holds on the first pass only is not believed.
+- `dotnet test host/Leana.Frontend.Tests -c Release`: exit 1, Failed: 12, Passed: 196, Skipped: 0
+  Failing: a part that starts inside the other is an overlap; halves of a region can still be joined after a branch; halves passed through calls can be joined again (5); pieces that every path leaves in place can be used together (4); random programs are accepted or refused as the ownership model says.
