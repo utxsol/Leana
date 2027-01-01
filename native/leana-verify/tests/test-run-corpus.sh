@@ -9,29 +9,35 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 ulimit -c 0
 
-# A sanitized leak gives a genuine LSan report after a verdict, even when its exit is zero.
-# ``abort'' is a plain C program: the crash control is not slowed by sanitizer startup.
+# The plain helper supplies a real crash; the separately compiled leak helper has to keep the
+# lost allocation at -O0 for LSan. Nix's wrapper re-enables fortify for -O0, which its glibc
+# rejects as a warning under -Werror. Disable fortify in this standalone test helper, before its
+# first system header; the real driver/library keep their hardened, explicit -O1 sanitizer flags.
 export STANDIN_FAULT_HELPER="$work/fault-helper"
 cat >"$work/fault-helper.c" <<'C_HELPER'
-#include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
-
-int main(int argc, char **argv)
-{
-    if (argc == 2 && strcmp(argv[1], "leak") == 0) {
-        puts("0x0101 ERR_STAND_IN");
-        fflush(stdout);
-        (void)malloc(39);
-        return 0;
-    }
-    abort();
-}
+int main(void) { abort(); }
 C_HELPER
 clang -std=c11 -Wall -Wextra -Werror "$work/fault-helper.c" -o "$STANDIN_FAULT_HELPER"
 export STANDIN_LEAK_HELPER="$work/leak-helper"
-clang -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined \
-  "$work/fault-helper.c" -o "$STANDIN_LEAK_HELPER"
+cat >"$work/leak-helper.c" <<'C_HELPER'
+#ifdef _FORTIFY_SOURCE
+#undef _FORTIFY_SOURCE
+#endif
+#define _FORTIFY_SOURCE 0
+#include <stdio.h>
+#include <stdlib.h>
+int main(void)
+{
+    puts("0x0101 ERR_STAND_IN");
+    fflush(stdout);
+    (void)malloc(39);
+    return 0;
+}
+C_HELPER
+clang -std=c11 -Wall -Wextra -Werror -O0 -g -fno-omit-frame-pointer \
+  -fsanitize=address,undefined -fno-sanitize-recover=all \
+  "$work/leak-helper.c" -o "$STANDIN_LEAK_HELPER"
 
 busy="$work/busy"
 cat >"$busy" <<'BUSY'
@@ -72,7 +78,7 @@ case $mode in
     if [[ ${STANDIN_LSAN_ZERO:-0} == 1 ]]; then
       export LSAN_OPTIONS=exitcode=0
     fi
-    exec "$STANDIN_LEAK_HELPER" leak
+    exec "$STANDIN_LEAK_HELPER"
     ;;
   abort) exec "$STANDIN_FAULT_HELPER" abort ;;
   fail-after-accept) exit 1 ;;
