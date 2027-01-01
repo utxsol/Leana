@@ -5,8 +5,11 @@ set -euo pipefail
 
 readonly ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$ROOT"
+# The kernel Makefile calls Nix again, so the setting goes through the environment.
+export NIX_CONFIG="${NIX_CONFIG:-}
+extra-experimental-features = nix-command flakes"
 if [[ -z ${IN_NIX_SHELL:-} ]]; then
-    exec nix --extra-experimental-features 'nix-command flakes' develop --no-warn-dirty "$ROOT" -c \
+    exec nix develop --no-warn-dirty "$ROOT" -c \
         bash "$ROOT/host/Leana.DiffFuzz/gate.sh" "$@"
 fi
 
