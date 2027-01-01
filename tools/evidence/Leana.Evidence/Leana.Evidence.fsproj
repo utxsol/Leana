@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>leana-evidence</AssemblyName>
+    <TargetFramework>net10.0</TargetFramework>
+    <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarnOn>1182;3390</WarnOn>
+    <Deterministic>true</Deterministic>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Errors.fs" />
+    <Compile Include="Json.fs" />
+    <Compile Include="Files.fs" />
+    <Compile Include="Records.fs" />
+    <Compile Include="Policy.fs" />
+    <Compile Include="ChildProcess.fs" />
+    <Compile Include="Git.fs" />
+    <Compile Include="Runs.fs" />
+    <Compile Include="Gzip.fs" />
+    <Compile Include="Bundle.fs" />
+    <Compile Include="Verification.fs" />
+    <Compile Include="Scan.fs" />
+    <Compile Include="Contents.fs" />
+    <Compile Include="Collection.fs" />
+    <Compile Include="Stores.fs" />
+    <Compile Include="Trust.fs" />
+    <Compile Include="Dossier.fs" />
+    <Compile Include="Approval.fs" />
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FSharp.Core" Version="[10.1.405]" />
+  </ItemGroup>
+
+</Project>

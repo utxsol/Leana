@@ -16,10 +16,19 @@ open Leana.Wire.Tests
 open Leana.Wire.Tests.Repository
 open Xunit
 
-/// Where the evidence is written: `audit/qa-evidence/parity/`, for LSEC-QA section 2 and the
-/// LTCB-AUDIT 5C parity checklist item.
+/// Where the evidence is written, for LSEC-QA section 2 and the LTCB-AUDIT 5C parity checklist
+/// item: `qa-evidence/parity/` under `LEANA_EVIDENCE_DIR`, by default the ignored
+/// `artifacts/evidence/`. A relative setting is relative to the repository root.
 let private evidenceDirectory: string =
-    Path.GetFullPath(Path.Combine(__SOURCE_DIRECTORY__, "..", "..", "audit", "qa-evidence", "parity"))
+    let repositoryRoot = Path.Combine(__SOURCE_DIRECTORY__, "..", "..")
+
+    let root =
+        match Environment.GetEnvironmentVariable "LEANA_EVIDENCE_DIR" |> Option.ofObj with
+        | None
+        | Some "" -> Path.Combine("artifacts", "evidence")
+        | Some configured -> configured
+
+    Path.GetFullPath(Path.Combine(repositoryRoot, root, "qa-evidence", "parity"))
 
 /// LSEC-QA G1 asks for at least 50 parity fixtures; the corpus is far larger. Checked here so a
 /// corpus accident cannot silently shrink the parity basin.
