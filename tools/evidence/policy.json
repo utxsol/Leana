@@ -9,7 +9,7 @@
       "reason": "Part of the xUnit name of a Leana.Codegen.X64 test in the test logs, not a machine name."
     }
   ],
-  "specTag": "v1.0.2-frozen",
+  "specTag": "v1.0.3-frozen",
   "specs": [
     "docs/.kcert.md",
     "docs/L3-PBO.md",

@@ -541,7 +541,8 @@ let ``a correction that uncovers another is not taken on trust`` () =
 /// halves are neighbours on both paths, but they come from a different region on each, so neither
 /// keeps a place where the paths meet. Refusing this is an intentional limitation of G1: a block
 /// parameter keeps a place only if every edge gives it the same one, and nothing records that two
-/// parameters stay neighbours while their places differ.
+/// parameters stay neighbours while their places differ. docs/LLIR.md states this limit under
+/// `reg_join`.
 [<Fact>]
 let ``halves of different regions are refused where paths meet`` () =
     let part, both = rw 16u, rw 32u
