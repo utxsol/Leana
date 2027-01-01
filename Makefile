@@ -14,6 +14,7 @@ test-sandbox:
 test-evidence:
 	nix develop -c dotnet test tools/evidence/Leana.Evidence.Tests -c Release -p:RestoreLockedMode=true --nologo
 	bash tools/evidence/test-kernel-logs.sh
+	bash tools/evidence/test-c-sloc.sh
 
 # Gates write only to ignored paths; CI runs this after each of them.
 assert-clean:

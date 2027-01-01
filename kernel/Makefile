@@ -73,8 +73,8 @@ LOG     := $(EVIDENCE)/kernel-proofs
 FSTAR_FLAGS := --include $(ROOT)/kernel --report_assumes error --fuel 0 --ifuel 0 --z3rlimit 10
 
 # The extraction is a pure function of these files. Its stamp records their digests together
-# with the digests of what was extracted, so `extraction-current` fails when a kernel source,
-# the pinned F* or an extracted file has changed, or when a file is missing.
+# with the digests of what was extracted, so `extraction-current` detects every source,
+# pinned-F* or extracted-file change, including a missing file.
 EXTRACTION_INPUTS := $(sort $(patsubst $(ROOT)/%,%,$(wildcard $(ROOT)/kernel/*.fst))) \
   kernel/Makefile flake.nix flake.lock nix/fstar.nix
 EXTRACTION_STAMP  := artifacts/kernel/extraction.sha256
@@ -96,11 +96,13 @@ $(CACHE):
 $(LOG) $(C11_LOG):
 	mkdir -p $@
 
-# --report_assumes does not flag a bare `assume val`; the source scan is what catches it.
+# --report_assumes does not flag a bare `assume val`; the scan catches all assumption forms.
 scans:
 	@cd $(ROOT) && ! grep -rn "assume val\|admit (\|admit()\|--lax\|admit_smt_queries true" kernel --include="*.fst" \
 	  || { echo "FAIL: forbidden assumption form in kernel/"; exit 1; }
-	@echo "source scan: no assume val, admit, --lax or admit_smt_queries in kernel/"
+	@cd $(ROOT) && ! grep -nE 'assume[[:space:]]*\(|admit[[:space:]]*\(' kernel/*.fst \
+	  || { echo "FAIL: a non-flag F* assumption or admit"; exit 1; }
+	@echo "source scan: no assume, admit, --lax or admit_smt_queries in kernel/"
 
 extraction: $(CHK) | $(GEN_C) $(GEN_FS) $(LOG)
 	rm -f $(ROOT)/$(EXTRACTION_STAMP)
@@ -121,15 +123,16 @@ extraction-current:
 	@cd $(ROOT) && test -f $(EXTRACTION_STAMP) && \
 	  $(LIST_EXTRACTION) | xargs sha256sum | cmp -s - $(EXTRACTION_STAMP)
 
-$(GEN_C) $(GEN_FS):
+$(GEN_C) $(GEN_FS) $(GEN_C)/build:
 	mkdir -p $@
 
 c-builds: extraction
 	@mkdir -p $(GEN_C)/build
-	clang -std=c11 -Wall -Wextra -Werror -O1 -I$(GEN_C) \
-	  $(SELFC)/selfcheck.c $(GEN_C)/kernel.c -o $(GEN_C)/build/selfcheck
-	clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
-	  -I$(GEN_C) $(SELFC)/selfcheck.c $(GEN_C)/kernel.c -o $(GEN_C)/build/selfcheck-asan
+	cd $(ROOT) && clang -std=c11 -Wall -Wextra -Werror -O1 -Iartifacts/kernel/c \
+	  kernel/$(SELFC)/selfcheck.c artifacts/kernel/c/kernel.c -o artifacts/kernel/c/build/selfcheck
+	cd $(ROOT) && clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
+	  -Iartifacts/kernel/c kernel/$(SELFC)/selfcheck.c artifacts/kernel/c/kernel.c \
+	  -o artifacts/kernel/c/build/selfcheck-asan
 
 fs-builds: extraction
 	cd $(ROOT) && $(NIX_DEV) -c dotnet build $(GEN_FS)/kernel.fsproj -v q -nologo
@@ -144,23 +147,26 @@ selftest: c-builds fs-builds
 	@tail -n 1 $(LOG)/selfcheck-c11.log $(LOG)/selfcheck-c11-asan.log | head -n 20
 	@echo "self-checks: C11, C11+ASan/UBSan and F# all passed"
 
+# Every packaged source of the extracted and handwritten C11 TCB gets one non-comment SLOC count.
+# Selfcheck stays outside the verifier under audit. The transcript records real compiler commands,
+# with relative paths; record-c11-build.sh preserves a failing compiler's status through tee.
+AUDIT_SOURCES := $(patsubst $(ROOT)/%,%,$(wildcard $(GEN_C)/*.c $(GEN_C)/*.h) $(wildcard $(ROOT)/native/leana-verify/src/*))
+
+.PHONY: count-c11-sloc
+count-c11-sloc: | $(GEN_C)/build
+	@cd $(ROOT) && for f in $(AUDIT_SOURCES); do \
+	  printf '%s: ' "$$f" && awk -f tools/evidence/c-sloc.awk "$$f" || exit 1; \
+	done > $(GEN_C)/build/sloc.txt
+
 c11-audit: selftest | $(C11_LOG)
-	{ echo '# Clang invocations, all warning-free under -Wall -Wextra -Werror'; \
-	  echo 'clang -std=c11 -Wall -Wextra -Werror -O1 -I artifacts/kernel/c \'; \
-	  echo '  kernel/selfcheck/selfcheck.c artifacts/kernel/c/kernel.c -o artifacts/kernel/c/build/selfcheck'; \
-	  echo 'clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \'; \
-	  echo '  -fno-sanitize-recover=all -I artifacts/kernel/c \'; \
-	  echo '  kernel/selfcheck/selfcheck.c artifacts/kernel/c/kernel.c -o artifacts/kernel/c/build/selfcheck-asan'; } \
-	  > $(C11_LOG)/build-log.txt
-	> $(C11_LOG)/sloc.txt
-	for f in $(GEN_C)/kernel.c $(GEN_C)/kernel.h; do \
-	  printf '%s: ' "$$(basename $$f)" >> $(C11_LOG)/sloc.txt; \
-	  grep -vc '^[[:space:]]*$$\|^[[:space:]]*/\*\|^[[:space:]]*\*\|^[[:space:]]*//' $$f >> $(C11_LOG)/sloc.txt; \
-	done
+	bash $(ROOT)/tools/evidence/record-c11-build.sh $(ROOT)
+	$(MAKE) --no-print-directory count-c11-sloc
+	cp $(GEN_C)/build/build.log $(C11_LOG)/build-log.txt
+	cp $(GEN_C)/build/sloc.txt $(C11_LOG)/sloc.txt
 	cp $(LOG)/selfcheck-c11.log $(C11_LOG)/selfcheck-c11.log
 	cp $(LOG)/selfcheck-c11-asan.log $(C11_LOG)/selfcheck-c11-asan.log
 	cp $(GEN_C)/kernel.c $(GEN_C)/kernel.h $(C11_LOG)/
-	@echo "c11-tcb audit: build log, sources, SLOC counts and self-check transcripts recorded"
+	@echo "c11-tcb audit: build log, all packaged sources, SLOC counts and transcripts recorded"
 
 clean:
 	rm -rf $(CACHE) $(ROOT)/artifacts/kernel
