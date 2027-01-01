@@ -20,13 +20,12 @@ module Compiler =
             let block = location.Block |> ValueOption.bind (found.Blocks.TryFind >> ValueOption.ofOption)
             value |> ValueOption.orElse block |> ValueOption.defaultValue found.Name
 
-    let private blockAt (origins: FunctionOrigins) (block: BlockId) : Position =
-        origins.Blocks.TryFind block |> Option.defaultValue origins.Name
-
     let private lossSite (names: Map<FunctionId, string>) (origins: FunctionOrigins) (loss: PlaceLoss) : LossSite =
+        let blockAt block = origins.Blocks.TryFind block |> Option.defaultValue origins.Name
+
         match loss with
-        | AtMerge block -> AfterConditional(blockAt origins block)
-        | AtLoop block -> AroundLoop(blockAt origins block)
+        | AtMerge block -> AfterConditional(blockAt block)
+        | AtLoop block -> AroundLoop(blockAt block)
         | AtCall callee -> InCallTo names[callee]
 
     let private apart names origins (cause: JoinCause) : PartsApart =
@@ -34,9 +33,6 @@ module Compiler =
         | Unrelated -> SeparateOrigins
         | Misplaced(misplacement, low, high) -> WrongLayout(misplacement, low, high)
         | PlaceLost(side, loss) -> LostTrack(side, lossSite names origins loss)
-        | LostAtTwoBlocks(first, second) -> LostAtTwoPlaces(blockAt origins first, blockAt origins second)
-        | NotOnEveryPath block -> NotOnAllPaths(blockAt origins block)
-        | AnalysisBudgetExhausted limit -> AnalysisTooLarge limit
 
     /// A refused `join` is told in the source's names. Every other violation is passed on.
     let private faultOf (names: Map<FunctionId, string>) origins (error: ValidationError) : FrontendFault =

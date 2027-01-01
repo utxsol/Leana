@@ -82,9 +82,9 @@ let private merged (order: int list) (after: Block list) : Function =
          @ after)
 
 [<Fact>]
-let ``paths that part the two are told so`` () =
+let ``paths that bring different places lose them`` () =
     merged [ 1; 0; 2; 3 ] [ holding 3 20 [ join 30 20 21 ] (TrapAbort 0u) ]
-    |> refused 20 21 (NotOnEveryPath(bb 3))
+    |> refused 20 21 (PlaceLost(LowPart, AtMerge(bb 3)))
 
 [<Fact>]
 let ``the second part can be the lost one`` () =
@@ -104,51 +104,34 @@ let ``pieces joined and split again on one of two later paths are refused`` () =
           holding 5 40 again (passing 6 [ 61; 62; 42; 43 ] 44)
           holding 6 50 [ join 70 50 51 ] (TrapAbort 0u) ]
 
-    merged [ 2; 3; 0; 1 ] after |> refused 50 51 (LostAtTwoBlocks(bb 3, bb 6))
+    merged [ 2; 3; 0; 1 ] after |> refused 40 41 (PlaceLost(LowPart, AtMerge(bb 3)))
 
 // ---- Lost around a loop, or in a call ----
 
-/// Function 1: takes a region and never returns it.
-let private diverges (valueType: ValueType) : Function =
-    { straight [ valueType ] (Single valueType) [] (TrapAbort 0u) with
-        Id = FunctionId 1
-        Name = "f1" }
-
-/// A loop that joins its two halves, splits them again, and hands the low one to a helper that
-/// never returns. The high half keeps its place and the low one loses it.
+/// Two halves go round a loop that hands them back swapped. They are joined inside it.
 [<Fact>]
 let ``a loop that does not keep a place loses it`` () =
     let latch =
         BranchLoopBack
             { MaxTrips = 3u
               Condition = when64 ULt (use' 13) (lit 3UL)
-              Header = goto 1 [ use' 13; use' 17; use' 16; use' 18 ]
-              Exit = goto 2 [ use' 17; use' 16; use' 18 ] }
-
-    let hidden =
-        CallDirect
-            { Results = [ v 17 ]
-              Callee = FunctionId 1
-              Arguments = [ use' 15 ]
-              Cu = cuFrom 12 18 }
+              Header = goto 1 [ use' 13; use' 16; use' 15; use' 12 ]
+              Exit = goto 2 [ use' 16; use' 15; use' 12 ] }
 
     let again =
-        [ Binary(v 13, Alu64, Add, use' 8, lit 1UL); join 14 10 11; split 15 16 14 16u; hidden ]
+        [ Binary(v 13, Alu64, Add, use' 8, lit 1UL); join 14 10 11; split 15 16 14 16u ]
 
-    let loops =
-        func
-            0
-            [ rw 32u ]
-            (Single(rw 32u))
-            [ block 0 [ param 0 (rw 32u); param 9 CuToken ] [ split 1 2 0 16u ]
-              <| Branch(goto 1 [ lit 0UL; use' 1; use' 2; use' 9 ])
-              block 1 [ param 8 bv64; param 30 (rw 16u); param 31 (rw 16u); param 32 CuToken ] []
-              <| Branch(goto 3 [ use' 30; use' 31; use' 32 ])
-              block 3 [ param 10 (rw 16u); param 11 (rw 16u); param 12 CuToken ] again latch
-              block 2 [ param 20 (rw 16u); param 21 (rw 16u); param 22 CuToken ] [] (TrapAbort 0u) ]
-
-    moduleOf [ loops; diverges (rw 16u) ]
-    |> rejects (JoinNotAdjacent(v 10, v 11, PlaceLost(LowPart, AtLoop(bb 1))))
+    func
+        0
+        [ rw 32u ]
+        (Single(rw 32u))
+        [ block 0 [ param 0 (rw 32u); param 9 CuToken ] [ split 1 2 0 16u ]
+          <| Branch(goto 1 [ lit 0UL; use' 1; use' 2; use' 9 ])
+          block 1 [ param 8 bv64; param 30 (rw 16u); param 31 (rw 16u); param 32 CuToken ] []
+          <| Branch(goto 3 [ use' 30; use' 31; use' 32 ])
+          block 3 [ param 10 (rw 16u); param 11 (rw 16u); param 12 CuToken ] again latch
+          block 2 [ param 20 (rw 16u); param 21 (rw 16u); param 22 CuToken ] [] (TrapAbort 0u) ]
+    |> refused 10 11 (PlaceLost(LowPart, AtLoop(bb 1)))
 
 [<Fact>]
 let ``a callee that shows no place for its result loses it`` () =
@@ -161,7 +144,12 @@ let ``a callee that shows no place for its result loses it`` () =
                 Cu = cuFrom Cu 91 }
           join 4 3 2 ]
 
+    let diverges =
+        { straight [ rw 16u ] (Single(rw 16u)) [] (TrapAbort 0u) with
+            Id = FunctionId 1
+            Name = "f1" }
+
     let main = straight [ rw 32u ] (Single(rw 32u)) body (Return([ use' 4 ], v 91))
 
-    moduleOf [ main; diverges (rw 16u) ]
+    moduleOf [ main; diverges ]
     |> rejects (JoinNotAdjacent(v 3, v 2, PlaceLost(LowPart, AtCall(FunctionId 1))))

@@ -180,29 +180,6 @@ let ``paths that agree after a call on one of them rejoin`` () =
     let called = [ call 1 [ 10 ] [ 3 ] (5, 11) ], [ use' 10; use' 4 ]
     moduleOf [ fork called 11 ([], [ use' 6; use' 7 ]) 8; writes (rw 32u) ] |> accepts
 
-/// Each path cuts a different one of two regions in half, and hands the other one on whole. The
-/// halves arrive from different places, and as neighbours on both paths.
-[<Fact>]
-let ``halves of different regions stay neighbours where paths meet`` () =
-    let part, both = rw 16u, rw 32u
-    let regions = [ use' 0; use' 1; use' 9 ]
-    let fork = BranchIf(when64 Eq (use' 2) (lit 0UL), goto 1 regions, goto 2 regions)
-    let held first = [ param first both; param (first + 1) both; param (first + 2) CuToken ]
-    let onward halves other cu = Branch(goto 3 [ use' halves; use' (halves + 1); use' other; use' cu ])
-    let met = [ param 20 part; param 21 part; param 22 both; param 23 CuToken ]
-
-    let chooses =
-        func
-            0
-            [ both; both; bv64 ]
-            (Pair(both, both))
-            [ block 0 [ param 0 both; param 1 both; param 2 bv64; param 9 CuToken ] [] fork
-              block 1 (held 10) [ split 13 14 10 16u ] (onward 13 11 12)
-              block 2 (held 15) [ split 18 19 16 16u ] (onward 18 15 17)
-              block 3 met [ join 24 20 21 ] (Return([ use' 24; use' 22 ], v 23)) ]
-
-    moduleOf [ chooses ] |> accepts
-
 // ---- Refused: the paths, or the calls, do not establish it ----
 
 /// Why the join of a module is refused, whichever two values it names.
@@ -223,8 +200,8 @@ let private misplaced kind (offset, length) (next, rest) : JoinCause =
 let ``paths that swap the halves do not rejoin`` () =
     let swapsSecond = fork ([], [ use' 3; use' 4 ]) 5 ([], [ use' 7; use' 6 ]) 8
     let swapsFirst = fork ([], [ use' 4; use' 3 ]) 5 ([], [ use' 6; use' 7 ]) 8
-    refusedJoin (NotOnEveryPath(bb 3)) [ swapsSecond ]
-    refusedJoin (NotOnEveryPath(bb 3)) [ swapsFirst ]
+    refusedJoin (PlaceLost(LowPart, AtMerge(bb 3))) [ swapsSecond ]
+    refusedJoin (PlaceLost(LowPart, AtMerge(bb 3))) [ swapsFirst ]
     let swapsBoth = fork ([], [ use' 4; use' 3 ]) 5 ([], [ use' 7; use' 6 ]) 8
     refusedJoin (misplaced WrongOrder (32L, 32u) (0L, 32u)) [ swapsBoth ]
 
@@ -440,9 +417,9 @@ let ``what holds on the first pass only is not believed`` () =
     let kept, swapped = [ use' 15; use' 16 ], [ use' 16; use' 15 ]
     accepts (moduleOf [ loopWithExit rejoined kept kept 12 ])
     // Joined in order on the first pass and in the wrong order on the second.
-    refusedJoin (NotOnEveryPath(bb 1)) [ loopWithExit rejoined swapped kept 12 ]
+    refusedJoin (PlaceLost(LowPart, AtLoop(bb 1))) [ loopWithExit rejoined swapped kept 12 ]
     // The first exit has them in order, and the second swapped.
-    refusedJoin (NotOnEveryPath(bb 1)) [ loopWithExit [] [ use' 11; use' 10 ] [ use' 10; use' 11 ] 12 ]
+    refusedJoin (PlaceLost(LowPart, AtLoop(bb 1))) [ loopWithExit [] [ use' 11; use' 10 ] [ use' 10; use' 11 ] 12 ]
 
 [<Fact>]
 let ``halves a loop swaps do not rejoin, after it or inside it`` () =
@@ -525,15 +502,15 @@ let ``loops whose changes uncover each other are settled soundly and in bounded 
             match causeOf (joiningAtTheEnd loops index) with
             // Wrong already on the way in, or changed by a loop.
             | Misplaced(WrongOrder, _, _)
-            | PlaceLost(_, AtLoop _)
-            | NotOnEveryPath _ -> ()
+            | PlaceLost(_, AtLoop _) -> ()
             | other -> Assert.Fail $"{loops} loops, region {index}: {other}"
 
-    // The untouched one keeps it. With more corrections than the validator makes, its origin is given
-    // up, and what every edge passes still shows where it is.
-    for loops in [ 1; 2; 8 ] do
-        accepts (joiningAtTheEnd loops (loops + 2))
+    // The untouched one keeps it, until there are more corrections than the validator makes.
+    accepts (joiningAtTheEnd 1 3)
 
+    match causeOf (joiningAtTheEnd 2 4) with
+    | PlaceLost(_, AtLoop _) -> ()
+    | other -> Assert.Fail $"{other}"
     let harmless = moduleOf [ correctionChain 40 (fun _ id -> block id [] [] (TrapAbort 0u)) ]
     accepts harmless
 
@@ -542,7 +519,7 @@ let ``loops whose changes uncover each other are settled soundly and in bounded 
 [<Fact>]
 let ``a correction that uncovers another is not taken on trust`` () =
     match causeOf (joiningAtTheEnd 2 3) with
-    | NotOnEveryPath _ -> ()
+    | PlaceLost(_, AtLoop _) -> ()
     | other -> Assert.Fail $"{other}"
 
 // ---- Hostile modules ----

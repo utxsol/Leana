@@ -111,14 +111,11 @@ let private kindOf (reason: PartsApart) : string =
     | SeparateOrigins -> "separate"
     | WrongLayout(misplacement, _, _) -> $"{misplacement}"
     | LostTrack(_, _) -> "lost"
-    | LostAtTwoPlaces(_, _) -> "two places"
-    | NotOnAllPaths _ -> "not on all paths"
-    | AnalysisTooLarge _ -> "too large"
 
 let refusedRows: objnull array list =
     [ // Only one arm swaps.
-      toRegion "let (a, b) := split_at r 4; let (a, b) := if x == 0 then (a, b) else (b, a); join a b", "not on all paths"
-      toRegion "let (a, b) := split_at r 4; let (a, b) := if x == 0 then (b, a) else (a, b); join a b", "not on all paths"
+      toRegion "let (a, b) := split_at r 4; let (a, b) := if x == 0 then (a, b) else (b, a); join a b", "lost"
+      toRegion "let (a, b) := split_at r 4; let (a, b) := if x == 0 then (b, a) else (a, b); join a b", "lost"
       // Both do.
       toRegion "let (a, b) := split_at r 4; let (a, b) := if x == 0 then (b, a) else (b, a); join a b", "WrongOrder"
       // A gap, and an overlap in the order.

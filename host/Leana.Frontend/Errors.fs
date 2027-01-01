@@ -25,12 +25,6 @@ type PartsApart =
     | SeparateOrigins
     | WrongLayout of Misplacement * low: Extent * high: Extent
     | LostTrack of JoinSide * LossSite
-    /// Both places were lost, at these two points. Only parts lost at one point are followed.
-    | LostAtTwoPlaces of Position * Position
-    /// Some path to here does not pass the two as neighbours in this order.
-    | NotOnAllPaths of Position
-    /// Showing it takes more work than one function is given.
-    | AnalysisTooLarge of limit: int
 
 type FrontendFault =
     // Lexing and parsing

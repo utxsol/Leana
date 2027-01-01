@@ -19,13 +19,10 @@ module internal Typing =
           /// Loop parameters whose origin the loop does not preserve.
           Varying: Set<ValueId>
           Function: Function
-          /// Where each parameter of a block other than the entry block is.
-          Merged: Map<ValueId, MergedParameter>
           Ranges: Ranges
           AllValues: Set<ValueId>
           Block: BlockId }
 
-    [<NoEquality; NoComparison>]
     type private State =
         { Types: Map<ValueId, ValueType>
           Homes: Map<ValueId, BlockId>
@@ -35,8 +32,6 @@ module internal Typing =
           Anchors: Map<ValueId, Origin>
           /// Parameters and results that could have lain in an older region, but were not shown to.
           Losses: Map<ValueId, PlaceLoss>
-          /// Claims that accepted joins rest on, latest first.
-          Demands: Demand list
           /// Linear values of the current block that have not been consumed yet.
           Live: Set<ValueId> }
 
@@ -313,28 +308,17 @@ module internal Typing =
         | None, Some loss -> PlaceLost(HighPart, loss)
         | None, None -> Unrelated
 
-    /// Requires that the high part starts where the low one ends, now or by a claim that is shown
-    /// once every block is typed.
+    /// Requires that the high part starts where the low one ends.
     let private requireNeighbours context state (join: JoinOperation) (lowLength: uint32) (highLength: uint32) =
         let low, high = originOf state join.Low, originOf state join.High
         let refuse cause = failAt context join.High (JoinNotAdjacent(join.Low, join.High, cause))
 
-        match Adjacency.relate context.Merged low high (int64 lowLength) with
-        | Holds -> Ok state
-        | Rests claim ->
-            Ok
-                { state with
-                    Demands = { Claim = claim; Error = refuse } :: state.Demands }
-        | Elsewhere(first, second) ->
+        match Provenance.startsOf low high with
+        | ValueSome(struct (first, second)) when second = first + int64 lowLength -> Ok()
+        | ValueSome(struct (first, second)) ->
             let lowExtent = { Offset = first; Length = lowLength }
             Error(refuse (misplaced lowExtent { Offset = second; Length = highLength }))
-        | TwoBlocks(first, second) -> Error(refuse (LostAtTwoBlocks(first, second)))
-        | NoRelation -> Error(refuse (unrelated state low high))
-
-    let private startOf (address: Address) : uint32 =
-        match address with
-        | Based(_, delta) -> delta
-        | OnStack window -> window.Start
+        | ValueNone -> Error(refuse (unrelated state low high))
 
     let private typeJoin context state (join: JoinOperation) =
         result {
@@ -347,19 +331,16 @@ module internal Typing =
                     samePermission
                     (failAt context join.High (TypeMismatch(Region { high with Permission = low.Permission }, Region high)))
 
-            let lowAddress = state.Addresses[join.Low]
-            // Backends add 32-bit offsets to a pointer, so the joined region must end within them.
-            // Parts joined across blocks can start far past the pointer they are counted from.
-            let reach = uint64 (startOf lowAddress) + uint64 low.Length + uint64 high.Length
-            let fits = reach <= uint64 System.UInt32.MaxValue
+            let fits = low.Length <= System.UInt32.MaxValue - high.Length
             do! Results.require fits (failAt context join.High RegionLengthOverflow)
-            let! related = requireNeighbours context consumed join low.Length high.Length
+            let lowAddress = state.Addresses[join.Low]
+            do! requireNeighbours context state join low.Length high.Length
 
             let joined =
                 { (low: RegionType) with
                     Length = low.Length + high.Length }
 
-            return defineRegion context join.Joined joined lowAddress related
+            return defineRegion context join.Joined joined lowAddress consumed
         }
 
     let private typeDowngrade context state (result', value) =
@@ -746,7 +727,6 @@ module internal Typing =
               Addresses = Map.empty
               Anchors = Map.empty
               Losses = Map.empty
-              Demands = []
               Live = Set.empty }
 
         let flow = context.Ranges.Flow
@@ -764,13 +744,6 @@ module internal Typing =
                 return! settle (corrections - 1) { context with Varying = Set.union context.Varying contradicted }
         }
 
-    let private mergedParameters (flow: ControlFlow) : Map<ValueId, MergedParameter> =
-        flow.Order.Tail
-        |> List.collect (fun block ->
-            block.Parameters
-            |> List.mapi (fun position parameter -> parameter.Id, { Block = block.Id; Position = position }))
-        |> Map.ofList
-
     /// Returns the facts for the backends, and apart from them what callers may know of the results.
     /// `summaries` must cover every function this one calls.
     let check (llir: Module) (summaries: Summaries) (func: Function) (flow: ControlFlow) (counters: Induction list) =
@@ -782,7 +755,6 @@ module internal Typing =
               Summaries = summaries
               Varying = Set.empty
               Function = func
-              Merged = mergedParameters flow
               Ranges = ranges
               AllValues = Set.union (Set.ofList parameters) (ranges.Definitions |> Map.keys |> Set.ofSeq)
               Block = flow.Order.Head.Id }
@@ -790,9 +762,6 @@ module internal Typing =
         result {
             do! checkSignature func
             let! final = settle MaxCorrections context
-            // Only the joins of the typing that stands count, and every block has been typed, so
-            // nothing is assumed about an edge that was not seen.
-            do! Adjacency.discharge (operandOrigin final) context.Merged flow (List.rev final.Demands)
             let results = returnTypes func.Returns
 
             return
