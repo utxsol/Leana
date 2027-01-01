@@ -162,16 +162,25 @@ module internal Typing =
         { state with
             Losses = values |> List.fold (fun losses value -> losses.Add(value, loss)) state.Losses }
 
+    /// Why the place of the root of an origin was lost, if it was.
+    let private lossOf (state: State) (origin: Origin) : PlaceLoss option =
+        match origin with
+        | Within(root, _) -> state.Losses.TryFind root
+        | InSlot _ -> None
+
     /// Gives each region parameter the origin its forward edges agree on, or records why it has
-    /// none.
+    /// none. A place that was already lost on the way in keeps that earlier reason.
     let private enter (context: Context) (block: Block) (state: State) : State =
-        let place (placed: State) (parameter, found: Origin voption) =
+        let place (placed: State) (parameter, struct (found: Origin voption, earlier: PlaceLoss option)) =
+            let blame here =
+                lose (Option.defaultValue here earlier) [ parameter ] placed
+
             match found with
-            | ValueNone -> lose (AtMerge block.Id) [ parameter ] placed
-            | ValueSome _ when context.Varying.Contains parameter -> lose (AtLoop block.Id) [ parameter ] placed
+            | ValueNone -> blame (AtMerge block.Id)
+            | ValueSome _ when context.Varying.Contains parameter -> blame (AtLoop block.Id)
             | ValueSome origin -> anchor [ parameter, origin ] placed
 
-        Provenance.entering (operandOrigin state) context.Ranges.Flow block
+        Provenance.entering (operandOrigin state) (lossOf state) context.Ranges.Flow block
         |> List.fold place state
 
     /// Region results lie where the callee's summary puts them, and nowhere known otherwise. Only
@@ -180,7 +189,13 @@ module internal Typing =
         let summary = context.Summaries[call.Callee]
         let known = Provenance.returning (operandOrigin before) summary call
         let placed = known |> List.map fst |> Set.ofList
-        let unplaced = call.Results |> List.filter (placed.Contains >> not)
+
+        // A view of a constant has no older place to lose.
+        let unplaced =
+            List.zip call.Results summary
+            |> List.filter (fun (value, origin) -> origin <> ConstantView && not (placed.Contains value))
+            |> List.map fst
+
         state |> anchor known |> lose (AtCall call.Callee) unplaced
 
     // ---- Scalar instructions ----
@@ -298,12 +313,7 @@ module internal Typing =
 
     /// Why two regions that nothing relates cannot be joined.
     let private unrelated (state: State) (low: Origin) (high: Origin) : JoinCause =
-        let lossOf origin =
-            match origin with
-            | Within(root, _) -> state.Losses.TryFind root
-            | InSlot _ -> None
-
-        match lossOf low, lossOf high with
+        match lossOf state low, lossOf state high with
         | Some loss, _ -> PlaceLost(LowPart, loss)
         | None, Some loss -> PlaceLost(HighPart, loss)
         | None, None -> Unrelated
@@ -768,5 +778,5 @@ module internal Typing =
                 { Flow = flow
                   Types = final.Types
                   Addresses = final.Addresses },
-                Provenance.summarize (operandOrigin final) flow results.Length
+                Provenance.summarize (operandOrigin final) final.Losses.ContainsKey flow results.Length
         }

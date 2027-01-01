@@ -6,8 +6,10 @@ namespace Leana.LLIR
 /// origin says which older region that pointer is known to point into, whoever formed it. Only the
 /// check that two joined regions are neighbours reads origins. They are internal, so no backend can.
 ///
-/// Offsets are 64 bits wide: regions that were joined across blocks can be split and joined again
-/// far past the end of the region the offsets are counted from.
+/// An origin always names bytes inside the region its root held: a split stays inside its source, a
+/// join needs both parts counted from one root, and no block or call boundary changes a length. So
+/// offsets fit in 32 bits. They are held in 64 so that adding a length to one is plain arithmetic
+/// that cannot wrap.
 type internal Origin =
     /// The region starts `offset` bytes after the start of the region that `root` held when it was
     /// last defined.
@@ -18,6 +20,8 @@ type internal Origin =
 type internal ResultOrigin =
     /// On every path the result starts this many bytes into the region passed as that argument.
     | InsideArgument of index: int * offset: int64
+    /// On every path the result is a view of a constant, so it was never part of an argument.
+    | ConstantView
     | UnknownOrigin
 
 /// The results of functions that were already checked. Nothing in a module can state one.
@@ -78,21 +82,34 @@ module internal Provenance =
         |> List.map (fun edge -> regionArguments block edge.Arguments)
 
     /// For each region parameter of a block, the origin that every forward edge gives it, or
-    /// `ValueNone` if they differ. Empty for the entry block. Forward predecessors must have been
-    /// typed, which reverse postorder ensures.
+    /// `ValueNone` if they differ, and the first loss that `lossOf` knows of among what they give.
+    /// Empty for the entry block. Forward predecessors must have been typed, which reverse
+    /// postorder ensures.
     let entering
         (originOf: Operand -> Origin voption)
+        (lossOf: Origin -> PlaceLoss option)
         (flow: ControlFlow)
         (block: Block)
-        : (ValueId * Origin voption) list =
-        let meet (agreed: Origin voption) (argument: Operand) =
-            if agreed = originOf argument then agreed else ValueNone
+        : (ValueId * struct (Origin voption * PlaceLoss option)) list =
+        let lossIn (given: Origin voption) =
+            match given with
+            | ValueSome origin -> lossOf origin
+            | ValueNone -> None
+
+        let start (argument: Operand) =
+            let given = originOf argument
+            struct (given, lossIn given)
+
+        let meet struct (agreed: Origin voption, earlier: PlaceLoss option) (argument: Operand) =
+            let given = originOf argument
+            let kept = if agreed = given then agreed else ValueNone
+            struct (kept, Option.orElseWith (fun () -> lossIn given) earlier)
 
         match passed flow block false with
         | [] -> []
         | first :: others ->
-            let agreed = others |> List.fold (List.map2 meet) (List.map originOf first)
-            List.zip (regionParameters block) agreed
+            let met = others |> List.fold (List.map2 meet) (List.map start first)
+            List.zip (regionParameters block) met
 
     /// The results of a call that the callee's summary places inside one of its arguments.
     let returning
@@ -103,6 +120,7 @@ module internal Provenance =
         List.zip call.Results summary
         |> List.choose (fun (value, result') ->
             match result' with
+            | ConstantView
             | UnknownOrigin -> None
             | InsideArgument(index, offset) ->
                 match originOf call.Arguments[index] with
@@ -128,17 +146,23 @@ module internal Provenance =
         |> Set.ofList
 
     /// What every return agrees on about each of `results` results. A function that never returns
-    /// says nothing.
-    let summarize (originOf: Operand -> Origin voption) (flow: ControlFlow) (results: int) : ResultOrigin list =
+    /// says nothing. A root that is no parameter and was never `lost` is a view of a constant: every
+    /// other value with an origin of its own has its loss recorded.
+    let summarize
+        (originOf: Operand -> Origin voption)
+        (lost: ValueId -> bool)
+        (flow: ControlFlow)
+        (results: int)
+        : ResultOrigin list =
         let parameters = flow.Order.Head.Parameters
 
         let inArgument operand =
             match originOf operand with
             | ValueSome(Within(root, offset)) ->
-                parameters
-                |> List.tryFindIndex (fun parameter -> parameter.Id = root)
-                |> Option.map (fun index -> InsideArgument(index, offset))
-                |> Option.defaultValue UnknownOrigin
+                match parameters |> List.tryFindIndex (fun parameter -> parameter.Id = root) with
+                | Some index -> InsideArgument(index, offset)
+                | None when lost root -> UnknownOrigin
+                | None -> ConstantView
             | ValueSome(InSlot _)
             | ValueNone -> UnknownOrigin
 

@@ -183,6 +183,25 @@ let ``halves that an arm may have swapped cannot be joined`` () =
     let lost = LostTrack(LowPart, AfterConditional { Line = 2; Column = 43 })
     refuseJoin oneRegion body 78 (named "x" "y") lost
 
+[<Fact>]
+let ``the high part can be the one that an arm lost`` () =
+    let header = "(@1 r : LinearRegion 8 RW) (@1 s : LinearRegion 4 RW) (a : BitVec 64)"
+    let returns = " : LinearRegion 8 RW × LinearRegion 4 RW"
+    let body = "let (x, y) := split_at r 4; let (y, s) := if a == 0 then (y, s) else (s, y); (join x y, s)"
+    let lost = LostTrack(HighPart, AfterConditional { Line = 2; Column = 43 })
+    refuseJoin (header + returns) body 79 (named "x" "y") lost
+
+[<Fact>]
+let ``a region a helper lost track of is blamed on the helper, not on a later if`` () =
+    let pick =
+        "def pick (@1 x : LinearRegion 4 RW) (@1 y : LinearRegion 4 RW) (c : BitVec 64)\n"
+        + "    : LinearRegion 4 RW × LinearRegion 4 RW := if c == 0 then (x, y) else (y, x)\n"
+
+    let header = "def f (@1 r : LinearRegion 8 RW) (a : BitVec 64) : LinearRegion 8 RW :=\n"
+    let body = "let (x, y) := split_at r 4; let (x, y) := pick x y a; let (x, y) := if a == 0 then (x, y) else (y, x); join x y"
+    let lost = LostTrack(LowPart, InCallTo "pick")
+    rejectsJoin 4 104 (named "x" "y") lost (pick + header + body)
+
 // ---- Rules the LLIR validator owns, with the place in the source ----
 
 [<Fact>]

@@ -358,7 +358,22 @@ let ``a region a callee brings along is no part of its argument`` () =
         straight [ rw 32u ] (Pair(ro 32u, sealedLow)) body (Return([ use' 7; use' other ], v 91))
 
     withTable [ main 5 6; brings ] |> accepts
-    withTable [ main 6 5; brings ] |> refused (PlaceLost(LowPart, AtCall(FunctionId 1)))
+    withTable [ main 6 5; brings ] |> refused Unrelated
+
+    // The same when it comes through two calls.
+    let relays =
+        straight
+            [ sealedLow ]
+            (Pair(sealedLow, sealedLow))
+            [ call 2 [ 1; 2 ] [ 0 ] (Cu, 91) ]
+            (Return([ use' 1; use' 2 ], v 91))
+        |> numbered 1
+
+    let behind =
+        straight [ sealedLow ] (Pair(sealedLow, sealedLow)) [ view 1 0u ] (ret [ use' 0; use' 1 ]) |> numbered 2
+
+    withTable [ main 5 6; relays; behind ] |> accepts
+    withTable [ main 6 5; relays; behind ] |> refused Unrelated
 
 [<Fact>]
 let ``a stack region still cannot be passed to a function`` () =
@@ -521,6 +536,33 @@ let ``a correction that uncovers another is not taken on trust`` () =
     match causeOf (joiningAtTheEnd 2 3) with
     | PlaceLost(_, AtLoop _) -> ()
     | other -> Assert.Fail $"{other}"
+
+/// Each path cuts a different one of two regions in half, and hands the other one on whole. The two
+/// halves are neighbours on both paths, but they come from a different region on each, so neither
+/// keeps a place where the paths meet. Refusing this is an intentional limitation of G1: a block
+/// parameter keeps a place only if every edge gives it the same one, and nothing records that two
+/// parameters stay neighbours while their places differ.
+[<Fact>]
+let ``halves of different regions are refused where paths meet`` () =
+    let part, both = rw 16u, rw 32u
+    let regions = [ use' 0; use' 1; use' 9 ]
+    let fork = BranchIf(when64 Eq (use' 2) (lit 0UL), goto 1 regions, goto 2 regions)
+    let held first = [ param first both; param (first + 1) both; param (first + 2) CuToken ]
+    let onward halves other cu = Branch(goto 3 [ use' halves; use' (halves + 1); use' other; use' cu ])
+    let met = [ param 20 part; param 21 part; param 22 both; param 23 CuToken ]
+
+    let chooses =
+        func
+            0
+            [ both; both; bv64 ]
+            (Pair(both, both))
+            [ block 0 [ param 0 both; param 1 both; param 2 bv64; param 9 CuToken ] [] fork
+              block 1 (held 10) [ split 13 14 10 16u ] (onward 13 11 12)
+              block 2 (held 15) [ split 18 19 16 16u ] (onward 18 15 17)
+              block 3 met [ join 24 20 21 ] (Return([ use' 24; use' 22 ], v 23)) ]
+
+    moduleOf [ chooses ]
+    |> rejects (JoinNotAdjacent(v 20, v 21, PlaceLost(LowPart, AtMerge(bb 3))))
 
 // ---- Hostile modules ----
 

@@ -69,14 +69,14 @@ fault "S3 first return decides the summary" $provenance \
     'returned |> List.map (List.item index) |> List.distinct with' 'returned |> List.map (List.item index) |> List.truncate 1 with'
 fault "S4 disagreeing returns reported as argument 0" $provenance '| _ -> UnknownOrigin)' '| _ -> InsideArgument(0, 0L))'
 fault "S5 offsets left out of summaries" $provenance \
-    'Option.map (fun index -> InsideArgument(index, offset))' 'Option.map (fun index -> InsideArgument(index, offset * 0L))'
+    '| Some index -> InsideArgument(index, offset)' '| Some index -> InsideArgument(index, offset * 0L)'
 fault "S6 summaries ignored" $provenance '| ValueSome origin -> Some(value, advance origin offset)' \
     '| ValueSome origin when offset > 4000000000000L -> Some(value, advance origin offset)
                 | ValueSome _ -> None'
 
 # Control flow
 fault "C1 first forward edge decides a parameter" $provenance \
-    'if agreed = originOf argument then agreed else ValueNone' 'if agreed = originOf argument then agreed else agreed'
+    'if agreed = given then agreed else ValueNone' 'if agreed = given then agreed else agreed'
 fault "C2 backward edges believed" $provenance \
     'originOf argument <> ValueSome claimed)' 'originOf argument <> originOf argument && claimed <> claimed)'
 fault "C3 last correction returns an unchecked state" $typing \
@@ -120,11 +120,14 @@ fault "P1 origin leaks into the address of a call result" $typing 'return placeR
 # The cause a refused join is given
 fault "D1 gap reported as overlap" $typing 'if high.Offset > lowEnd then Gap' 'if high.Offset > lowEnd then Overlap'
 fault "D2 wrong order reported as overlap" $typing 'then WrongOrder' 'then Overlap'
-fault "D3 loss at a merge not recorded" $typing '| ValueNone -> lose (AtMerge block.Id) [ parameter ] placed' '| ValueNone -> placed'
-fault "D4 loss around a loop called a merge" $typing 'lose (AtLoop block.Id)' 'lose (AtMerge block.Id)'
+fault "D3 loss at a merge not recorded" $typing '| ValueNone -> blame (AtMerge block.Id)' '| ValueNone -> placed'
+fault "D4 loss around a loop called a merge" $typing 'blame (AtLoop block.Id)' 'blame (AtMerge block.Id)'
 fault "D5 loss in a call not recorded" $typing 'lose (AtCall call.Callee) unplaced' 'lose (AtCall call.Callee) (List.truncate 0 unplaced)'
 fault "D6 loss of the high part overlooked" $typing \
     '| None, Some loss -> PlaceLost(HighPart, loss)' '| None, Some _ -> Unrelated'
+fault "D8 an earlier loss gives way to the later one" $typing 'lose (Option.defaultValue here earlier)' \
+    'lose (Option.defaultValue here (Option.filter (fun _ -> false) earlier))'
+fault "D9 a view of a constant reported as lost" $provenance '| None -> ConstantView' '| None -> UnknownOrigin'
 fault "D7 frontend names the parts the other way round" $compiler \
     'PartsNotAdjacent(lowPart, highPart,' 'PartsNotAdjacent(highPart, lowPart,'
 echo finished

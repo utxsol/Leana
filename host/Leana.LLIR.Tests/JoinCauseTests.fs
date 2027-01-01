@@ -133,6 +133,12 @@ let ``a loop that does not keep a place loses it`` () =
           block 2 [ param 20 (rw 16u); param 21 (rw 16u); param 22 CuToken ] [] (TrapAbort 0u) ]
     |> refused 10 11 (PlaceLost(LowPart, AtLoop(bb 1)))
 
+/// Function 1: takes a region and never returns it.
+let private diverges (valueType: ValueType) : Function =
+    { straight [ valueType ] (Single valueType) [] (TrapAbort 0u) with
+        Id = FunctionId 1
+        Name = "f1" }
+
 [<Fact>]
 let ``a callee that shows no place for its result loses it`` () =
     let body =
@@ -144,12 +150,38 @@ let ``a callee that shows no place for its result loses it`` () =
                 Cu = cuFrom Cu 91 }
           join 4 3 2 ]
 
-    let diverges =
-        { straight [ rw 16u ] (Single(rw 16u)) [] (TrapAbort 0u) with
-            Id = FunctionId 1
-            Name = "f1" }
-
     let main = straight [ rw 32u ] (Single(rw 32u)) body (Return([ use' 4 ], v 91))
 
-    moduleOf [ main; diverges ]
+    moduleOf [ main; diverges (rw 16u) ]
     |> rejects (JoinNotAdjacent(v 3, v 2, PlaceLost(LowPart, AtCall(FunctionId 1))))
+
+[<Fact>]
+let ``a place lost in a call is blamed there, not where paths meet later`` () =
+    let regions = [ use' 3; use' 2; use' 91 ]
+    let held first = [ param first (rw 16u); param (first + 1) (rw 16u); param (first + 2) CuToken ]
+    let onward low high cu = Branch(goto 3 [ use' low; use' high; use' cu ])
+
+    let met =
+        [ block 1 (held 10) [] (onward 10 11 12)
+          block 2 (held 15) [] (onward 16 15 17)
+          block 3 (held 20) [ join 30 20 21 ] (TrapAbort 0u) ]
+
+    let main =
+        func
+            0
+            [ rw 32u; bv64 ]
+            (Single(rw 32u))
+            ([ block
+                   0
+                   [ param 0 (rw 32u); param 9 bv64; param Cu CuToken ]
+                   [ split 1 2 0 16u
+                     CallDirect
+                         { Results = [ v 3 ]
+                           Callee = FunctionId 1
+                           Arguments = [ use' 1 ]
+                           Cu = cuFrom Cu 91 } ]
+                   (BranchIf(when64 Eq (use' 9) (lit 0UL), goto 1 regions, goto 2 regions)) ]
+             @ met)
+
+    moduleOf [ main; diverges (rw 16u) ]
+    |> rejects (JoinNotAdjacent(v 20, v 21, PlaceLost(LowPart, AtCall(FunctionId 1))))
