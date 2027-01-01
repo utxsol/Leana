@@ -1,12 +1,13 @@
 Leana sBPF v3 Binary & Sealevel ABI Specification (LELF-ABI v1.0) defines the exact byte-for-byte ELF64 container, SIMD-0189 headers, SIMD-0178 static syscall linking, and Sealevel zero-copy account-deserialization contract that Leana.Codegen.SBPF must emit and Leana.SBPF.Pulse must certify.
 1. Canonical sBPF v3 ELF File Structure
-Under SIMD-0189 and SIMD-0500, Solana validators reject legacy dynamic ELF structures (PT_DYNAMIC, runtime relocations, symbol tables) for all new sBPF v3 deployments. Leana.Codegen.SBPF emits a strictly contiguous, stripped ELF64 file with zero inter-segment gaps and zero section headers in production artifacts.
+Under SIMD-0189 and SIMD-0500, Solana validators do not support legacy dynamic ELF structures (PT_DYNAMIC, runtime relocations, symbol tables) for new sBPF v3 deployments: Agave rejects PT_DYNAMIC where it reads the program headers and ignores trailing ones, while Leana forbids it anywhere (Canonical Program Header Policy, section 1). Leana.Codegen.SBPF emits a strictly contiguous, stripped ELF64 file with zero inter-segment gaps and zero section headers in production artifacts.
 Two canonical file layouts are valid depending on whether the compiled program contains read-only constant data:
 | Layout Mode | e_phnum | Contiguous File Byte Order (Offset 0x00 to EOF) | First Segment File Offset |
 |---|---|---|---|
 | 2-Segment Mode (.rodata non-empty) | 2 | Elf64_Ehdr (64 B) → Phdr[0] .rodata (56 B) → Phdr[1] .text (56 B) → .rodata bytes → .text bytes | 0xB0 (176 bytes; divisible by 8) |
 | 1-Segment Mode (.rodata empty) | 1 | Elf64_Ehdr (64 B) → Phdr[0] .text (56 B) → .text bytes | 0x78 (120 bytes; divisible by 8) |
 Explicitly Omitted ELF Artifacts: PT_DYNAMIC, .dynamic, .dynsym, .dynstr, .rel.dyn, .rela.dyn, .bss, writable .data, and section header tables (validator ignores section headers under SIMD-0189; optional debug metadata may only be appended in non-canonical debug builds).
+Canonical Program Header Policy: a Leana sBPF v3 binary has exactly the e_phnum PT_LOAD program headers laid out above and no other program header. The pinned Agave v3 loader, including its deployment path, accepts an appended PT_DYNAMIC program header whose other offsets are adjusted to match; Leana is deliberately stricter, and leana-verify MUST reject it.
 2. SIMD-0189 ELF64 File Header (Elf64_Ehdr, 64 Bytes)
 Every emitted .so file must be at least 64 bytes and populate offsets 0x00–0x3F in little-endian byte order:
 | Byte Offset | Size | Field | SIMD-0189 Validator Requirement | Leana Canonical Emitted Value |

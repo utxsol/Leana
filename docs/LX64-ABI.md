@@ -28,7 +28,7 @@ Explicitly Forbidden x86-64 Instructions (Rejected by Native Verifier)
  * Mid-Body Stack Manipulation: push, pop, enter, leave, sub rsp, and add rsp are forbidden outside the function prologue and epilogue, keeping the stack pointer static across the entire function body.
  * Segment Overrides & String Ops: fs:/gs: thread-local overrides, rep movs*/stos*, and unaligned-lock atomics are excluded; bulk memory operations lower through explicit bounded loops or whitelisted memcpy/memmove/memset primitives.
 3. System V AMD64 Register Allocation & sBPF v3 Mapping
-System V AMD64 provides sixteen 64-bit general-purpose registers—five more than sBPF v3's eleven registers (r0–r10). Leana exploits this surplus by establishing a canonical register partition that matches System V AMD64 C ABI directly (requiring zero wrapper shims for F# LibraryImport / C11 calls) while dedicating two caller-saved registers exclusively to x86-64 lowering mechanics.
+System V AMD64 provides sixteen 64-bit general-purpose registers—five more than sBPF v3's eleven registers (r0–r10). Leana exploits this surplus by establishing a canonical register partition that matches System V AMD64 C ABI directly (requiring zero wrapper shims for F# native interop / C11 calls) while dedicating two caller-saved registers exclusively to x86-64 lowering mechanics.
 | x86-64 Register | System V ABI Role | Preservation | sBPF v3 Parallel | Leana Codegen Assignment |
 |---|---|---|---|---|
 | rax | Primary return value | Caller-saved | r0 | Return value (u64 status or scalar) and div quotient accumulator |
@@ -65,7 +65,7 @@ Mandatory Stack Hardening Rules
  * Static Call-Graph Depth Bound: Every function's frame_bytes is recorded in .kcert Section 2 (X64_LOWER_MAP). The static call-graph analyzer sums maximum frame sizes along all acyclic/bounded call chains and enforces a deterministic ceiling (default 256 KiB, matching sBPF v3's 64 × 4 KiB total stack footprint).
  * Definite Stack Initialization: Just as in sBPF v3, no local stack slot may be read before a dominating write, preventing stale stack data disclosure across calls.
 5. Relocatable ELF64 Object ABI (.o) & Linking Contract
-Unlike sBPF v3 (which ships a stripped 2-segment linked .so directly to Solana validators), Leana.Codegen.X64 emits standard Position-Independent (PIC) ELF64 Relocatable Object files (.o) that link seamlessly via lld or GNU ld into either standalone Linux x86-64 executables or shared libraries (.so) consumed by the F# .NET 10 host via LibraryImport / P/Invoke.
+Unlike sBPF v3 (which ships a stripped 2-segment linked .so directly to Solana validators), Leana.Codegen.X64 emits standard Position-Independent (PIC) ELF64 Relocatable Object files (.o) that link seamlessly via lld or GNU ld into either standalone Linux x86-64 executables or shared libraries (.so) consumed by the F# .NET 10 host via F# native interop.
 ELF64 File Header (Elf64_Ehdr)
 | Field | Required Value | Purpose |
 |---|---|---|
@@ -106,5 +106,5 @@ Whenever .kcert Header Flag Bit 3 (HAS_X64_METADATA, 0x0008) is set, Section 2 i
    * Bit 4 (0x0010) — FREESTANDING_NO_EXT_CALLS: Function contains zero SHN_UNDEF external symbols (pure self-contained native code).
    * Bits 5–31: Reserved; must be 0.
 Native Interop & Dual-Target Differential Verification
- * Zero-Overhead .NET 10 F# Interop: Linking the emitted .o into a shared library (lib<module>.so) via lld -shared exposes every exported Leana function directly to F# via standard [<LibraryImport>] C-ABI declarations, with zero marshaling for pinned spans/buffers and scalar uint64/uint32 types.
- * Cross-Architecture Parity Gate (leana-diff --cross-target): For every shared linear IR test program in corpus/, CI compiles the exact same verified IR to both sBPF v3 .so (executed on Agave / LiteSVM) and x86-64 .so (invoked via F# LibraryImport on identical byte buffers), asserting 100% bit-exact equivalence on return values (r0 vs rax) and mutated @1 LinearRegion output buffers. Any divergence immediately flags a lowering bug in either Leana.Codegen.SBPF or Leana.Codegen.X64.
+ * Zero-Overhead .NET 10 F# Interop: Linking the emitted .o into a shared library (lib<module>.so) via lld -shared exposes every exported Leana function directly to F# through F# native interop: explicit Cdecl delegates bound to the exports of a library loaded under the host's control, with correctly typed blittable arguments, explicit buffer lifetimes, and zero marshaling for pinned spans/buffers and scalar uint64/uint32 types. References to F# native interop in these specifications mean this mechanism; `[<LibraryImport>]` cannot serve it because its source generator emits only C#.
+ * Cross-Architecture Parity Gate (leana-diff --cross-target): For every shared linear IR test program in corpus/, CI compiles the exact same verified IR to both sBPF v3 .so (executed on Agave / LiteSVM) and x86-64 .so (invoked via F# native interop on identical byte buffers), asserting 100% bit-exact equivalence on return values (r0 vs rax) and mutated @1 LinearRegion output buffers. Any divergence immediately flags a lowering bug in either Leana.Codegen.SBPF or Leana.Codegen.X64.
